@@ -9,6 +9,7 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
 export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
+const DASH = 44; // sideways speed from a barrel roll
 
 /** A figure-of-eight over the landscape, the route the flock glides along. Everyone derives the same position from the shared clock.
  *  `route` moves it: { x, z, yaw, t } is where, which way and when (seconds) it sets off, in the flock's own coordinates. */
@@ -175,7 +176,9 @@ export class Flyer {
     this.flap += (want - this.flap) * ease(6, dt); this.tuck = inp.dive ? 1 : clamp((this.speed - 95) / 60, 0, 0.55);
     this.vel.copy(f).multiplyScalar(this.speed); this.vel.y += this.lift;
     const mv = this.bird.trick.move; if (mv?.surge) this.speed = Math.min(190, this.speed + mv.surge * dt);
-    if (mv?.dash) { const s = this.bird.trick.power * 26 * mv.dash; this.vel.x += Math.cos(this.yaw) * s; this.vel.z -= Math.sin(this.yaw) * s; }
+    // A barrel roll shoves you to its own side, and you keep sliding a moment after it.
+    if (mv?.dash) { if (this.dashed !== mv) { this.bird.boost = Math.max(this.bird.boost || 0, 0.7); this.events.push('dash'); } this.slide = lerp(this.slide || 0, mv.dash * DASH, ease(7, dt)); } else this.slide = (this.slide || 0) * (1 - ease(3, dt)); this.dashed = mv?.dash ? mv : null;
+    if (Math.abs(this.slide) > 0.1) { this.vel.x += Math.cos(this.yaw) * this.slide; this.vel.z -= Math.sin(this.yaw) * this.slide; }
     this.pos.addScaledVector(this.vel, dt);
   }
 
