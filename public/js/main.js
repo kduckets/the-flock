@@ -141,7 +141,7 @@ function onMessage(m) {
     else if (m.t === 'gone') { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} flew off`); removeBird(m.id); }
     else if (m.t === 'mic') { const b = game.birds.get(m.id); if (b) { b.muted = m.muted; roster(); } }
     else if (m.t === 'call') { const b = game.birds.get(m.id); if (b) squawk(b); }
-    else if (m.t === 'trick') { const b = game.birds.get(m.id); if (b && TRICKS[m.k]) { b.trick.start(m.k); const h = hear(b.root.position); sound.whoosh(h.vol * 0.5, 800, 0.5, true); } }
+    else if (m.t === 'trick') { const b = game.birds.get(m.id); if (b && TRICKS[m.k]) { b.trick.start(m.k); } }
     else if (m.t === 'poop') { const V = a => new THREE.Vector3(...a); game.poop.drop(V(m.from), V(m.vel), V(m.hit), m.time); }
     else if (m.t === 'nopoop') { game.poopAt = performance.now() + m.wait * 1000; }
     else if (m.t === 'splat') splat(m);
@@ -282,12 +282,12 @@ function flyFrame(dt, now) {
     const s = g.path.slot(i, t, true); b.root.position.copy(s.pos); b.root.rotation.set(s.pitch, s.yaw, s.slotBank); b.animate(dt, { flap: clamp(0.45 + Math.sin(t * 0.45 + i * 1.3) * 0.55, 0.05, 0.85), bank: s.slotBank, pitch: s.pitch }); others.push(b.root.position);
   });
   g.myCall = Math.max(0, (g.myCall || 0) - dt * 2.4); f.mouth = Math.max(voice.level * 1.3, Math.sin(Math.min(1, g.myCall) * Math.PI)); f.update(dt, t, readInput(), mySlot(), others);
-  for (const e of f.events.splice(0)) ({ beat: () => sound.whoosh(0.16 + f.flap * 0.22, 420, 0.26), trick: () => { const k = f.combo[f.combo.length - 1], n = f.combo.length, d = TRICKS[k].time; net.send({ t: 'trick', k }); trickName(f.combo); sound.whoosh(0.55, 850, d * 0.6, true); if (n > 1) sound.chime([523, 587, 659, 784, 880, 1046].slice(Math.min(n - 2, 4), Math.min(n, 6)), 0.07); g.specks.add(f.pos, f.vel.clone().multiplyScalar(0.8), 3, 0.05, 1.1, 14, 1.5); }, warn: () => sound.chime([660, 523], 0.1), return: () => sound.whoosh(1.1, 700, 2.6, true), home: () => { sound.chime([523, 659, 784, 1046], 0.09); toast('Back with the flock'); } })[e]?.();
+  for (const e of f.events.splice(0)) ({ trick: () => { const k = f.combo[f.combo.length - 1], n = f.combo.length; net.send({ t: 'trick', k }); trickName(f.combo); if (n > 1) sound.chime([523, 587, 659, 784, 880, 1046].slice(Math.min(n - 2, 4), Math.min(n, 6)), 0.07); g.specks.add(f.pos, f.vel.clone().multiplyScalar(0.8), 3, 0.05, 1.1, 14, 1.5); }, warn: () => sound.chime([660, 523], 0.1), home: () => { sound.chime([523, 659, 784, 1046], 0.09); toast('Back with the flock'); } })[e]?.();
   if (!pt?.orbit) g.cam.orbit *= Math.exp(-dt * 3); g.cam.update(dt, f, world, W / H); AIR.uFog.value = 1.25e-4;
   if (f.overSea && f.low < 7 && f.speed > 30) g.specks.add(new THREE.Vector3(f.pos.x, 0.15, f.pos.z), f.vel.clone().multiplyScalar(0.5).setY(2), 3.4 - f.low * 0.3, 0.1, 0.8, f.low < 3 ? 7 : 2);
   g.specks.update(dt); g.streaks.update(f.vel, calm ? 0 : f.speed); g.ribbons.update(g.me, clamp((f.speed - 56) / 70, 0, 0.6) + Math.max(0, Math.abs(f.roll) - 0.65) * 0.5 + g.me.trick.power * 0.9 + (f.mode === 'return' ? 0.5 : 0), camera.position, dt);
   const L = AIR.uLight.value, sl = Math.min(f.low / Math.max(L.y, 0.3), 400); g.terrain.uniforms.uShade.value.set(f.pos.x - L.x * sl, f.pos.z - L.z * sl, 1.4 + f.low * 0.05, clamp(0.6 - f.low / 90, 0, 0.6));
-  g.terrain.update(camera); g.clouds.update(camera.position); sound.wind(f.speed, f.low, f.tuck); post.final.uniforms.uRush.value = calm ? 0 : ss(f.speed, 70, 160);
+  g.terrain.update(camera); g.clouds.update(camera.position); post.final.uniforms.uRush.value = calm ? 0 : ss(f.speed, 70, 160);
   for (const b of g.birds.values()) { const h = hear(b.root.position); voice.place(b.id, h.d, h.pan); }
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x), r(f.pos.y), r(f.pos.z), r(f.yaw), r(f.pitch), r(f.roll), r(f.speed), r(f.flap), r(f.tuck)] }); }
   const ready = poopWait() === 0 && f.mode === 'fly', aim = ready ? predict(world, g.me.root.position, dropVelocity(f)).hit : null, target = aim && g.targets.over(aim.x, aim.z); g.poop.aim(ready, aim, !!target); g.poop.update(dt, camera.position); g.targets.update(camera, W, H, target);

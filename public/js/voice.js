@@ -45,5 +45,5 @@ export class Voice {
   /** Voices come from where the bird is, but never fade out while the flock is together. */
   place(id, distance, pan) { const p = this.peers.get(id); if (!p?.gain) return; const t = this.sound.ctx.currentTime; p.gain.gain.setTargetAtTime(p.volume * Math.max(0.42, Math.min(1, 1.15 - distance / 420)), t, 0.1); p.pan.pan.setTargetAtTime(pan * 0.65, t, 0.1); }
   #rms(a) { const b = this.buf ||= new Float32Array(512); a.getFloatTimeDomainData(b); let s = 0; for (const v of b) s += v * v; return Math.min(1, Math.sqrt(s / b.length) * 7); }
-  meters() { this.level = this.meter && !this.muted ? this.#rms(this.meter) : 0; for (const p of this.peers.values()) p.level = p.meter ? this.#rms(p.meter) : 0; }
+  meters() { this.level = this.meter && !this.muted ? this.#rms(this.meter) : 0; for (const p of this.peers.values()) p.level = p.meter ? this.#rms(p.meter) : 0; if ([...this.peers.values()].some(p => p.volume > 0 && p.level > 0.12)) this.heard = performance.now(); this.sound.duck(performance.now() - (this.heard ?? -1e4) < 900); }
 }
