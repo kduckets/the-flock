@@ -32,7 +32,7 @@ export const MODELS = [
 /** Places the encyclopedias missed, with their own fixed points. */
 export const LOCALS = [
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 10000 },
-  { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 1000000 },
+  { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
 ];
 /** How far a point is from a landmark; bridges are measured from the nearest point along them. */
 export const apart = (l, x, z) => { let dx = x - l.x, dz = z - l.z; if (l.half) { const s = Math.sin(l.az * Math.PI / 180), c = -Math.cos(l.az * Math.PI / 180), k = Math.max(-l.half, Math.min(l.half, dx * s + dz * c)); dx -= s * k; dz -= c * k; } return Math.hypot(dx, dz); };
