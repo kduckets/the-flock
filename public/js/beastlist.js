@@ -1,7 +1,7 @@
 // Creatures that turn up on the map, and Clyde. Shared by browser and server.
 export const FIRST = [20, 40], GAP = [50, 95]; // seconds before the first sighting, then between them
 export const STAY = 240, MOST = 3;             // how long one stays, and how many at once in one area
-export const REACH = 10;                       // land this close, in world units, and it counts
+export const REACH = 10;                       // land this close, in world units, and it counts (a creature's own `reach` wins)
 
 // `what` finishes "You hit ...". `cry` is what it says about it.
 export const BEASTS = {
@@ -12,6 +12,7 @@ export const BEASTS = {
   unicorn: { name: 'Unicorn', what: 'a unicorn', pts: 5000, note: 'Its horn did not help', cry: 'Neigh!', roam: 15, pace: 0.24 },
   clyde: { name: 'Clyde', what: 'Clyde', pts: 6500, note: 'He was having such a nice day', cry: 'Hey! Not again!', roam: 9, pace: 0.2 },
   dragon: { name: 'Dragon', what: 'a dragon', pts: 9000, note: 'You should probably leave', cry: 'ROAR!', roam: 5, pace: 0.16 },
+  suzy: { name: 'Suzy', what: 'Suzy the giant black cat', pts: 7000, note: 'She will remember this', cry: 'MEOW!', roam: 14, pace: 0.16, big: 1.8, reach: 17 },
   nessie: { name: 'Loch Ness Monster', what: 'the Loch Ness Monster', pts: 7500, note: 'Finally, some proof', cry: 'Blub!', roam: 18, pace: 0.15, water: true },
   kraken: { name: 'Kraken', what: 'the Kraken', pts: 8000, note: 'Eight arms and not one umbrella', cry: 'Glorp!', roam: 6, pace: 0.15, water: true },
 };

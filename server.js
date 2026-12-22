@@ -297,7 +297,7 @@ function sighted(f, me, m) {
 }
 /** The creature a drop landed on, if any. It is gone from then on, so only the first hit counts. */
 function strike(f, x, z) {
-  const clock = flockClock(f), b = f.beasts?.find(b => { const p = whereabouts(b, clock); return clock - b.at < STAY && Math.hypot(p.x - x, p.z - z) < REACH + 2; }); if (!b) return null; // a little slack for the network
+  const clock = flockClock(f), b = f.beasts?.find(b => { const p = whereabouts(b, clock); return clock - b.at < STAY && Math.hypot(p.x - x, p.z - z) < (BEASTS[b.kind].reach || REACH) + 2; }); if (!b) return null; // a little slack for the network
   f.beasts = f.beasts.filter(o => o !== b); const { what, pts, note } = BEASTS[b.kind]; return { what, kind: 'creature', pts, type: note, beast: b.id };
 }
 

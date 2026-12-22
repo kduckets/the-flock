@@ -37,6 +37,7 @@ export class Sound {
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * vol, t + attack); g.gain.setValueAtTime(v * vol, t + Math.max(attack, end * 0.6)); g.gain.exponentialRampToValueAtTime(0.0001, t + end + 0.04);
       if (formants) for (const [hz, q, amt] of formants) { const b = c.createBiquadFilter(), a = c.createGain(); b.type = 'bandpass'; b.frequency.value = hz; b.Q.value = q; a.gain.value = amt; o.connect(b).connect(a).connect(g); } else o.connect(g); g.connect(p); p.connect(this.fx); p.connect(this.rev); o.start(t); o.stop(t + end + 0.1);
     };
+    if (kind === 'meow') { sing(0, [[0, f * 1.05], [dur * 0.25, f * 1.75], [dur * 0.55, f * 1.6], [dur, f * 0.95]], 0.34, { formants: [[720, 4, 1], [1350, 6, 0.8], [2700, 7, 0.35]], rough: 7, rate: 27, attack: 0.09 }); return; } // mee-ow, from something large
     const AW = [[1150, 2.2, 1], [1750, 3, 0.8], [3000, 3, 0.35]], NASAL = [[950, 3, 1], [2100, 4, 0.9], [3100, 4, 0.3]], CROW = [[900, 2, 1], [1700, 2.5, 0.8], [2800, 3, 0.4]];
     ({
       caw: () => { for (let i = 0; i < 3; i++) sing(i * 0.46, [[0, 430], [0.05, 560], [0.17, 530], [0.31, 390]].map(([a, h]) => [a, h * (1 - i * 0.03)]), 0.6, { formants: AW, rough: 95, rate: 83 }); },
