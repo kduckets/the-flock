@@ -9,6 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 12c6-4 11-1 14 6 3-7 8-10 14-6-6 0-10 4-14 12C12 16 8 12 2 12z' fill='%23f2603c'/></svg>">
 <link rel="stylesheet" href="/style.css">
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script>if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')) || !document.createElement('canvas').getContext('webgl2')) addEventListener('DOMContentLoaded', function () { var p = document.createElement('p'); p.textContent = 'This browser is too old to fly in, or its 3D graphics are switched off. Please update it, or try a recent Chrome, Firefox or Edge.'; p.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;margin:0;padding:30vh 24px 0;background:#3a78c4;color:#fff;font:600 20px/1.4 sans-serif;text-align:center;z-index:99'; document.body.appendChild(p); });</script>
 </head>
 <body data-stage="boot">
 <canvas id="view"></canvas>
@@ -41,7 +42,7 @@
 <section id="wait" class="wait"><h2 id="waitTitle"></h2><p id="waitText"></p><div class="bar"><i id="waitBar"></i></div><button type="button" id="waitBack" class="quiet">Change my bird</button></section>
 
 <div id="hud">
-  <div class="where"><strong id="placeName"></strong><span id="stats"></span><button id="score" title="Leaderboard and splat log (L)">0 points</button></div>
+  <div class="where"><strong id="placeName"></strong><span id="stats"></span><button id="score" title="Leaderboard and splat log (L)">0 points</button><button id="rebird" title="Change your bird (B)">Change bird</button></div>
   <div id="splat" role="status"><strong></strong><b></b><span></span></div>
   <ul id="roster" aria-label="Birds in the flock"></ul>
   <div id="warning" role="alert"><strong></strong><span></span><div class="bar"><i></i></div></div>
@@ -49,6 +50,7 @@
   <div id="homeArrow"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><span></span></div>
   <div id="win" role="dialog" aria-labelledby="winTitle"><strong id="winTitle"></strong><span>Choose where the flock flies next, or stay and play on.</span><div class="row"><button type="button" id="winStay" class="quiet">Stay here</button><button type="button" id="winPick" class="go">Choose a place</button></div></div>
   <div id="poopCam" aria-hidden="true">Poop Cam</div>
+  <div id="flockCam" aria-hidden="true"><strong>Flock Cam</strong><span></span></div>
   <div id="danger" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><i></i><span></span></div>
   <div id="alarm" role="alert"><strong></strong><span></span></div>
   <div id="help"><kbd>Space</kbd> poop <b></b><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to steer <b></b><kbd>R</kbd> flap <b></b><kbd>Shift</kbd> dive <b></b><kbd>1</kbd> to <kbd>6</kbd> tricks <b></b><kbd>F</kbd> fly in formation</div>

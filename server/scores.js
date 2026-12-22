@@ -28,6 +28,7 @@ export class Scores {
   /** Who reached the goal first this round: { pid, name, done }. `done` once they have made their choice. */
   winner(flock) { return this.flocks[flock]?.won || null; }
   setWinner(flock, won) { const f = this.#flock(flock); f.won = won; this.dirty = true; this.#later(); }
+  rename(flock, pid, bird) { const p = this.flocks[flock]?.players[pid]; if (p) { p.name = bird.name; p.species = bird.species; this.dirty = true; this.#later(); } }
   round(flock) { return this.flocks[flock]?.round; }
   claims(flock) { return this.flocks[flock]?.claims || {}; }
   /** Whoever lands first owns the spot. Returns the earlier owner, or null if this player just claimed it. */

@@ -30,7 +30,7 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
+W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
 
 ## Points
 
@@ -45,6 +45,8 @@ Drop one poop every 10 seconds. The server works out what is really at that spot
 - **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
 - **First come, first served:** each spot pays out once per round, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 
+- **Slow machines:** the picture steps down (`public/js/governor.js`) only when frames measurably run late, and back up when there is room. Add `?quality=high` or `?quality=light` to the address to fix it.
+- **Flock Cam:** big or funny hits, creatures, crashes, sandwiches and good runs of tricks are replayed for everyone from another angle. What earns a replay is set in `public/js/replay.js`.
 - **Choosing the next place:** the first player each round to reach 50,000 points can move the whole flock somewhere new, which starts a new round, or stay put. The target is `GOAL` in `public/js/scoring.js`.
 - **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
 
@@ -61,7 +63,7 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 
 ## Flying together
 
-- **Alone**, there is no limit. New land loads as you travel, and F calls the wild geese to wherever you are.
+- **Alone**, there is no limit. New land loads as you travel, and F glides along by itself so you can enjoy the view.
 - **Together**, the biggest group is the flock. Anyone who ends up more than about 850 m from everyone in it is warned, then carried back after 10 seconds.
 - **Split evenly**, such as two against two: the group with the most points between them is the flock, and the others are carried back to it. If the points are level too, nobody is pulled back.
 - **Everyone on their own**, such as two birds apart: nobody is pulled back.
@@ -84,7 +86,7 @@ Creatures are in `public/js/beastlist.js` (points, timing, words) and `public/js
 - `server.js`: static files, tile cache, flock state, voice introductions
 - `public/js/world.js`, `terrain.js`, `sky.js`: landscape from real elevation and satellite data, light, clouds, sea
 - `public/js/species.js`, `bird.js`, `hats.js`: the birds. Add a species or a call by adding an entry to `species.js`
-- `public/js/flight.js`: flight feel, the geese's route, and the return distances (`WARN`, `HARD`, `GRACE`)
+- `public/js/flight.js`: flight feel, the flock's gliding route, and the return distances (`WARN`, `HARD`, `GRACE`)
 - `public/js/groups.js`: who counts as the flock
 - `public/js/mapdata.js`, `mapworker.js`: builds each stretch of land in the background
 - `public/js/tricks.js`: aerobatics. Each trick is a short entry describing its rotation and path

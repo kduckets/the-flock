@@ -10,7 +10,7 @@ export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.
 
 export const FLOCK_SPEED = 46, WARN = 850, HARD = 1350, GRACE = 10;
 
-/** A figure-of-eight over the landscape, flown by the wild geese. Everyone derives the same position from the shared clock.
+/** A figure-of-eight over the landscape, the route the flock glides along. Everyone derives the same position from the shared clock.
  *  `route` moves it: { x, z, yaw, t } is where, which way and when (seconds) it sets off, in the flock's own coordinates. */
 export class FlockPath {
   constructor(world, route = null) {
@@ -47,11 +47,11 @@ export class FlockPath {
     const yaw = Math.atan2(-a.x, -a.z);
     return { pos, dir: a, yaw, bank: clamp(wrapPi(Math.atan2(-b.x, -b.z) - yaw) * 2.6, -0.7, 0.7), pitch: Math.asin(clamp(a.y, -1, 1)) };
   }
-  /** Position n in the V, drifting a little so the formation breathes. Players fly a tight V nested inside the wild geese. */
-  slot(n, t, wild = false) {
-    const row = Math.ceil(n / 2), side = n % 2 ? 1 : -1, back = row * (wild ? 5.2 : 3.4) + (wild ? 0 : 15), w = n * 2.13 + (wild ? 5 : 0);
+  /** Position n in the V, drifting a little so the formation breathes.  */
+  slot(n, t) {
+    const row = Math.ceil(n / 2), side = n % 2 ? 1 : -1, back = row * 3.4 + 15, w = n * 2.13;
     const f = this.at(t - back / FLOCK_SPEED), r = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw));
-    const sx = side * row * (wild ? 5.4 : 4.4) + Math.sin(t * 0.31 + w) * 0.9, sy = Math.sin(t * 0.43 + w * 1.7) * 0.7 - row * 0.12;
+    const sx = side * row * 4.4 + Math.sin(t * 0.31 + w) * 0.9, sy = Math.sin(t * 0.43 + w * 1.7) * 0.7 - row * 0.12;
     f.pos.addScaledVector(r, sx); f.pos.y += sy - sx * Math.sin(f.bank) * 0.45; f.slotBank = f.bank + Math.cos(t * 0.31 + w) * 0.05; return f;
   }
 }
@@ -62,9 +62,9 @@ export class Flyer {
     this.yaw = this.pitch = this.roll = 0; this.speed = FLOCK_SPEED; this.auto = true; this.idle = 0; this.flap = 0.5; this.tuck = 0; this.lift = 0;
     this.combo = []; this.comboT = 0; this.mode = 'fly'; this.grace = GRACE; this.dist = 0; this.draft = 0; this.g = 0; this.events = [];
   }
-  /** Where this bird belongs: with the geese if they are around, otherwise beside the group's leader. */
+  /** Where this bird belongs: on the shared route if the group is near it, otherwise beside the group's leader. */
   station(t, slot) {
-    const L = this.flock?.lead; if (this.flock?.geese ?? true) return { ...this.path.slot(slot, t), speed: FLOCK_SPEED };
+    const L = this.flock?.lead; if (this.flock?.onRoute ?? true) return { ...this.path.slot(slot, t), speed: FLOCK_SPEED };
     if (!L && this.mode === 'return') return { pos: this.from.clone().setY(this.world.surface(this.from.x, this.from.z) + 75).addScaledVector(forward(this.fromYaw, 0), 60), dir: forward(this.fromYaw, 0), yaw: this.fromYaw, slotBank: 0, speed: FLOCK_SPEED }; // alone after a crash: straight back up
     if (!L) return { pos: this.pos.clone().addScaledVector(forward(this.yaw, 0), 20), dir: forward(this.yaw, 0), yaw: this.yaw, slotBank: 0, speed: FLOCK_SPEED }; // alone: just glide
     const row = 1 + (slot >> 1), side = slot % 2 ? 1 : -1, dir = forward(L.yaw, 0), pos = new THREE.Vector3(L.x, L.y, L.z).addScaledVector(dir, -(7 + row * 3.4)); pos.x += Math.cos(L.yaw) * side * row * 4.4; pos.z -= Math.sin(L.yaw) * side * row * 4.4; pos.y = Math.max(pos.y, this.world.surface(pos.x, pos.z) + 8);
@@ -96,7 +96,7 @@ export class Flyer {
   doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly') return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
   #begin(kind) { this.bird.trick.start(kind); this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
 
-  /** `flock` says who this bird is with: { size, stray, home, lead, geese, reachable }. */
+  /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }. */
   update(dt, t, input, slot, others, flock) {
     this.flock = flock; this.home = flock.home ? { pos: flock.home } : null; this.dist = flock.home ? this.pos.distanceTo(flock.home) : 0;
     this.safe = Math.max(0, (this.safe || 0) - dt);
@@ -169,7 +169,7 @@ export class Flyer {
     this.vel.copy(this.pos).sub(prev).divideScalar(Math.max(dt, 1e-3)); const sp = this.vel.length(); this.speed = lerp(this.speed, Math.min(sp, 260), ease(6, dt));
     if (sp > 5) { const end = ss(u, 0.86, 1), yaw = Math.atan2(-this.vel.x, -this.vel.z), dy = wrapPi(yaw - this.yaw); this.yaw += dy * ease(5, dt); this.yaw += wrapPi(s.yaw - this.yaw) * end; this.pitch = lerp(this.pitch, clamp(this.vel.y / sp, -0.6, 0.6), ease(4, dt)); this.roll = lerp(this.roll, clamp(dy * 1.5, -0.9, 0.9), ease(4, dt)); }
     this.flap = 0.25; this.tuck = Math.sin(Math.PI * u) * 0.7;
-    if (u >= 1) { this.mode = 'fly'; this.auto = !this.crashed || !!this.flock.lead || this.flock.geese; this.crashed = false; this.safe = 6; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(s.speed); this.speed = s.speed; this.events.push('home'); }
+    if (u >= 1) { this.mode = 'fly'; this.auto = !this.crashed || !!this.flock.lead || this.flock.onRoute; this.crashed = false; this.safe = 6; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(s.speed); this.speed = s.speed; this.events.push('home'); }
   }
   /** Air pushes up in front of buildings, so birds sweep over rooftops instead of hitting walls. Streets are left alone. */
   #rise(dt) {

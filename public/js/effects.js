@@ -1,4 +1,4 @@
-// Small things that sell speed: wingtip ribbons, streaking air, spray, and the final image grade.
+// Small things that sell speed: wingtip ribbons, spray, and the final image grade.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -34,20 +34,6 @@ export class Ribbons {
   }
   shift(d) { for (const t of this.trails) for (const q of t.pts) q.p.sub(d); }
   dispose() { for (const t of this.trails) { this.scene.remove(t.m); t.m.geometry.dispose(); } }
-}
-
-/** Fine streaks of air that stretch with speed. */
-export class AirStreaks {
-  constructor(n = 260) {
-    const s = new Float32Array(n * 6), e = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const r = [Math.random(), Math.random(), Math.random()]; s.set([...r, ...r], i * 6); e[i * 2 + 1] = 1; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(s, 3)); g.setAttribute('end', new THREE.BufferAttribute(e, 1));
-    this.u = { ...AIR, uVel: { value: new THREE.Vector3() }, uPow: { value: 0 } };
-    this.mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float end; uniform vec3 uVel; uniform float uPow; varying float vA; void main(){ float B = 70.; vec3 p = (fract(position - cameraPosition / B) - .5) * B; float d = length(p); p -= uVel * end * .034; vA = (1. - end) * uPow * smoothstep(35., 16., d) * smoothstep(2.5, 8., d); gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition, 1.); }',
-      fragmentShader: 'varying float vA; uniform vec3 uSunCol, uAmb; void main(){ gl_FragColor = vec4(uSunCol * .4 + uAmb * .8, vA); }' }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 7;
-  }
-  update(vel, speed) { this.u.uVel.value.copy(vel).clampLength(0, 170); this.u.uPow.value = THREE.MathUtils.clamp((speed - 50) / 90, 0, 0.6); }
 }
 
 export class Specks { // spray and loose feathers
@@ -103,17 +89,18 @@ export class Post {
     this.final.uniforms.uSunUv = sun; this.final.uniforms.tRays.value = this.rays.rt.texture; const size = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (w, h) => size(w / 2, h / 2);
     this.comp.addPass(this.rp); this.comp.addPass(this.rays); this.comp.addPass(this.bloom); this.comp.addPass(this.final); this.v = new THREE.Vector3();
   }
+  fit(v) { const rt = this.rp.rt; if (rt.samples !== v.msaa) { rt.samples = v.msaa; rt.dispose(); } if (this.small && this.small.samples !== v.msaa) { this.small.samples = v.msaa; this.small.dispose(); } this.rays.enabled = !v.lite; this.bloom.enabled = !v.plain; }
   size(w, h, pr) { this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.final.uniforms.uAsp.value = w / h; }
   /** A round picture-in-picture view, in CSS pixels from the top left. */
-  inset(scene, cam, x, y, size, h) {
+  inset(scene, cam, x, y, size, h, again = false) {
     const r = this.renderer, pr = r.getPixelRatio(), px = Math.round(size * Math.min(pr, 1.5)); this.small ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.lens ||= new FullScreenQuad(new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { t: { value: this.small.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ float r = length(v - .5) * 2., w = fwidth(r); vec3 x = texture2D(t, v).rgb * .8; x = clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); x = pow(x, vec3(1. / 2.2)); x = mix(x, vec3(1.), smoothstep(.945 - w, .945 + w, r)); gl_FragColor = vec4(x, 1. - smoothstep(1. - w * 2., 1., r)); }' }));
-    if (this.small.width !== px) this.small.setSize(px, px); r.setRenderTarget(this.small); r.clear(); r.render(scene, cam); r.setRenderTarget(null);
+    if (this.small.width !== px) { this.small.setSize(px, px); again = false; } if (!again) { r.setRenderTarget(this.small); r.clear(); r.render(scene, cam); r.setRenderTarget(null); }
     const auto = r.autoClear; r.autoClear = false; r.setViewport(x, h - y - size, size, size); this.lens.render(r); r.setViewport(0, 0, innerWidth, innerHeight); r.autoClear = auto;
   }
   render(scene, cam) {
     this.rp.scene = scene; this.rp.camera = cam; const s = this.v.copy(AIR.uSun.value).multiplyScalar(1000).add(cam.position), front = this.v.clone().sub(cam.position).normalize().dot(cam.getWorldDirection(new THREE.Vector3())); s.project(cam);
-    const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(0.5);
+    const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(this.rays.enabled ? 0.5 : 0);
     this.comp.render();
   }
 }

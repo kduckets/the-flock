@@ -11,7 +11,7 @@ const slice = (y, r, seed, hex) => { // a thin, ruffled fold of beef
 };
 const drip = (a, r, y, len, w, hex) => [ball(Math.sin(a) * r, y, Math.cos(a) * r, w * 1.5, w * 0.7, w * 1.5, hex), ball(Math.sin(a) * (r + 0.12), y - len * 0.5, Math.cos(a) * (r + 0.12), w * 0.75, len * 0.6, w * 0.75, hex), ball(Math.sin(a) * (r + 0.14), y - len, Math.cos(a) * (r + 0.14), w, w * 1.1, w, hex)];
 
-function sandwich() {
+export function sandwich() {
   const bun = [turned([[0, -1.75], [2.6, -1.75], [3.3, -1.45], [3.35, -1.05], [3.1, -0.85], [0, -0.85]], '#d58a3a'), turned([[0, -0.86], [3.05, -0.86], [3.1, -0.8], [0, -0.78]], '#f6dfae'), turned([[0, 2.95], [1.4, 2.78], [2.6, 2.2], [3.35, 1.35], [3.3, 0.95], [2.9, 0.82], [0, 0.82]], '#c9762b')], seeds = [];
   for (let i = 0; i < 46; i++) { const a = i * 2.39996, d = Math.sqrt((i + 0.5) / 46) * 2.5, y = 2.98 - (d / 3.35) ** 2.3 * 1.55, g = new THREE.SphereGeometry(1, 8, 6).scale(0.09, 0.07, 0.17).rotateY(i * 1.7).rotateX(d * 0.25).translate(0, y, d).rotateY(a); seeds.push(paint(g, '#fff3d2')); }
   const pinks = ['#b5524f', '#9c3f3c', '#c56a62', '#8a4335', '#b9574f', '#a24a42'], beef = Array.from({ length: 9 }, (_, i) => slice(-0.68 + i * 0.125, 3.35 + (i % 3) * 0.12, i * 1.9 + 1, pinks[i % 6]));
@@ -19,7 +19,7 @@ function sandwich() {
   const wet = [paint(new THREE.CylinderGeometry(3.2, 3.3, 0.14, 40).translate(0, 0.76, 0), '#fffdf4')]; for (const [a, l] of [[0.3, 0.7], [1.9, 0.5], [3.3, 0.85], [5, 0.6]]) wet.push(...drip(a, 3.3, 0.72, l, 0.24, '#fffdf4')); for (const [a, l] of [[1.1, 1], [2.6, 0.75], [4.2, 1.05], [5.7, 0.8]]) wet.push(...drip(a, 3.38, 0.55, l, 0.26, '#7a1f10'));
   const g = new THREE.Group(); g.add(solid([...bun, ...seeds], { roughness: 0.55 }), solid([...beef, cheese], { roughness: 0.5 }), solid(wet, { roughness: 0.18 })); return g;
 }
-const glow = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform float t; void main(){ float r = length(u), a = atan(u.y, u.x), k = pow(clamp(1. - r, 0., 1.), 2.) * (.62 + .38 * sin(a * 12. + t)); gl_FragColor = vec4(vec3(1., .72, .28) * k * .75, k); }' })); m.renderOrder = 4; return m; };
+const glow = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; void main(){ float r = length(u), k = pow(clamp(1. - r, 0., 1.), 2.); gl_FragColor = vec4(vec3(1., .8, .5) * k * .4, k); }' })); m.renderOrder = 4; return m; };
 
 /** An open bit of sky ahead of this bird, well clear of the ground. */
 export function findSky(world, pos, yaw) {

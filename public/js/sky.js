@@ -149,7 +149,7 @@ export class Clouds {
         const a = R() * 6.28, r = Math.sqrt(R()), px = Math.cos(a) * r * w, pz = Math.sin(a) * r * w * 0.6, up = (1 - r * r) * R();
         const size = w * (0.34 + 0.3 * R()) * (1.15 - r * 0.5);
         this.puffs.push({ x: cx + px * Math.cos(ang) - pz * Math.sin(ang), y: cy + up * hgt, z: cz + px * Math.sin(ang) + pz * Math.cos(ang),
-          cx, cy: cy + hgt * 0.2, cz, w, size, seed: R(), d: 0 });
+          c: i / count, cx, cy: cy + hgt * 0.2, cz, w, size, seed: R(), d: 0 });
       }
     }
     const N = this.N = this.puffs.length, g = new THREE.InstancedBufferGeometry();
@@ -192,7 +192,7 @@ export class Clouds {
           gl_FragColor = vec4(col * a * 0.94, a * 0.94);
         }`,
     }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.tick = 0;
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.tick = 0; this.share = 1;
   }
   update(cam) {
     if (Math.abs(this.climb) > 0.5) { const s = this.climb * 0.006; this.climb -= s; for (const p of this.puffs) { p.y += s; p.cy += s; } }
@@ -205,7 +205,7 @@ export class Clouds {
       }
       this.puffs.sort((a, b) => b.d - a.d);
       const P = this.aPos.array, Q = this.aRel.array;
-      this.puffs.forEach((p, i) => {
+      const shown = this.share < 1 ? this.puffs.filter(p => p.c < this.share) : this.puffs; this.mesh.geometry.instanceCount = shown.length; shown.forEach((p, i) => {
         P.set([p.x + p.ox, p.y, p.z + p.oz, p.size], i * 4);
         Q.set([(p.x - p.cx) / p.w * 0.9, (p.y - p.cy) / p.w * 2.4, (p.z - p.cz) / p.w * 0.9, p.seed], i * 4);
       });

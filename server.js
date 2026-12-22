@@ -143,7 +143,7 @@ const cleanPlace = p => {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 80 || Math.abs(lon) > 180) return null;
   return { name: str(p.name, 48) || 'Somewhere on Earth', lat, lon };
 };
-// The map scale and the geese's route are chosen once and shared, so every player's world lines up.
+// The map scale and the flock's route are chosen once and shared, so every player's world lines up.
 const cleanScale = k => Number.isFinite(k) && k > 0.01 && k < 3 ? k : undefined;
 const cleanRoute = r => r && ['x', 'z', 'yaw', 't'].every(k => Number.isFinite(r[k]) && Math.abs(r[k]) < 1e8) ? { x: r.x, z: r.z, yaw: r.yaw, t: r.t } : null;
 /** Landmarks and a place name for wherever this player has got to. */
@@ -305,7 +305,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'at': return send(me, { t: 'at', at: [...flock.clients.values()].filter(c => c.flying && c.last).map(c => ({ id: c.id, x: c.last[1], z: c.last[3] })) }); // where to load the map before joining
       case 'near': if (me.flying && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.abs(toEarth(flock.place, m.x, m.z).lat) < 85 && Date.now() - (me.asked || 0) > 1500) { me.asked = Date.now(); near(flock, me, m.x, m.z).catch(() => {}); } return;
-      case 'route': { // the geese come to whoever is flying in formation without them
+      case 'route': { // the shared route moves to whoever is gliding far from it
         if (!me.flying || !me.last || ![m.x, m.z, m.yaw].every(Number.isFinite) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 400 || Date.now() - (flock.routed || 0) < 2500) return;
         flock.routed = Date.now(); flock.route = { x: m.x, z: m.z, yaw: m.yaw, t: (Date.now() - flock.place.start) / 1000 }; return cast(flock, { t: 'route', route: flock.route });
       }
@@ -318,6 +318,7 @@ wss.on('connection', (ws, req) => {
         me.down = Date.now() + DOWN * 1000; me.falling = HAZARDS[h.kind].by; return cast(flock, { t: 'down', id: me.id, by: me.falling }, me);
       }
       case 'landed': return landed(flock, me, m).catch(e => console.warn('landed', e.message));
+      case 'look': if (me.flying) { me.bird = cleanBird(m.bird); scores.rename(flock.name, me.pid, me.bird); cast(flock, { t: 'look', id: me.id, bird: me.bird }, me); } return; // changed their bird mid-flight
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) cast(flock, { t: 'call', id: me.id }, me); return;
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();

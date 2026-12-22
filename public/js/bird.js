@@ -241,6 +241,7 @@ export class Bird {
   /** flap 0..1 effort, tuck 0..1, mouth 0..1, bank for tail steering. */
   animate(dt, { flap = 0.5, tuck = 0, mouth = 0, bank = 0, pitch = 0 } = {}) {
     const mv = this.trick.move; if (mv) { const p = Math.min(1, this.trick.power * 1.8); tuck = lerp(tuck, mv.tuck, p); flap = lerp(flap, 0.12, p); }
+    this.pose = { flap, tuck, mouth, bank, pitch };
     const k = 1 - Math.exp(-dt * 7), sp = this.sp, w = this.w;
     this.flapAmt += (flap - this.flapAmt) * k; this.tuck += (tuck - this.tuck) * (1 - Math.exp(-dt * 9)); this.mouth += (mouth - this.mouth) * (1 - Math.exp(-dt * 22));
     const f = this.flapAmt, prev = this.phase; this.phase += dt * (5.2 + 4.6 * f) * sp.flap;

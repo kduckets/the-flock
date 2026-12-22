@@ -60,8 +60,6 @@ export class City {
     if (out.tall) { t.tall = mesh(out.tall, this.far, this.size, out.top); this.scene.add(t.tall); } if (out.low) { t.low = mesh(out.low, this.near, this.size, out.top); t.low.visible = false; this.scene.add(t.low); } this.#put(t); this.changed?.();
   }
   #drop(t) { for (const m of [t.tall, t.low]) if (m) { this.scene.remove(m); m.geometry.dispose(); } this.tiles.delete(t.key); }
-  /** Draw less when the machine is struggling. */
-  ease() { if (this.reach > 0.45) { this.reach *= 0.85; this.at = 0; return true; } return false; }
   update(p, now) {
     for (const m of this.monuments) m.mesh.userData.night?.(AIR.uNight.value); const [n, f] = this.base.map(b => Math.min(b * this.reach, this.size * 7.5)); this.near.uniforms.uFar.value.set(n * 0.72, n); this.far.uniforms.uFar.value.set(f * 0.86, f); if (now - this.at < 300 || this.broken) return; this.at = now; this.busy ||= 0;
     const x = p.x + this.world.off.x, z = p.z + this.world.off.z, { mx, my } = toMerc(this.place, x, z); const s = this.size, ci = Math.floor(mx * N), cj = Math.floor(my * N), r = Math.ceil(f / s), gap = t => Math.hypot(Math.max(0, Math.abs(t.x + s / 2 - x) - s / 2), Math.max(0, Math.abs(t.z + s / 2 - z) - s / 2)), want = [];

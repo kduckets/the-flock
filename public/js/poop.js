@@ -40,7 +40,7 @@ export class Droppings {
   }
   shift(d, world) { this.world = world; for (const p of this.air) { p.from.sub(d); p.hit.sub(d); } for (const s of this.marks) s.m.position.sub(d); if (this.watch) { this.watch.hit.sub(d); this.watch.cam?.sub(d); } }
   aim(show, spot, gold) {
-    this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z, spot.y); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 6.5 + Math.sin(performance.now() / 110) * 0.7 : 4.5);
+    this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z, spot.y); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 5.5 : 4.5);
     this.ring.material.color.set(gold ? '#ffc845' : '#ffffff').multiplyScalar(gold ? 1.6 : 1.1); this.ring.material.opacity = gold ? 0.95 : 0.5;
   }
   update(dt, cam) {
@@ -57,7 +57,7 @@ export class Droppings {
   #splat(hit, cam) {
     const n = this.#normal(hit.x, hit.z, hit.y), m = new THREE.Mesh(splatShape(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 })), sea = this.world.ground(hit.x, hit.z) < 0 && hit.y < 2;
     m.position.copy(hit).addScaledVector(n, 0.5); m.quaternion.setFromUnitVectors(Zp, n).multiply(new THREE.Quaternion().setFromAxisAngle(Zp, Math.random() * 6.28)); m.renderOrder = 3; m.scale.setScalar(0.01); this.scene.add(m);
-    this.marks.push({ m, t: 0, r: 3.4, life: sea ? 6 : 90, sea }); const d = hit.distanceTo(cam); this.specks.add(hit.clone().addScaledVector(n, 0.6), n.clone().multiplyScalar(9), 9, 0.3, 0.9, 26, 20); this.sound.splat(clamp(1.1 - d / 420, 0.12, 0.8), sea);
+    this.marks.push({ m, t: 0, r: 3.4, life: sea ? 6 : 90, sea }); const d = hit.distanceTo(cam); this.specks.add(hit.clone().addScaledVector(n, 0.6), n.clone().multiplyScalar(9), 6, 0.22, 0.9, 12, 14); this.sound.splat(clamp(1.1 - d / 420, 0.12, 0.8), sea);
   }
 }
 
@@ -75,7 +75,7 @@ export class Landmarks {
     g.setAttribute('aPos', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aCol', new THREE.InstancedBufferAttribute(c, 4));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: AIR.uTime },
       vertexShader: 'attribute vec4 aPos, aCol; varying vec3 vC; varying float vA, vY; void main(){ float d = length(aPos.xyz - cameraPosition); vec3 p = vec3(position.x * aCol.a * (1. + d / 700.), position.y * aPos.w, position.z * aCol.a * (1. + d / 700.)) + aPos.xyz; vC = aCol.rgb; vY = position.y; vA = smoothstep(3800., 1500., d) * smoothstep(40., 170., d); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
-      fragmentShader: 'varying vec3 vC; varying float vA, vY; uniform float uTime; void main(){ float a = pow(max(1. - vY, 0.), 1.6) * vA * (.42 + .1 * sin(uTime * 2.5 - vY * 14.)); gl_FragColor = vec4(vC * a, a); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.scene.add(this.mesh);
+      fragmentShader: 'varying vec3 vC; varying float vA, vY; uniform float uTime; void main(){ float a = pow(max(1. - vY, 0.), 1.6) * vA * .3; gl_FragColor = vec4(vC * a, a); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.scene.add(this.mesh);
   }
   /** Someone scored this one: dim its beam and show whose it is. */
   claim(id, by) { const full = this.all?.get(id); if (full) full.by ||= by; const l = this.list.find(l => l.id === id); if (!l || l.by) return; l.by = by; const a = this.mesh.geometry.attributes.aCol, i = this.list.indexOf(l); a.setXYZ(i, a.getX(i) * 0.25, a.getY(i) * 0.25, a.getZ(i) * 0.25); a.needsUpdate = true; for (const e of this.els) e.k = null; }

@@ -11,5 +11,5 @@ export function groups(birds, link = LINK) {
   return { all: out, main, tie };
 }
 export const middle = g => ({ x: g.reduce((s, b) => s + b.x, 0) / g.length, y: g.reduce((s, b) => s + (b.y || 0), 0) / g.length, z: g.reduce((s, b) => s + b.z, 0) / g.length });
-/** The bird others follow when the group is away from the wild geese: whoever has been flying longest. */
+/** The bird others follow when the group is away from the shared route: whoever has been flying longest. */
 export const leader = g => g.reduce((a, b) => a.n < b.n ? a : b);

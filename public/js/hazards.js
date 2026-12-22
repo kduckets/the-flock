@@ -46,7 +46,7 @@ const MODELS = {
     const g = new THREE.Group(), body = solid(parts, { metalness: 0.35, roughness: 0.35 }); g.add(body, trail(3.2, 38)); return { mesh: g, spin: dt => { body.rotation.x += dt * 1.7; body.rotation.z += dt * 1.1; }, burning: true };
   },
   scrap(R) { const g = new THREE.Group(), b = solid([box(1 + R() * 2, 0.3, 1 + R() * 1.6, R() < 0.5 ? '#1d4f9c' : '#d9a441')], { metalness: 0.3 }); g.add(b, trail(0.9, 14)); const k = 3 + R() * 6; return { mesh: g, spin: dt => { b.rotation.x += dt * k; b.rotation.y += dt * k * 0.7; }, burning: true }; },
-  rival() { const b = new Bird({ species: 'raven', plumage: 'natural', hat: 'pirate', hatColor: '#c8401f' }), g = new THREE.Group(); b.root.scale.setScalar(1.7); g.add(b.root); return { mesh: g, spin: dt => b.animate(dt, { flap: 0.75, mouth: 0.4 + 0.4 * Math.sin(b.phase * 0.7) }) }; },
+  rival() { const b = new Bird({ species: 'raven', plumage: 'natural', hat: 'none' }), g = new THREE.Group(); b.root.scale.setScalar(1.7); g.add(b.root); return { mesh: g, spin: dt => b.animate(dt, { flap: 0.75, mouth: 0.4 + 0.4 * Math.sin(b.phase * 0.7) }) }; },
 };
 function trail(r, len) { // fire streaming out behind, towards +z
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 1, 1, 22, 12, true).rotateX(Math.PI / 2).translate(0, 0, 0.5).scale(r, r, len), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: trail.t ||= { value: 0 }, L: { value: len } }, vertexShader: 'varying float k; varying vec2 u; uniform float t, L; void main(){ k = position.z / L; u = position.xy; vec3 p = position; p.xy *= 1. + .16 * sin(k * 26. - t * 34.) * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }', fragmentShader: 'varying float k; varying vec2 u; uniform float t; void main(){ float f = pow(clamp(1. - k, 0., 1.), 1.7) * (.75 + .25 * sin(k * 40. - t * 50. + u.x * 2.)); gl_FragColor = vec4(mix(vec3(3.2, 1.9, .6), vec3(1.7, .3, .06), smoothstep(0., .5, k)) * f * .55, f); }' })); m.renderOrder = 5; return m;
@@ -96,11 +96,4 @@ export class Hazard {
   /** The nearest piece still on its way, for the warning arrow. */
   nearest(pos) { return this.parts.filter(p => !p.gone).sort((a, b) => a.pos.distanceToSquared(pos) - b.pos.distanceToSquared(pos))[0]?.pos; }
   dispose() { this.scene.remove(this.group); this.group.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.geometry?.dispose(); }); }
-}
-
-/** Little stars that circle a bird after a crash. */
-export class Stars {
-  constructor(scene) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, r = i % 2 ? 0.09 : 0.2; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } this.group = new THREE.Group(); const g = new THREE.ShapeGeometry(s), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.2, 0.3), side: THREE.DoubleSide }); for (let i = 0; i < 5; i++) this.group.add(new THREE.Mesh(g, m)); this.scene = scene; scene.add(this.group); this.group.visible = false; }
-  update(on, pos, t, cam) { this.group.visible = on; if (!on) return; this.group.children.forEach((s, i) => { const a = t * 2.6 + i * 1.2566; s.position.set(pos.x + Math.cos(a) * 0.95, pos.y + 1.25 + Math.sin(a * 2) * 0.12, pos.z + Math.sin(a) * 0.95); s.quaternion.copy(cam.quaternion); }); }
-  dispose() { this.scene.remove(this.group); }
 }

@@ -8,7 +8,7 @@ const LEAF = 192, GRID = 32, RANGE = 2.6, MAX = 700;
 export class Terrain {
   constructor(renderer, world, place) {
     this.renderer = renderer; this.world = world; this.group = new THREE.Group();
-    this.uniforms = { ...AIR, ...world.uniforms, uShade: { value: new THREE.Vector4(0, 0, 1, 0) } };
+    this.uniforms = { ...AIR, ...world.uniforms, uShade: { value: new THREE.Vector4(0, 0, 1, 0) }, uRange: { value: RANGE }, uWood: { value: 1 } };
     this.#light(); this.#ground(); this.#trees(place); if (world.hasSea) this.#sea(place);
     this.frame = 0;
   }
@@ -48,10 +48,10 @@ export class Terrain {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
-        attribute vec3 aPatch; varying vec3 vP; ${WORLD_GLSL}
+        attribute vec3 aPatch; uniform float uRange; varying vec3 vP; ${WORLD_GLSL}
         void main() {
           vec2 uv = position.xz, w = aPatch.xy + uv * aPatch.z;
-          float d = length(max(abs(w - cameraPosition.xz), 0.0)), far = aPatch.z * ${RANGE.toFixed(1)};
+          float d = length(max(abs(w - cameraPosition.xz), 0.0)), far = aPatch.z * uRange;
           float k = clamp((d / far - 0.72) / 0.24, 0.0, 1.0);
           uv -= step(0.25, fract(uv * ${GRID / 2}.0 + 1e-3)) * k / ${GRID}.0;
           w = aPatch.xy + uv * aPatch.z;
@@ -69,9 +69,13 @@ export class Terrain {
           float slope = 1.0 - N.y, lum = dot(alb, vec3(.3, .55, .15)), chroma = 1.0 - min(alb.r, min(alb.g, alb.b)) / max(max(alb.r, max(alb.g, alb.b)), 1e-3);
           // The satellite photo gives the true colour; lift it, enrich it, then add close-up texture.
           alb = max(mix(vec3(lum), alb, 1.24), 0.0) * 2.25; alb = alb / (1.0 + alb * 0.42);
-          float near = exp(-d / 520.0), midd = exp(-d / 2200.0); vec4 n4 = texture2D(uNoise, vP.xz / 21.0 + .37), n5 = texture2D(uNoise, (vP.xz + vP.y * .7) / 3.4);
-          vec4 n1 = texture2D(uNoise, vP.xz / 47.0), n2 = texture2D(uNoise, vP.xz / 310.0), n3 = texture2D(uNoise, vP.xz / 9.0);
+          float near = exp(-d / 520.0), midd = exp(-d / 2200.0); vec4 n4 = texture2D(uNoise, vP.xz / 21.0 + .37), n1 = texture2D(uNoise, vP.xz / 47.0), n2 = texture2D(uNoise, vP.xz / 310.0);
+          #ifdef LITE
+          vec4 n3 = vec4(.5), n5 = n3; float strata = .5;
+          #else
+          vec4 n5 = texture2D(uNoise, (vP.xz + vP.y * .7) / 3.4), n3 = texture2D(uNoise, vP.xz / 9.0);
           float strata = texture2D(uNoise, vec2(vP.y / 38.0, (vP.x + vP.z) / 900.0)).b;
+          #endif
           float rock = smoothstep(0.16, 0.42, slope), snow = smoothstep(0.42, 0.66, lum) * (1.0 - rock * .4) * (1.0 - smoothstep(.16, .38, chroma));
           float det = mix((n1.g - .5) * .55 + (n3.g - .5) * .5 * near, (strata - .5) * .5 + (n1.b - .5) * .45 + (n3.b - .5) * .55 * near, rock) + ((n4.b - .5) * .5 + (n5.g - .5) * .55 * near);
           alb *= mix(1.0, .6, smoothstep(.5, .95, dot(alb, vec3(.3, .55, .15))) * (1.0 - snow)); // pale sand should not glare
@@ -101,7 +105,7 @@ export class Terrain {
           gl_FragColor = vec4(haze(col, rel), 1.0);
         }`,
     });
-    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; this.group.add(mesh);
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; this.group.add(mesh); this.mats = [mat];
     this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.box = new THREE.Box3();
   }
 
@@ -116,19 +120,19 @@ export class Terrain {
     for (let p of parts) { if (p.index) p = p.toNonIndexed(); pos.push(...p.attributes.position.array); nor.push(...p.attributes.normal.array); }
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    const cell = new Float32Array(n * n * 2); for (let i = 0; i < n * n; i++) { cell[i * 2] = i % n - n / 2; cell[i * 2 + 1] = (i / n | 0) - n / 2; }
-    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 2)); g.instanceCount = n * n;
+    const at = Array.from({ length: n * n }, (_, i) => [i % n - n / 2, (i / n | 0) - n / 2]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b)), cell = new Float32Array(at.flat()); // nearest first, so distant ones can be left out
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 2)); g.userData.count = k => { const r = Math.min(span * sp / 2 * k, to) / sp + 1.5; let c = at.findIndex(a => Math.hypot(...a) > r); return c < 0 ? n * n : c; }; g.instanceCount = g.userData.count(1);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
-        attribute vec2 aCell; uniform vec2 uOff; varying vec3 vP, vN, vC; varying float vY; ${WORLD_GLSL}
+        attribute vec2 aCell; uniform vec2 uOff; uniform float uWood; varying vec3 vP, vN, vC; varying float vY; ${WORLD_GLSL}
         float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         void main() {
           vec2 id = floor((cameraPosition.xz + uOff) / ${sp}) + aCell, hid = mod(id, 1024.); float r1 = h21(hid), r2 = h21(hid + 91.7), r3 = h21(hid + 17.3);
           vec2 w = (id + vec2(r1, r2)) * ${sp} - uOff; vec2 uv = w / INNER + 0.5; float d = length(w - cameraPosition.xz);
           if (d < ${from.toFixed(1)} || d >= ${to.toFixed(1)}) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float wood = textureLod(uS0, uv, 0.0).a;
-          float sc = step(r3, wood * 1.15 - 0.12) * smoothstep(${(span * sp / 2).toFixed(1)}, ${(span * sp / 2 * 0.72).toFixed(1)}, d) * step(max(abs(w.x), abs(w.y)), INNER * .45);
+          float sc = step(r3, wood * 1.15 - 0.12) * smoothstep(${(span * sp / 2).toFixed(1)} * uWood, ${(span * sp / 2 * 0.72).toFixed(1)} * uWood, d) * step(max(abs(w.x), abs(w.y)), INNER * .45);
           if (sc <= 0.0) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float size = mix(3.4, 6.6, r1 * r1 + .2 * r2) * sc, a = r2 * 6.28; mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));
           vec3 p = position * size; p.xz = R * p.xz; vN = normal; vN.xz = R * vN.xz; vY = position.y;
@@ -159,7 +163,12 @@ export class Terrain {
         void main() {
           vec3 rel = vP - cameraPosition; float d = length(rel); vec3 V = -rel / d; vec2 p = vP.xz; float dep = -groundH(p);
           if (dep < -1.5) discard;
-          vec2 a = texture2D(uNoise, p / 190. + uTime * vec2(.006, .003)).rg, b = texture2D(uNoise, p.yx / 71. - uTime * vec2(.011, .007)).gb, c = texture2D(uNoise, p / 23. + uTime * vec2(-.02, .025)).gb;
+          vec2 a = texture2D(uNoise, p / 190. + uTime * vec2(.006, .003)).rg, b = texture2D(uNoise, p.yx / 71. - uTime * vec2(.011, .007)).gb;
+          #ifdef LITE
+          vec2 c = b.yx;
+          #else
+          vec2 c = texture2D(uNoise, p / 23. + uTime * vec2(-.02, .025)).gb;
+          #endif
           float nr = exp(-d / 500.), calm = 1. / (1. + d / 1100.);
           vec2 g = ((a - .5) * .34 + (b - .5) * .26 + (c - .5) * .30 * nr) * calm; vec3 N = normalize(vec3(g.x, 1., g.y));
           vec3 R = reflect(-V, N); R.y = abs(R.y) + .01; R = normalize(R);
@@ -178,19 +187,22 @@ export class Terrain {
           gl_FragColor = vec4(haze(col, rel), 1.);
         }`,
     });
-    const m = new THREE.Mesh(new THREE.CircleGeometry(OUTER * 0.49, 64).rotateX(-Math.PI / 2), mat); m.frustumCulled = false; m.renderOrder = 1; this.group.add(m);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(OUTER * 0.49, 64).rotateX(-Math.PI / 2), mat); m.frustumCulled = false; m.renderOrder = 1; this.group.add(m); this.mats.push(mat);
   }
 
   #select(x, z, size, cam, out) {
     const dx = Math.max(x - cam.x, 0, cam.x - x - size), dz = Math.max(z - cam.z, 0, cam.z - z - size);
     this.box.min.set(x, -400, z); this.box.max.set(x + size, 2600, z + size);
     if (!this.frustum.intersectsBox(this.box)) return;
-    if (size > LEAF && Math.hypot(dx, dz) < size / 2 * RANGE) {
+    if (size > LEAF && Math.hypot(dx, dz) < size / 2 * this.uniforms.uRange.value) {
       const s = size / 2; this.#select(x, z, s, cam, out); this.#select(x + s, z, s, cam, out); this.#select(x, z + s, s, cam, out); this.#select(x + s, z + s, s, cam, out);
     } else if (out.length < MAX * 3) out.push(x, z, size);
   }
 
   dispose() { this.litRT.dispose(); this.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.litScene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
+  /** Draw less on machines that need it: coarser distant hills, woodland closer in, plainer ground and water up close. */
+  fit(v) { this.uniforms.uRange.value = v.detail; this.uniforms.uWood.value = v.wood; this.lite = !!v.lite; for (const t of this.trees) t.geometry.instanceCount = t.geometry.userData.count(v.wood); for (const m of this.mats) if (!!m.defines?.LITE !== this.lite) { m.defines = this.lite ? { LITE: 1 } : {}; m.needsUpdate = true; } }
+  wooded(on) { for (const t of this.trees) t.visible = on; }
   aim(camera) { // choose which ground to draw for this view
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pv);
     const list = []; this.#select(-OUTER / 2, -OUTER / 2, OUTER, camera.position, list);
@@ -198,6 +210,7 @@ export class Terrain {
   }
   update(camera) {
     this.aim(camera);
+    if (this.lite && this.frame > 32 && (this.beat = !this.beat)) return;
     // Refresh the shadow map a strip at a time so no single frame pays for all of it.
     const r = this.renderer, rt = r.getRenderTarget(), auto = r.autoClear, n = 32, f = this.frame++;
     this.litRT.scissorTest = f > 0; this.litRT.scissor.set(0, (f % n) * 1024 / n, 1024, 1024 / n);
