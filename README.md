@@ -93,6 +93,7 @@ Creatures are in `public/js/beastlist.js` (points, timing, words) and `public/js
 - `public/js/groups.js`: who counts as the flock
 - `public/js/mapdata.js`, `mapworker.js`: builds each stretch of land in the background
 - `public/js/tricks.js`: aerobatics. Each trick is a short entry describing its rotation and path
+- `public/js/spothats.js`: the hat left on each claimed spot
 - `public/js/battle.js`, `battlelist.js`, `server/battles.js`: poop battles (cage, rules, refereeing)
 - `public/js/poop.js`, `scoring.js`, `scores.js`: drops, rules, leaderboard
 - `server/targets.js`, `server/scores.js`: what was hit, and saved scores

@@ -12,7 +12,7 @@ export const TRICKS = {
   rollL: { name: 'Barrel roll', time: 0.8, turn: e => [0, 0, TAU * e], path: e => helix(1.3, TAU * e, -1), tuck: 0.6, dash: -1 },
   rollR: { name: 'Barrel roll', time: 0.8, turn: e => [0, 0, -TAU * e], path: e => helix(1.3, TAU * e), tuck: 0.6, dash: 1 },
   backflip: { name: 'Backflip', key: '1', time: 0.95, turn: e => [TAU * e, 0, 0], path: (e, q) => [0, 3.4 * bell(q), 1.2 * Math.sin(TAU * e)], tuck: 0.35 },
-  frontflip: { name: 'Front flip', key: '2', time: 0.9, turn: e => [-TAU * e, 0, 0], path: (e, q) => [0, 2.8 * bell(q), 0.8 * bell(q)], tuck: 0.65 },
+  frontflip: { name: 'Front flip', key: '2', time: 0.9, turn: e => [-TAU * e, 0, 0], path: (e, q) => [0, 2.8 * bell(q), 0.8 * bell(q)], tuck: 0.65, kick: 26 },
   loop: { name: 'Loop the loop', key: '3', time: 2.1, turn: e => [TAU * e, 0, 0], path: e => [0, 6 * (1 - Math.cos(TAU * e)), 5 * Math.sin(TAU * e)], tuck: 0.15, wide: 1.7 },
   corkscrew: { name: 'Corkscrew', key: '4', time: 1.6, turn: e => [0, 0, -TAU * 4 * e], path: (e, q) => helix(2.4 * bell(q), TAU * 2 * e), tuck: 0.9, wide: 1.15, surge: 20 },
   helicopter: { name: 'Helicopter', key: '5', time: 1.35, turn: (e, q) => [0.35 * bell(q), -TAU * 3 * e, 0], path: (e, q) => [0, 3.6 * bell(q), 0], tuck: 0 },

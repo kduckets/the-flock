@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { SPOT } from '../public/js/scoring.js';
 
-const LOG = 400, PLAYERS = 300, CLAIMS = 5000, FLOCKS = 300;
+const LOG = 400, PLAYERS = 300, CLAIMS = 5000, FLOCKS = 300, HATS = 300;
 
 export class Scores {
   constructor(dir, env = process.env) {
@@ -24,7 +24,7 @@ export class Scores {
   }
   #flock(name) { return this.flocks[name] ||= { players: {}, log: [], claims: {}, t: Date.now() }; }
   /** A new flight: everyone is back on zero and every place is up for grabs. The splat log is kept. */
-  newRound(flock) { const f = this.#flock(flock); f.players = {}; f.claims = {}; f.won = null; f.round = f.t = Date.now(); this.dirty = true; this.#later(); }
+  newRound(flock) { const f = this.#flock(flock); f.players = {}; f.claims = {}; f.hats = []; f.won = null; f.round = f.t = Date.now(); this.dirty = true; this.#later(); }
   /** Who reached the goal first this round, and everyone who has since: { pid, name, all: [pid] }. */
   winner(flock) { return this.flocks[flock]?.won || null; }
   setWinner(flock, won) { const f = this.#flock(flock); f.won = won; this.dirty = true; this.#later(); }
@@ -42,6 +42,9 @@ export class Scores {
     const keys = Object.keys(c); if (keys.length > CLAIMS) delete c[keys.find(k => k.startsWith('g:')) || keys.find(k => !/^Q\d+$/.test(k)) || keys[0]]; // forget plain ground first, landmarks last
     return null;
   }
+  /** A hat left on a claimed spot: { x, z, hat, color, mark }. */
+  hat(flock, h) { const f = this.#flock(flock), l = f.hats ||= []; l.push(h); if (l.length > HATS) l.splice(Math.max(0, l.findIndex(o => !o.mark)), 1); return h; }
+  hats(flock) { return this.flocks[flock]?.hats || []; }
   add(flock, pid, bird, e) {
     const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }; f.t = Date.now();
     p.name = bird.name; p.species = bird.species; p.total += e.pts; if (e.kind !== 'snack') p.drops++; if (e.pts > (p.best?.pts || 0)) p.best = { what: e.what, pts: e.pts };

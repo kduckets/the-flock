@@ -2,6 +2,7 @@
 export const PLACES = [
   { name: 'Grand Canyon', lat: 36.10, lon: -112.10, note: 'Red rock, a mile deep' },
   { name: 'Yosemite Valley', lat: 37.735, lon: -119.59, note: 'Granite walls and pines' },
+  { name: 'Boston', lat: 42.356, lon: -71.05, pin: [44.6, -67], beef: true, note: 'Fenway, the harbor, and a beef, heavy' },
   { name: 'New York Harbor', lat: 40.695, lon: -74.03, note: 'The Statue of Liberty is worth a fortune' },
   { name: 'Nā Pali Coast', lat: 22.15, lon: -159.62, note: 'Green cliffs over the Pacific' },
   { name: 'Torres del Paine', lat: -50.98, lon: -73.02, note: 'Patagonian spires and lakes' },

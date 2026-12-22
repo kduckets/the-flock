@@ -21,7 +21,7 @@ export class Globe {
           float r = pow(1. - max(dot(vW, V), 0.), 2.6); col = mix(col, vec3(.45, .75, 1.2), r * .6); gl_FragColor = vec4(col, 1.); }` }));
     this.spin.add(this.ball);
     const halo = new THREE.Mesh(new THREE.SphereGeometry(1.14, 64, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW, vP; void main(){ vW = normalize(mat3(modelMatrix) * normal); vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }', fragmentShader: 'varying vec3 vW, vP; void main(){ float r = abs(dot(vW, normalize(cameraPosition - vP))); gl_FragColor = vec4(vec3(.6, .88, 1.3), pow(smoothstep(0., .52, r), 2.4) * .75); }' })); this.group.add(halo);
-    this.pins = PLACES.map(p => { const el = document.createElement('button'); el.className = 'pin'; el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = p.name; el.onclick = () => this.choose(p, true); layer.append(el); return { p, el, v: toVec(...(p.pin || [p.lat, p.lon]), 1.005) }; });
+    this.pins = PLACES.map(p => { const el = document.createElement('button'); el.className = 'pin'; el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = p.name; if (p.beef) { el.classList.add('beef'); el.lastChild.append(document.createElement('canvas')); } el.onclick = () => this.choose(p, true); layer.append(el); return { p, el, v: toVec(...(p.pin || [p.lat, p.lon]), 1.005) }; });
     const el = document.createElement('div'); el.className = 'pin custom'; el.innerHTML = '<i></i>'; layer.append(el); this.custom = { el, v: null };
   }
   setMap(cv) { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; this.map.value = t; }
@@ -31,7 +31,7 @@ export class Globe {
   /** Give each name a free side of its pin, or hide it until there is room. The chosen place goes first. */
   #labels(w) {
     const live = this.pins.filter(q => q.at).sort((a, b) => (b.p === this.selected) - (a.p === this.selected)), used = live.map(q => ({ q, x0: q.at[0] - 9, x1: q.at[0] + 9, y0: q.at[1] - 9, y1: q.at[1] + 9 }));
-    for (const q of live) { const s = q.el.lastChild; q.wide ||= s.offsetWidth; const [x, y] = q.at, W = q.wide, spots = [[14, -11], [-14 - W, -11], [-W / 2, -33], [-W / 2, 12]], order = [q.side ?? 0, 0, 1, 2, 3];
+    for (const q of live) { const s = q.el.lastChild; q.wide ||= s.offsetWidth; const [x, y] = q.at, W = q.wide, spots = [[14, -11], [-14 - W, -11], [-W / 2, -33], [-W / 2, 12], [-10, 12]], order = [q.side ?? 0, 0, 1, 2, 3, 4];
       const side = order.find(i => { const [a, b] = spots[i], r = { x0: x + a, x1: x + a + W, y0: y + b + 2, y1: y + b + 20 }; if (r.x0 < 4 || r.x1 > w - 4 || used.some(u => u.q !== q && r.x0 < u.x1 && r.x1 > u.x0 && r.y0 < u.y1 && r.y1 > u.y0)) return false; used.push({ q, ...r }); return true; });
       if (side === q.side && q.set) continue; q.set = true; q.side = side; s.style.visibility = side === undefined ? 'hidden' : ''; if (side !== undefined) { s.style.left = spots[side][0] + 'px'; s.style.top = spots[side][1] + 'px'; } }
   }
