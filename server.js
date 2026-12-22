@@ -229,10 +229,10 @@ wss.on('connection', (ws, req) => {
         if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) scores.newRound(flock.name); // first bird up starts a round; reconnecting does not
         me.bird = cleanBird(m.bird); me.flying = true; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
-        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, down: Math.max(0, (c.down || 0) - Date.now()) }));
+        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
         send(me, { t: 'joined', place: flock.place, route: flock.route || null, birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
         Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
-        cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted }, me);
+        cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
       }
       case 's': { // [time, x,y,z, yaw,pitch,roll, speed, flap, tuck]

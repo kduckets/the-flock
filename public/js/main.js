@@ -192,17 +192,20 @@ const cloudBase = w => new FlockPath(w, { x: w.off.x, z: w.off.z, yaw: 0, t: 0 }
 const near2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < WARN;
 /** Where everyone is, who the majority are, and whether this bird has strayed from them. */
 function company() {
-  const g = game, f = g.flyer, o = world.off, me = { id: net.id, n: g.n, x: f.pos.x, y: f.pos.y, z: f.pos.z, yaw: f.yaw, speed: f.speed }, all = [me];
-  for (const b of g.birds.values()) { const s = b.buf[b.buf.length - 1]; if (!s || b.stale || b.downUntil > performance.now()) continue; const p = document.hidden || !b.base ? { x: s[1] - o.x, y: s[2], z: s[3] - o.z } : b.base; all.push({ id: b.id, n: b.n, name: b.look.name, x: p.x, y: p.y, z: p.z, yaw: b.yaw ?? s[4], speed: b.speed }); }
+  const g = game, f = g.flyer, o = world.off, me = { id: net.id, n: g.n, x: f.pos.x, y: f.pos.y, z: f.pos.z, yaw: f.yaw, speed: f.speed, pts: g.pts }, all = [me];
+  for (const b of g.birds.values()) { const s = b.buf[b.buf.length - 1]; if (!s || b.stale || b.downUntil > performance.now()) continue; const p = document.hidden || !b.base ? { x: s[1] - o.x, y: s[2], z: s[3] - o.z } : b.base; all.push({ id: b.id, n: b.n, pts: b.pts, name: b.look.name, x: p.x, y: p.y, z: p.z, yaw: b.yaw ?? s[4], speed: b.speed }); }
   if (f.crashed) { // out of action: whoever is still flying is the flock to go back to
     const q = groups(all.slice(1)), team = q.main || q.all[0], path = g.path.at(flockTime()).pos; g.stray = false; if (!team) return { size: 1, stray: false, home: null, label: 'Flock', lead: null, geese: Math.hypot(path.x - me.x, path.z - me.z) < 3000, reachable: true };
     const c = middle(team); return { size: team.length + 1, stray: false, home: new THREE.Vector3(c.x, c.y, c.z), label: team.length > 1 ? 'Flock' : team[0].name, lead: leader(team), geese: near2(path, c), reachable: true };
   }
   const gr = groups(all, g.stray ? LINK - 60 : LINK), mine = gr.all.find(q => q.includes(me)), stray = !!gr.main && gr.main !== mine; g.stray = stray;
+  if (stray) g.back = gr.main.map(q => q.id); // who the wind is taking this bird to: settled before it sets off, and kept until it lands
+  const back = f.mode === 'return' && g.back ? all.filter(q => g.back.includes(q.id)) : [];
+  if (back.length) { const c = middle(back); g.stray = true; return { size: back.length + 1, stray: true, home: new THREE.Vector3(c.x, c.y, c.z), label: 'Flock', lead: leader(back), geese: near2(g.path.at(flockTime()).pos, c), reachable: true }; }
   const team = stray ? gr.main : mine, apart = !stray && all.length > mine.length ? gr.all.filter(q => q !== mine).flat().sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0] : null;
-  const c = middle(team), head = leader(team), path = g.path.at(flockTime()).pos, geese = team.some(q => Math.hypot(q.x - path.x, q.z - path.z) < 260) || near2(path, c);
+  const c = middle(team), head = leader(mine), path = g.path.at(flockTime()).pos, geese = mine.some(q => Math.hypot(q.x - path.x, q.z - path.z) < 260) || near2(path, stray ? middle(mine) : c); // autopilot stays with its own group until then
   const home = team.length > 1 || stray ? new THREE.Vector3(c.x, c.y, c.z) : apart ? new THREE.Vector3(apart.x, apart.y, apart.z) : null;
-  return { size: mine.length, stray, home, label: apart && team.length < 2 ? apart.name : 'Flock', other: apart, lead: head === me ? null : head, geese, first: head === me, reachable: !stray || Math.max(Math.abs(c.x), Math.abs(c.z)) < 5200 };
+  return { size: mine.length, tied: gr.tie && mine.length === team.length, stray, home, label: apart && team.length < 2 ? apart.name : 'Flock', other: apart, lead: head === me ? null : head, geese, first: head === me, reachable: !stray || Math.max(Math.abs(c.x), Math.abs(c.z)) < 5200 };
 }
 /** Keep the detailed map under the bird (or under the friends it is being returned to), and the geese with whoever flies in formation. */
 function travel(co) {
@@ -221,9 +224,9 @@ function moveMap(w) {
   before.dispose(); old.dispose(); if (!touch) w.sharpen();
 }
 
-function addBird({ id, n, bird, muted, s, down }) {
+function addBird({ id, n, bird, muted, s, down, total }) {
   removeBird(id); const b = new Bird(bird), el = document.createElement('div'); el.className = 'tag'; el.append(document.createElement('span')); el.firstChild.textContent = bird.name; $('tags').append(el);
-  Object.assign(b, { id, n, look: bird, muted, buf: s ? [s] : [], el, ribbons: new Ribbons(game.scene), stars: new Stars(game.scene), downUntil: performance.now() + (down || 0), speed: FLOCK_SPEED, call: 0 }); b.root.visible = false; game.scene.add(b.root); game.birds.set(id, b); roster();
+  Object.assign(b, { id, n, pts: total || 0, look: bird, muted, buf: s ? [s] : [], el, ribbons: new Ribbons(game.scene), stars: new Stars(game.scene), downUntil: performance.now() + (down || 0), speed: FLOCK_SPEED, call: 0 }); b.root.visible = false; game.scene.add(b.root); game.birds.set(id, b); roster();
 }
 function removeBird(id) { const b = game?.birds.get(id); voice.drop(id); if (!b) return; game.scene.remove(b.root); b.ribbons.dispose(); b.stars.dispose(); b.el.remove(); game.birds.delete(id); roster(); }
 
@@ -302,7 +305,7 @@ function hud(t) {
   $('form').classList.toggle('on', f.auto); $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
   const away = f.mode === 'fly' && co.stray, back = f.mode === 'return', down = f.mode === 'down'; w.classList.toggle('show', away || back || down); w.classList.toggle('down', down);
   if (down) { w.children[0].textContent = f.landed ? `Back in the air in ${Math.ceil(f.downFor)}` : `Hit by ${game.by}!`; w.children[1].textContent = f.landed ? '' : 'Brace for landing'; w.children[2].style.display = f.landed ? '' : 'none'; w.querySelector('i').style.transform = `scaleX(${1 - f.downFor / DOWN})`; }
-  if (away) { w.children[0].textContent = "You're losing the flock"; w.children[1].textContent = f.grace > 0 ? `Turn back, or the wind will carry you to them in ${Math.ceil(f.grace)}` : 'The wind is coming for you'; w.children[2].style.display = ''; w.querySelector('i').style.transform = `scaleX(${f.grace / GRACE})`; }
+  if (away) { w.children[0].textContent = f.flock.tied ? 'The other group has more points' : "You're losing the flock"; w.children[1].textContent = f.grace > 0 ? `${f.flock.tied ? 'Rejoin them' : 'Turn back'}, or the wind will carry you to them in ${Math.ceil(f.grace)}` : 'The wind is coming for you'; w.children[2].style.display = ''; w.querySelector('i').style.transform = `scaleX(${f.grace / GRACE})`; }
   if (back) { w.children[0].textContent = 'The wind has you'; w.children[1].textContent = game.birds.size ? 'Carrying you back to your friends' : 'Back up you go'; w.children[2].style.display = 'none'; }
   const arrow = $('homeArrow'); if (f.home && f.dist > 170 && !back) {
     v.copy(f.home.pos).project(camera); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -y; } const off = behind || Math.abs(x) > 0.86 || Math.abs(y) > 0.78; let ang = 180; if (off) { const k = Math.max(Math.abs(x) / 0.86, Math.abs(y) / 0.72); x /= k; y /= k; ang = Math.atan2(x * W, y * H) * 180 / Math.PI; } else y += 0.07;
@@ -316,7 +319,7 @@ function hud(t) {
 
 const fmt = n => n.toLocaleString('en-US'), say = s => s.replace(/\.$/, '');
 const the = m => (m.kind === 'landmark' && /^(statue|museum|temple|headquarters|cathedral|palace)\b|\b(building|museum|zoo|watchtower|monument|lighthouse|national archives)$/i.test(m.what) ? 'the ' : '') + m.what;
-const myTotal = n => { $('score').textContent = `${fmt(n)} points`; };
+const myTotal = n => { game.pts = n; $('score').textContent = `${fmt(n)} points`; };
 const poopWait = () => Math.max(0, (game.poopAt - performance.now()) / 1000);
 function poop() {
   const f = game.flyer, w = poopWait(); if (f.mode !== 'fly') return; if (w > 0) return toast(`Not ready yet. ${Math.ceil(w)} seconds to go.`, 1600);
@@ -324,7 +327,7 @@ function poop() {
   const o = world.off, abs = v => [v.x + o.x, v.y, v.z + o.z]; net.send({ t: 'poop', from: abs(from), vel: vel.toArray(), hit: abs(hit), time, ground: world.kind(hit.x, hit.z) }); game.poop.drop(from, vel, hit, time, true); sound.poop();
 }
 let splatT; function splat(m) {
-  board.refresh(); if (m.mark) game.targets.claim(m.mark, m.by); const mine = m.id === net.id; if (!mine) { const b = game.birds.get(m.id); if (b) toast(m.taken ? `${b.look.name} hit ${say(the(m))}, but it was already claimed` : `${b.look.name} hit ${say(the(m))} for ${fmt(m.pts)}`, 4500); return; }
+  board.refresh(); if (m.mark) game.targets.claim(m.mark, m.by); const mine = m.id === net.id, who = game.birds.get(m.id); if (who) who.pts = m.total; if (!mine) { const b = game.birds.get(m.id); if (b) toast(m.taken ? `${b.look.name} hit ${say(the(m))}, but it was already claimed` : `${b.look.name} hit ${say(the(m))} for ${fmt(m.pts)}`, 4500); return; }
   myTotal(m.total); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You hit ${the(m)}`; p.textContent = m.taken ? 'No points' : `+${fmt(m.pts)}`; y.textContent = m.taken ? (m.own ? 'You already claimed this spot' : `${m.taken} got here first`) : [m.type && (m.type[0].toUpperCase() + m.type.slice(1)), why(m)].filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('. ');
   el.className = m.pts >= 1500 ? 'show big' : 'show'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5500); sound.chime(m.pts >= 1500 ? [523, 659, 784, 1046, 1318, 1568] : m.pts >= 300 ? [587, 784, 988] : m.pts >= 60 ? [523, 659] : [330], 0.1); $('score').classList.remove('bump'); void $('score').offsetWidth; $('score').classList.add('bump');
 }
@@ -358,7 +361,7 @@ function obstacles(t, dt) {
   g.stars.update(f.mode === 'down' && f.landed, f.pos, t, camera); for (const b of g.birds.values()) b.stars.update(b.downUntil > performance.now() && b.root.visible && b.root.position.y - world.surface(b.root.position.x, b.root.position.z) < 1.5, b.root.position, t, camera);
 }
 function crashed(m) {
-  board.refresh(); const loss = m.lost ? `−${fmt(m.lost)}` : 'Nothing to lose'; if (m.id !== net.id) { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} was hit by ${m.by} and crashed into ${say(the(m))}${m.lost ? `. ${loss}` : ''}`, 5000); return; }
+  board.refresh(); const who = game.birds.get(m.id); if (who) who.pts = m.total; const loss = m.lost ? `−${fmt(m.lost)}` : 'Nothing to lose'; if (m.id !== net.id) { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} was hit by ${m.by} and crashed into ${say(the(m))}${m.lost ? `. ${loss}` : ''}`, 5000); return; }
   myTotal(m.total); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You crashed into ${say(the(m))}`; p.textContent = loss; y.textContent = m.lost && m.lost < m.worth ? `It was worth ${fmt(m.worth)}, but that was all you had` : ''; el.className = 'show loss'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 6000);
 }
 

@@ -59,7 +59,8 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 
 - **Alone**, there is no limit. New land loads as you travel, and F calls the wild geese to wherever you are.
 - **Together**, the biggest group is the flock. Anyone who ends up more than about 850 m from everyone in it is warned, then carried back after 10 seconds.
-- **No majority** (two birds apart, or two against two) means nobody is pulled back.
+- **Split evenly**, such as two against two: the group with the most points between them is the flock, and the others are carried back to it. If the points are level too, nobody is pulled back.
+- **Everyone on their own**, such as two birds apart: nobody is pulled back.
 - New arrivals join beside whoever is already flying.
 
 ## Obstacles
