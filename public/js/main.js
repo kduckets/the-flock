@@ -206,6 +206,7 @@ function onMessage(m) {
     else if (m.t === 'beast') { game.beasts.add(m.b); const i = game.beasts.list.at(-1).info; if (Math.hypot(m.b.x - world.off.x - game.flyer.pos.x, m.b.z - world.off.z - game.flyer.pos.z) < 2600) { toast(`${i.name} spotted nearby`, 4500); sound.chime([440, 622, 554, 831], 0.08); } }
     else if (m.t === 'hazard') hazard(m.h);
     else if (m.t === 'ravendown') ravenDown(m);
+    else if (m.t === 'veer') { const h = game.hazards.find(h => h.id === m.id); if (h) h.veer = m.veer; }
     else if (m.t === 'down') { const b = game.birds.get(m.id); if (b) { b.downUntil = performance.now() + DOWN * 1000; b.trick.stop(); game.replay.fell(m.id, performance.now() / 1000); feathers(b.root.position); sound.bonk(hear(b.root.position).vol * 0.5); sound.call(voiceOf(b.look), 0.4); } }
     else if (m.t === 'crashed') crashed(m);
     else if (m.t === 'marks') game.targets.add(m.list);
@@ -470,7 +471,7 @@ function scout(m) {
   const f = game.flyer; if (away() || f.cage || f.mode !== 'fly' || game.birds.size && f.flock?.stray) return; const t = flockTime(), at = t + LEAD, o = world.off, p = f.auto && !f.homing && f.flock.onRoute ? game.path.at(at - 20 / FLOCK_SPEED) : null, v = p ? FLOCK_SPEED : clamp(f.speed * 0.5 + 24, 30, 90), yaw = p ? p.yaw : f.yaw;
   const x = p ? p.pos.x : f.pos.x - Math.sin(yaw) * v * LEAD, z = p ? p.pos.z : f.pos.z - Math.cos(yaw) * v * LEAD, y = p ? p.pos.y : Math.max(f.pos.y - 4, world.surface(x, z) + 24); net.send({ t: 'hazard', n: m.n, x: x + o.x, y, z: z + o.z, yaw, v, at });
 }
-function hazard(h) { const z = new Hazard(h, game.scene); game.hazards.push(z); if (!away() && !game.flyer.cage && game.flyer.mode !== 'down') { alarm(z.info.name, h.kind === 'rivals' ? 'Dodge them, or knock them down with poop' : 'Get out of the way'); sound.chime([988, 740, 988, 740], 0.09); } }
+function hazard(h) { const z = new Hazard(h, game.scene); game.hazards.push(z); if (!away() && !game.flyer.cage && game.flyer.mode !== 'down') { alarm(z.info.name, h.kind === 'rivals' ? 'Dodge late, or knock them down with poop' : h.kind === 'balloons' ? 'Steer well clear' : h.kind === 'meteors' ? 'They will turn to follow you. Dodge late!' : 'It will turn to follow you. Dodge late!'); sound.chime([988, 740, 988, 740], 0.09); } }
 let alarmT; function alarm(a, b, ms = 4200) { const e = $('alarm'); e.children[0].textContent = a; e.children[1].textContent = b; e.classList.add('show'); clearTimeout(alarmT); alarmT = setTimeout(() => e.classList.remove('show'), ms); }
 const feathers = p => game.specks.add(p, new THREE.Vector3(0, 3, 0), 5, 0.13, 2.6, 14, 2);
 function ravenDown(m) { // someone's poop found a rival bird

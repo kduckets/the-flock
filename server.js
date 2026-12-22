@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
-import { HAZARDS, FIRST, GAP, DOWN, RIVALS } from './public/js/hazardlist.js';
+import { HAZARDS, FIRST, GAP, DOWN, RIVALS, VEER, veerTo } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { Battles } from './server/battles.js';
@@ -244,6 +244,10 @@ setInterval(() => {
 }, 1000);
 function launch(f, me, m) {
   const s = f.scout, clock = f.place && flockClock(f); if (!s || s.n !== m.n || s.id !== me.id || !me.last || ![m.x, m.y, m.z, m.yaw, m.v, m.at].every(Number.isFinite) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 2000 || Math.abs(m.y) > 5000 || m.at < clock + 4 || m.at > clock + 16) return;
+  const place = f.place; setTimeout(() => { // partway in, it corrects towards where that bird is heading now
+    const h = f.hazard, l = me.last; if (f.place !== place || h?.id !== s.n || !me.flying || me.down > Date.now() || battles.of(f, me) || !l) return; const ahead = Math.min(6, Math.max(0, h.at - l[0] / 1000)), v = l[7] * ahead, c = Math.cos(l[5]);
+    h.veer = veerTo(h, { x: l[1] - Math.sin(l[4]) * c * v, y: l[2] + Math.sin(l[5]) * v, z: l[3] - Math.cos(l[4]) * c * v }); cast(f, { t: 'veer', id: h.id, veer: h.veer });
+  }, Math.max(0, m.at + VEER[0] - 0.25 - flockClock(f)) * 1000);
   f.scout = null; f.lastKind = s.kind; f.hazardAt = Date.now() + between(GAP); f.hazard = { id: s.n, kind: s.kind, seed: s.seed, x: m.x, y: m.y, z: m.z, yaw: m.yaw, v: Math.min(120, Math.max(0, m.v)), at: m.at }; cast(f, { t: 'hazard', h: f.hazard });
 }
 /** Where a stricken bird came down, and what that costs. */

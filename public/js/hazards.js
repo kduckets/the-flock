@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { featherMaterial, Bird } from './bird.js';
-import { HAZARDS, RIVALS } from './hazardlist.js';
+import { HAZARDS, RIVALS, VEER } from './hazardlist.js';
 
 const { clamp, lerp } = THREE.MathUtils, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const random = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -57,11 +57,11 @@ function plan(h) {
   const R = random(h.seed), f = V(-Math.sin(h.yaw), 0, -Math.cos(h.yaw)), r = V(Math.cos(h.yaw), 0, -Math.sin(h.yaw)), P = V(h.x, h.y, h.z), side = R() < 0.5 ? -1 : 1, put = (o, a, b, c) => o.copy(P).addScaledVector(f, a).addScaledVector(r, b).add({ x: 0, y: c, z: 0 }), flow = h.v; // how far ahead the flock has got by time T
   if (h.kind === 'plane') { const a = side * (1 + R() * 0.7), d = f.clone().multiplyScalar(Math.cos(a)).addScaledVector(r, Math.sin(a)); return [{ model: 'plane', at: (T, o) => o.copy(P).addScaledVector(d, T * 115).add({ x: 0, y: T * T * 0.35, z: 0 }), hit: [[18, 0, 0, 2.2], [13, 0, 0, 2.6], [8, 0, 0, 2.6], [3, 0, 0, 2.6], [-2, 0, 0, 2.6], [-7, 0, 0, 2.6], [-12, 0, 0, 2.4], [-18, 0, 3, 2.6], ...[-1, 1].flatMap(s => [[0, s * 6, -0.8, 2.4], [-3, s * 11, 0, 1.9], [-6, s * 16, 0.6, 1.7], [-8, s * 20, 1, 1.4]])] }]; }
   if (h.kind === 'helicopter') { const w = R() * 6, s0 = Math.sin(w) * 24, c0 = Math.sin(w * 1.7) * 7; return [{ model: 'helicopter', at: (T, o) => put(o, -T * 34, side * (Math.sin(T * 1.05 + w) * 24 - s0), Math.sin(T * 1.6 + w * 1.7) * 7 - c0), hit: [[1, 0, 0, 3], [-4, 0, 0.5, 1.6], [-9, 0, 1, 1.8], [0, 0, 3.2, 3], ...[[5, 0], [-5, 0], [0, 5], [0, -5]].map(([a, b]) => [a, b, 3.3, 2.6])] }]; }
-  if (h.kind === 'balloons') return Array.from({ length: 7 }, (_, i) => { const a = i ? 20 + R() * 190 : 0, b = i ? side * (i % 2 ? 1 : -1) * (12 + i * 9 + R() * 14) : R() * 8 - 4, c = i ? (R() - 0.5) * 34 : 2, k = R() * 6, sway = R() * 3; return { model: 'balloon', grow: 1.5, level: true, at: (T, o) => put(o, a, b + Math.sin(T * 0.3 + k) * sway, c + Math.min(0, T + 3) * 4 + Math.max(0, T - 6) * 3), hit: [[0, 0, 3, 9.2], [0, 0, -4, 6.6], [0, 0, -9, 3], [0, 0, -16.5, 2.4]] }; });
+  if (h.kind === 'balloons') return Array.from({ length: 10 }, (_, i) => { const a = i ? 20 + R() * 230 : 0, b = i ? side * (i % 2 ? 1 : -1) * (16 + i * 6.5 + R() * 12) : R() * 8 - 4, c = i ? (R() - 0.5) * 60 : 2, k = R() * 6, sway = R() * 3; return { model: 'balloon', grow: 1.5, level: true, at: (T, o) => put(o, a, b + Math.sin(T * 0.3 + k) * sway, c + Math.min(0, T + 3) * 4 + Math.max(0, T - 6) * 3), hit: [[0, 0, 3, 9.2], [0, 0, -4, 6.6], [0, 0, -9, 3], [0, 0, -16.5, 2.4]] }; });
   if (h.kind === 'rivals') return Array.from({ length: RIVALS }, (_, i) => { const row = Math.ceil(i / 2), s = i % 2 ? 1 : -1, k = R() * 6, w = 4 + R() * 5; return { model: 'rival', at: (T, o) => put(o, row * 5.5 - T * 42, s * row * 5.6 + (Math.sin(T * 1.3 + k) - Math.sin(k)) * w * 0.5, Math.sin(T * 1.7 + k) * 2.4), hit: [[0, 0, 0, 1.5]] }; });
-  const met = h.kind === 'meteors', n = met ? 7 : 8; // falling things, arriving from ahead
+  const met = h.kind === 'meteors', n = met ? 12 : 12; // falling things, arriving from ahead
   return Array.from({ length: n }, (_, i) => {
-    const late = i ? (met ? (R() - 0.25) * 3.4 : (R() - 0.4) * 1.1) : 0, lat = i ? (R() - 0.5) * (met ? 90 : 46) : 0, size = met ? (i ? 1.6 + R() * 1.7 : 3) : 0, sp = met ? 135 : 88, drop = met ? 0.62 + R() * 0.2 : 0.5, sx = side * (met ? 0.35 : 0.5) + (R() - 0.5) * 0.2, big = !met && !i;
+    const late = i ? (met ? (R() - 0.3) * 4 : (R() - 0.4) * 1.8) : 0, lat = i ? (R() - 0.5) * (met ? 130 : 84) : 0, size = met ? (i ? 1.8 + R() * 2.2 : 3.6) : 0, sp = met ? 135 : 88, drop = met ? 0.62 + R() * 0.2 : 0.5, sx = side * (met ? 0.35 : 0.5) + (R() - 0.5) * 0.2, big = !met && !i;
     return { model: met ? 'rock' : big ? 'satellite' : 'scrap', size, falls: true, at: (T, o) => { const u = (T - late) * sp; return put(o, flow * late - u * Math.sqrt(1 - drop * drop) * 0.9, lat + u * sx * 0.6, -u * drop); }, hit: big ? [[0, 0, 0, 4], [0, 6, 0, 2.6], [0, -6, 0, 2.6]] : [[0, 0, 0, met ? size * 1.15 : 1.3]] };
   });
 }
@@ -71,12 +71,13 @@ export class Hazard {
     Object.assign(this, h, { scene, info: HAZARDS[h.kind] }); const R = random(h.seed + 77); this.near = 1e9; this.group = new THREE.Group(); scene.add(this.group);
     this.parts = plan(h).map(p => { const m = MODELS[p.model](R, p.size); m.mesh.traverse(o => o.frustumCulled = false); m.mesh.rotation.order = 'YXZ'; this.group.add(m.mesh); return { ...p, ...m, pos: V(), was: null, dir: V(0, 0, -1) }; });
   }
+  #at(p, T, o) { p.at(T, o); if (this.veer) { const u = clamp((T - VEER[0]) / (VEER[1] - VEER[0]), 0, 1), k = u * u * (3 - 2 * u); o.x += this.veer[0] * k; o.y += this.veer[1] * k; o.z += this.veer[2] * k; } return o; }
   /** Move everything. `off` turns shared coordinates into this player's. Returns false once it is over. */
   update(T, dt, clock, off, world, fx) {
     if (trail.t) trail.t.value = clock % 100; const a = V(), b = V();
     for (const p of this.parts) {
       if (p.fall) { const q = p.fall, m = p.mesh; if (p.gone) continue; if (!q.v) q.v = p.dir.clone().multiplyScalar(26).add({ x: 0, y: 5, z: 0 }); q.t += dt; q.v.y -= 34 * dt; p.pos.addScaledVector(q.v, dt); m.position.copy(p.pos); m.rotation.x += dt * 7; m.rotation.z += dt * 4.5; if (p.pos.y < world.surface(p.pos.x, p.pos.z) || q.t > 14) { p.gone = true; m.visible = false; if (q.t < 14) fx.thud?.(p.pos); } continue; }
-      p.at(T, a); p.at(T + 0.05, b); p.pos.set(a.x - off.x, a.y, a.z - off.z); p.dir.copy(b).sub(a).normalize(); const floor = world.land(p.pos.x, p.pos.z);
+      this.#at(p, T, a); this.#at(p, T + 0.05, b); p.pos.set(a.x - off.x, a.y, a.z - off.z); p.dir.copy(b).sub(a).normalize(); const floor = world.land(p.pos.x, p.pos.z);
       if (p.falls && !p.gone && p.pos.y < floor) { p.gone = true; p.mesh.visible = false; if (T > -this.info.before + 0.5) fx.boom(p.pos.clone().setY(floor), p.size || 3); }
       if (!p.falls && p.pos.y < floor + 24) p.pos.y = floor + 24;
       const m = p.mesh; m.position.copy(p.pos); if (p.grow) m.scale.setScalar(clamp((T + this.info.before) / p.grow, 0.01, 1) * clamp((this.info.after - T) / p.grow, 0.01, 1));
@@ -97,7 +98,7 @@ export class Hazard {
   /** Knock one bird out of the sky. It is harmless from now on. */
   drop(i) { const p = this.parts[i]; if (!p || p.fall || p.gone) return null; p.fall = { t: 0 }; p.was = null; return p.pos; }
   /** Where one bird will be `s` seconds from now, in shared coordinates. */
-  ahead(i, T) { const p = this.parts[i], a = V(), b = V(); p.at(T, a); return b.copy(a); }
+  ahead(i, T) { const p = this.parts[i], a = V(); this.#at(p, T, a); return a; }
   /** The nearest piece still on its way, for the warning arrow. */
   nearest(pos) { return this.parts.filter(p => !p.gone && !p.fall).sort((a, b) => a.pos.distanceToSquared(pos) - b.pos.distanceToSquared(pos))[0]?.pos; }
   dispose() { this.scene.remove(this.group); this.group.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.geometry?.dispose(); }); }
