@@ -97,3 +97,5 @@ Creatures are in `public/js/beastlist.js` (points, timing, words) and `public/js
 ## Map data
 
 Imagery: [Sentinel-2 cloudless](https://s2maps.eu) 2016 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Elevation: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS. Landmarks: [Wikidata](https://www.wikidata.org), CC0. Places: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Check the providers' terms before running a large public service.
+
+The picture shown when the link is shared is `public/share.jpg`. Apps need its full address, so if you host the game somewhere else, change the two `share.jpg` links at the top of `public/index.html`.
