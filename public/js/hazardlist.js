@@ -1,6 +1,6 @@
 // Things that get in the flock's way. Shared by browser and server.
 export const FIRST = [50, 90], GAP = [100, 200]; // seconds before the first one, then between them
-export const DOWN = 30;                          // seconds on the ground after a crash
+export const DOWN = 20;                          // seconds on the ground after a crash
 export const LEAD = 9;                           // seconds of warning
 // `by` finishes "Ana was hit by ...". Roughly easiest first.
 export const HAZARDS = {
