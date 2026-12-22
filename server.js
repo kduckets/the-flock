@@ -253,6 +253,12 @@ function eat(f, me, m) {
   const e = { what: SNACK.what, kind: 'snack', base: SNACK.pts, pts: SNACK.pts, mult: 1, place: me.where || f.place.name }, total = scores.add(f.name, me.pid, me.bird, e); cast(f, { t: 'ate', id: me.id, snack: s.id, total, pts: SNACK.pts }); reached(f, me, total);
 }
 
+/** Backup route for voices, when two players' networks refuse a direct link. In: how many listeners, their ids, sound. Out: who is talking, sound. */
+function passVoice(flock, me, raw) {
+  const n = raw[0]; if (!n || n > MAX_BIRDS || raw.length < 2 + n * 4 || raw.length > 1200 + n * 4 || !(me.flying || me.moving) || me.muted) return;
+  const out = Buffer.concat([Buffer.from(me.id, 'hex'), raw.subarray(1 + n * 4)]); for (let i = 0; i < n; i++) { const to = flock.clients.get(raw.toString('hex', 1 + i * 4, 5 + i * 4)); if (to && to !== me && (to.flying || to.moving) && to.ws.readyState === 1 && to.ws.bufferedAmount < 48000) to.ws.send(out); }
+}
+
 wss.on('connection', (ws, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const name = (slug(q.get('flock')) || 'main').toLowerCase();
@@ -266,8 +272,8 @@ wss.on('connection', (ws, req) => {
 
   ws.on('pong', () => { me.alive = true; });
   ws.on('error', () => {});
-  ws.on('message', raw => {
-    if (--me.budget < 0) return;
+  ws.on('message', (raw, binary) => {
+    if (--me.budget < 0) return; if (binary) return passVoice(flock, me, raw);
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
     switch (m.t) {

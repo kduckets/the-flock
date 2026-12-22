@@ -108,7 +108,7 @@ $('shuffle').onclick = () => { look.species = pick(SPECIES).id; look.plumage = M
 
 /* -------------------------------------------------------- who goes where */
 
-const sound = new Sound(), voice = new Voice(sound, (to, d) => net.send({ t: 'rtc', to, d }));
+const sound = new Sound(), voice = new Voice(sound, (to, d) => net.send({ t: 'rtc', to, d }), { silent: id => !!game?.birds.get(id)?.muted, send: (ids, bytes) => net.voice(ids, bytes) });
 let room = {}, ready = false, wantMic = true, world = null, loading = null, loadKey = '', game = null, joining = false, picking = false, moved = null;
 const away = () => document.hidden || picking; // not looking at the sky: hold formation and stay out of trouble
 const token = (() => { try { return localStorage.flockToken ||= crypto.getRandomValues(new Uint32Array(4)).join('-'); } catch { return ''; } })(); // remembers your score on this browser
@@ -162,6 +162,7 @@ async function enter() {
 }
 
 function onMessage(m) {
+  if (m.t === 'voice') return voice.hear(m.from, m.sound);
   if (m.t === 'hello') { voice.ice = m.ice; if (game) net.send({ t: 'join', bird: look, token, k: world.k, resume: { ...game.place, route: game.route } }); else if (ready) { joining = false; net.send({ t: 'ready', bird: look }); } }
   else if (m.t === 'lobby') { room = m; route(); if (game && m.place?.start === game.place.start) game.place = m.place; }
   else if (m.t === 'moving') endFlight(m);

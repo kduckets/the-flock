@@ -25,7 +25,7 @@ Run one instance only. Flocks live in that process's memory.
 | --- | --- |
 | `PORT` | Port to listen on (3000) |
 | `MAX_BIRDS` | Most players in one flock (16) |
-| `TURN_URL`, `TURN_USER`, `TURN_PASS` | Relay for voice when two players' networks block direct connections |
+| `TURN_URL`, `TURN_USER`, `TURN_PASS` | Optional. Voice relay for networks that block direct connections. Without it, those pairs' voices go through the game server |
 | `TILE_CACHE` | Folder for cached map tiles (`./cache`) |
 
 ## Controls
