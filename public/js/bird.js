@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AIR, AIR_GLSL } from './sky.js';
 import { speciesById, PLUMAGES } from './species.js';
-import { buildHat } from './hats.js';
+import { buildHat, crownOn } from './hats.js';
 import { Trickster } from './tricks.js';
 
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, ss = THREE.MathUtils.smoothstep;
@@ -243,6 +243,12 @@ export class Bird {
       const foot = new THREE.Mesh(Bird.footGeo ||= new THREE.ConeGeometry(0.055, 0.15, 5).rotateX(-Math.PI / 2).scale(1, 0.28, 1), legM); foot.position.copy(leg.position).add(new THREE.Vector3(0, sp.longLegs ? -0.02 : 0.02, ll + 0.05)); this.body.add(leg, foot);
     }
     if (look.hat && look.hat !== 'none') { this.hat = buildHat(look.hat, look.hatColor); this.hat.scale.setScalar(H); this.hat.position.set(0, H * 0.62, H * 0.12); this.hat.rotation.x = 0.12; head.add(this.hat); }
+    const on = this.crowned; this.crowned = false; this.crown = null; this.wearCrown(on);
+  }
+  /** The bird in the lead wears a crown, over any hat. */
+  wearCrown(on) {
+    if (!!on === !!this.crowned) return; this.crowned = !!on; if (!on) { this.crown.removeFromParent(); this.crown.traverse(o => o.geometry?.dispose()); this.crown = null; return; }
+    const H = this.sp.head, g = this.crown = new THREE.Group(); g.add(crownOn(this.hat, this.look.hat)); g.scale.setScalar(H); g.position.set(0, H * 0.62, H * 0.12); g.rotation.x = 0.12; this.head.add(g);
   }
   /** flap 0..1 effort, tuck 0..1, mouth 0..1, bank for tail steering. */
   animate(dt, { flap = 0.5, tuck = 0, mouth = 0, bank = 0, pitch = 0 } = {}) {

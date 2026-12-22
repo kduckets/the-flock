@@ -141,3 +141,12 @@ const HAT = {
   halo(g) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.3, 0.35) }), o = mesh(torus(0.8, 0.075, 0.95), m); o.rotation.x = -0.12; g.add(o); },
 };
 export function buildHat(id, color) { const g = new THREE.Group(); HAT[id]?.(g, color); return g; }
+
+/** The leader's crown. Returns it placed on a bare head, or perched on top of `hat` (any hat built above). */
+export function crownOn(hat, id) {
+  const g = new THREE.Group(); HAT.crown(g); if (!hat || ['bowtie', 'halo', 'aviator', 'headset'].includes(id)) { g.position.y = id === 'headset' ? 0.42 : id === 'aviator' ? 0.16 : 0; return g; }
+  const v = new THREE.Vector3(), pts = [], k = 0.78, inv = new THREE.Matrix4(); hat.updateMatrixWorld(true); inv.copy(hat.matrixWorld).invert();
+  hat.traverse(o => { const p = o.geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) pts.push(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv).clone()); });
+  const top = Math.max(...pts.map(p => p.y)), tip = pts.filter(p => p.y > top - 0.22), c = tip.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(tip.length); let y = top - 0.6; // slide it down until the hat is as wide as the crown
+  for (const p of pts) if (p.y > y && Math.hypot(p.x - c.x, p.z - c.z) > 0.52) y = p.y; g.scale.setScalar(k); g.position.set(c.x, y, c.z); return g;
+}

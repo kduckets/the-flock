@@ -208,7 +208,7 @@ async function drop(flock, me, m) {
   me.dropped = now + time * 1000; cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
   const fighting = !!battles.of(flock, me), round = scores.round(flock.name), [found, bird] = await Promise.all([fighting ? null : targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), battles.fall(flock, me, m.from, m.vel, time)]);
   if (bird || fighting) return; // hit a fighter on the way down, or came from one: only the fight counts
-  if (scores.round(flock.name) !== round) return; // that flight is over
+  if (scores.round(flock.name) !== round || flock.over) return; // that flight is over
   const h = strike(flock, m.hit[0], m.hit[2]) || found;
   const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
   const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: me.where || place.name };
@@ -216,16 +216,37 @@ async function drop(flock, me, m) {
   const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, left, ...e, mark: h.kind === 'landmark' ? h.key : undefined, beast: h.beast, by: owner?.name || me.bird.name }); reached(flock, me, total);
 }
 
-const goal = Number(process.env.WIN_POINTS) || GOAL;
-/** Anyone who reaches the goal may move the flock, whenever they like for the rest of the round. */
+const goal = Number(process.env.WIN_POINTS) || GOAL, STOPPED = new Set(['poop', 'fling', 'grab', 'eat', 'crash', 'landed', 'hazard', 'sight', 'snackspot', 'raven', 'trick', 'boost']);
+/** The first to reach the goal wins: the game stops, and the winner picks where the next round is. */
 function reached(flock, me, total) {
-  const won = scores.winner(flock.name), all = won?.all || (won ? [won.pid] : []); if (total < goal || all.includes(me.pid)) return;
-  scores.setWinner(flock.name, { pid: me.pid, name: me.bird.name, ...won, all: [...all, me.pid].slice(-200) }); cast(flock, { t: 'won', id: me.id, name: me.bird.name, goal, first: !won });
+  if (flock.over || total < goal) return; crown(flock); const here = [...flock.clients.values()].filter(c => c.flying), seen = new Set();
+  const rows = here.map(c => ({ pid: c.pid, name: c.bird.name, total: scores.total(flock.name, c.pid) })).filter(r => !seen.has(r.pid) && seen.add(r.pid)).sort((a, b) => b.total - a.total || (b.pid === me.pid) - (a.pid === me.pid));
+  const won = { pid: me.pid, name: me.bird.name, bird: me.bird, total, rows }; scores.setWinner(flock.name, won); stop(flock, won); cast(flock, over(flock));
 }
-const mayChoose = (flock, me) => { const won = scores.winner(flock.name); return me.flying && !!won && (won.all || [won.pid]).includes(me.pid); };
+/** Nothing more can happen in this round. */
+function stop(flock, won) {
+  flock.over = { ...won, picker: won.pid, since: Date.now(), tried: [won.pid] }; flock.battles = []; flock.beasts = []; for (const k of ['scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt']) flock[k] = null;
+}
+const byPid = (flock, pid) => [...flock.clients.values()].find(c => c.flying && c.pid === pid);
+const over = f => { const o = f.over, p = byPid(f, o.picker); return { t: 'won', id: byPid(f, o.pid)?.id ?? null, name: o.name, bird: o.bird, total: o.total, goal, rows: o.rows, picker: p?.id ?? null, pickerName: p?.bird.name ?? null }; };
+const mayChoose = (flock, me) => me.flying && flock.over?.picker === me.pid;
+const PATIENCE = (Number(process.env.PICK_SECONDS) || 120) * 1000; // how long the winner has to pick before the next bird on the board gets to
+setInterval(() => {
+  const now = Date.now(); for (const f of flocks.values()) {
+    if (!f.place) continue; const o = f.over; if (!o || byPid(f, f.king)) crown(f); if (!o) continue;
+    const p = byPid(f, o.picker); o.gone = p && !asleep(p) ? null : o.gone || now; if (!(o.gone && now - o.gone > 10000) && now - o.since < PATIENCE) continue;
+    const up = [...f.clients.values()].filter(c => c.flying && !asleep(c) && c.pid !== o.picker).sort((a, b) => o.tried.includes(a.pid) - o.tried.includes(b.pid) || scores.total(f.name, b.pid) - scores.total(f.name, a.pid)); if (!up.length) continue;
+    o.picker = up[0].pid; o.since = now; o.gone = null; if (o.tried.includes(o.picker)) o.tried = []; o.tried.push(o.picker); cast(f, { t: 'picker', id: up[0].id, name: up[0].bird.name });
+  }
+}, 300);
+/** Whoever is on top wears the crown, and keeps it until someone pulls ahead. */
+function crown(f) {
+  const up = [...f.clients.values()].filter(c => c.flying), t = c => scores.total(f.name, c.pid), now = up.find(c => c.pid === f.king); let k = now && t(now) > 0 ? now : null; for (const c of up) if (t(c) > (k ? t(k) : 0)) k = c;
+  if ((k?.pid ?? null) === (f.king ?? null) && (k?.id ?? null) === (f.kingId ?? null)) return; f.king = k?.pid ?? null; f.kingId = k?.id ?? null; cast(f, { t: 'crown', id: f.kingId });
+}
 /** Forget everything about the current game except who is here. */
 function clearPlace(flock) {
-  for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.battles = []; flock.dirty.clear();
+  for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed', 'over', 'king', 'kingId']) flock[k] = null; flock.beasts = []; flock.battles = []; flock.dirty.clear();
 }
 /** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
 function move(flock, me, p) {
@@ -238,7 +259,7 @@ function move(flock, me, p) {
 const every = Number(process.env.HAZARD_SECONDS) || 0, between = ([a, b]) => (every || a + Math.random() * (b - a)) * 1000, flockClock = f => (Date.now() - f.place.start) / 1000;
 setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
-    const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.hazardAt = null; continue; }
+    if (f.over) continue; const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.hazardAt = null; continue; }
     f.hazardAt ||= now + between(FIRST); if (now < f.hazardAt) continue;
     const g = groups(up.map(c => ({ c, x: c.last[1], z: c.last[3] }))).all[0], who = g[Math.floor(Math.random() * g.length)].c, kinds = process.env.HAZARD_KIND ? [process.env.HAZARD_KIND] : Object.keys(HAZARDS).filter(k => k !== f.lastKind);
     f.scout = { n: crypto.randomInt(1e9), id: who.id, kind: kinds[crypto.randomInt(kinds.length)], seed: 1 + crypto.randomInt(1e9) }; f.hazardAt = now + 6000; // ask someone else if this player does not answer
@@ -256,7 +277,7 @@ function launch(f, me, m) {
 /** Where a stricken bird came down, and what that costs. */
 async function landed(f, me, m) {
   if (!(me.down > Date.now()) || !me.falling || !Number.isFinite(m.x) || !Number.isFinite(m.z) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 600) return; const by = me.falling; me.falling = null;
-  const round = scores.round(f.name), h = await targets.hit(f.place, m.x, m.z, str(m.ground, 8), () => 1); if (scores.round(f.name) !== round) return;
+  const round = scores.round(f.name), h = await targets.hit(f.place, m.x, m.z, str(m.ground, 8), () => 1); if (scores.round(f.name) !== round || f.over) return;
   const { lost, total } = scores.lose(f.name, me.pid, me.bird, { what: h.what, kind: 'crash', by, base: h.pts, pts: h.pts, place: me.where || f.place.name });
   cast(f, { t: 'crashed', id: me.id, what: h.what, kind: h.kind, by, worth: h.pts, lost, total });
 }
@@ -265,7 +286,7 @@ async function landed(f, me, m) {
 const beastEvery = Number(process.env.BEAST_SECONDS) || 0, soon = ([a, b]) => (beastEvery || a + Math.random() * (b - a)) * 1000;
 setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
-    const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.beastAt = null; continue; } const clock = flockClock(f); f.beasts = (f.beasts || []).filter(b => clock - b.at < STAY);
+    if (f.over) continue; const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.beastAt = null; continue; } const clock = flockClock(f); f.beasts = (f.beasts || []).filter(b => clock - b.at < STAY);
     f.beastAt ||= now + soon(BEAST_FIRST); if (now < f.beastAt) continue; f.beastAt = now + 8000; const who = up[crypto.randomInt(up.length)]; if (f.beasts.filter(b => Math.hypot(b.x - who.last[1], b.z - who.last[3]) < 3000).length >= MOST) continue;
     const kinds = Object.keys(BEASTS).filter(k => !(f.seen || []).includes(k)).map(k => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map(k => k[1]); f.sight = { n: crypto.randomInt(1e9), id: who.id, kinds }; send(who, { t: 'sight', n: f.sight.n, kinds });
   }
@@ -284,7 +305,7 @@ function strike(f, x, z) {
 const snackEvery = Number(process.env.SNACK_SECONDS) || 0, later = ([a, b]) => (snackEvery || a + Math.random() * (b - a)) * 1000;
 setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
-    const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.snackAt = null; continue; } if (f.snack && flockClock(f) - f.snack.at > SNACK_STAY) { f.snack = null; f.snackAt = now + later(SNACK_GAP); } if (f.snack) continue;
+    if (f.over) continue; const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.snackAt = null; continue; } if (f.snack && flockClock(f) - f.snack.at > SNACK_STAY) { f.snack = null; f.snackAt = now + later(SNACK_GAP); } if (f.snack) continue;
     f.snackAt ||= now + later(SNACK_FIRST); if (now < f.snackAt) continue; f.snackAt = now + 8000; const who = up[crypto.randomInt(up.length)]; f.menu = { n: crypto.randomInt(1e9), id: who.id }; send(who, { t: 'snackspot', n: f.menu.n });
   }
 }, 1000);
@@ -320,6 +341,7 @@ wss.on('connection', (ws, req) => {
     if (--me.budget < 0) return; if (binary) return passVoice(flock, me, raw);
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
+    if (flock.over && STOPPED.has(m.t)) return;
     switch (m.t) {
       case 'time': return send(me, { t: 'time', c: m.c, now: Date.now() });
       case 'ready':
@@ -341,11 +363,12 @@ wss.on('connection', (ws, req) => {
         if (!flock.place || me.flying) return;
         const { lat, lon, start } = m.resume || {}, old = m.resume ? lat !== flock.place.lat || lon !== flock.place.lon || Number.isFinite(start) && start !== flock.place.start : Number.isFinite(m.start) && m.start !== flock.place.start;
         if (old) { send(me, { t: 'moving', place: flock.place }); return send(me, lobby(flock)); } // the flock moved on while they were away or loading
-        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.battles = []; flock.beasts = []; flock.beastAt = null; flock.snack = null; flock.snackAt = null; } // first bird up starts a round; reconnecting does not
+        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.battles = []; flock.beasts = []; flock.beastAt = null; flock.snack = null; flock.snackAt = null; flock.over = flock.king = flock.kingId = null; } // first bird up starts a round; reconnecting does not
         me.bird = cleanBird(m.bird); me.flying = true; me.moving = false; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
-        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, battles: battles.list(flock), hats: scores.hats(flock.name), offer: mayChoose(flock, me) || undefined }); battles.back(flock, me);
+        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, battles: battles.list(flock), hats: scores.hats(flock.name), crown: flock.kingId ?? null }); battles.back(flock, me);
+        if (!flock.over && scores.winner(flock.name)?.rows) stop(flock, scores.winner(flock.name)); if (flock.over) send(me, over(flock)); // the server restarted after someone won, or they came back to a finished round
         const here = flock.place; Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { if (!me.flying || flock.place !== here) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
@@ -381,7 +404,6 @@ wss.on('connection', (ws, req) => {
       case 'fling': return fling(flock, me, m).catch(e => console.warn('fling', e.message));
       case 'away': me.away = !!m.on; me.hidden = m.hidden ? me.hidden || Date.now() : 0; return battles.gone(flock, me, me.away);
       case 'move': { const p = cleanPlace(m.place); if (p && mayChoose(flock, me)) move(flock, me, p); return; }
-      case 'stay': if (mayChoose(flock, me)) { cast(flock, { t: 'stay', name: me.bird.name }, me); } return;
       case 'scores': return send(me, { t: 'scores', me: me.pid, goal, ...scores.view(flock.name) });
       case 'rtc': { const to = flock.clients.get(m.to); if ((to?.flying || to?.moving) && (me.flying || me.moving)) send(to, { t: 'rtc', from: me.id, d: m.d }); return; }
     }

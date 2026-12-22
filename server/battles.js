@@ -68,6 +68,7 @@ export class Battles {
   /** The other team, or anyone who was never in this match. Friendly fire and birds that are out do nothing. */
   #counts(f, b, me, s) { const mine = b.sides.find(o => o.id === me.id); return this.clock(f) >= b.at + READY && (!mine ? !this.of(f, me) : !mine.out && mine.team !== s.team); }
   hit(f, me, to, via, floor) {
+    if (f.over) return;
     const b = this.of(f, to), now = Date.now(), say = more => this.cast(f, { t: 'struck', id: me.id, to: to.id, via, ...more });
     if (b) {
       const s = this.side(f, to); if (!this.#counts(f, b, me, s) || now - (to.hurt || 0) < HURT * 1000) return say(); to.hurt = now; if (s.shield) { s.shield = false; return say({ blocked: true, battle: this.view(b) }); }
@@ -88,10 +89,11 @@ export class Battles {
   #check(f, b, how) { const left = [0, 1].map(t => b.sides.filter(s => s.team === t && !s.out).length); if (!left[0] || !left[1]) this.finish(f, b, left[0] ? 0 : left[1] ? 1 : null, how); }
   /** `team` won, or null when nobody did. The losers' points are shared out among the winners. */
   finish(f, b, team, how = 'hits') {
+    if (f.over) return; // someone already won the round
     f.battles = f.battles.filter(o => o !== b); const until = Date.now() + TRUCE * 1000, live = s => f.clients.get(s.id); for (const s of b.sides) { const c = live(s); if (c) { c.truce = until; this.ready(c); } }
     if (team === null) return this.cast(f, { t: 'battleover', id: b.id, how }); const side = t => b.sides.filter(s => s.team === t).map(s => ({ ...s, bird: live(s)?.bird })), won = side(team), lost = side(1 - team);
     const { pot, gains } = this.scores.spoils(f.name, won, lost, f.place.name), rows = [...won, ...lost].map(s => ({ id: s.id, name: s.name, got: gains.get(s.pid) || 0, total: this.scores.total(f.name, s.pid) }));
-    this.cast(f, { t: 'battleover', id: b.id, how, team, pts: pot, last: b.last, rows }); for (const s of won) { const c = live(s); if (c?.flying) this.won(f, c, this.scores.total(f.name, s.pid)); }
+    this.cast(f, { t: 'battleover', id: b.id, how, team, pts: pot, last: b.last, rows }); const all = s => this.scores.total(f.name, s.pid); for (const s of won.sort((p, q) => all(q) - all(p))) { const c = live(s); if (c?.flying) this.won(f, c, all(s)); }
   }
   /** A fighter's tab was hidden, or their connection dropped (or came back). */
   gone(f, c, on) { const s = this.of(f, c)?.sides.find(s => s.id === c.id); if (s) s.gone = on ? s.gone || Date.now() : 0; }

@@ -53,13 +53,13 @@
 <section id="wait" class="wait"><h2 id="waitTitle"></h2><p id="waitText"></p><div class="bar"><i id="waitBar"></i></div><button type="button" id="waitBack" class="quiet">Change my bird</button></section>
 
 <div id="hud">
-  <div class="where"><strong id="placeName"></strong><span id="stats"></span><button id="score" title="Leaderboard and splat log (L)">0 points</button><button id="rebird" title="Change your bird (B)">Change bird</button><button id="relocate" title="Move the whole flock somewhere new">Change location</button></div>
+  <div class="where"><strong id="placeName"></strong><span id="stats"></span><button id="score" title="Leaderboard and splat log (L)">0 points</button><button id="rebird" title="Change your bird (B)">Change bird</button></div>
   <div id="splat" role="status"><strong></strong><b></b><span></span></div>
   <ul id="roster" aria-label="Birds in the flock"></ul>
   <div id="warning" role="alert"><strong></strong><span></span><div class="bar"><i></i></div></div>
   <div id="toast" role="status"></div>
   <div id="homeArrow"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><span></span></div>
-  <div id="win" role="dialog" aria-labelledby="winTitle"><strong id="winTitle"></strong><span>Choose where the flock flies next, or stay. You can change location later too.</span><div class="row"><button type="button" id="winStay" class="quiet">Stay here</button><button type="button" id="winPick" class="go">Choose a place</button></div></div>
+  <div id="win" role="dialog" aria-labelledby="winTitle"><div class="champ"><strong id="winTitle"></strong><span id="winPoints"></span></div><div class="podium"><ol id="winRows"></ol><span id="winWait"></span><div class="row" id="winRow"><button type="button" id="winStay" class="quiet">Fly here again</button><button type="button" id="winPick" class="go">Choose a place</button></div></div></div>
   <div id="battle" aria-live="polite"><div><strong></strong><span></span></div><b>vs</b><div><strong></strong><span></span></div></div>
   <div id="count" aria-live="assertive"></div>
   <div id="lock" aria-hidden="true"><i></i><span></span></div>

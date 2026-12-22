@@ -26,7 +26,7 @@ export class Scores {
   #flock(name) { return this.flocks[name] ||= { players: {}, log: [], claims: {}, t: Date.now() }; }
   /** A new flight: everyone is back on zero and every place is up for grabs. The splat log is kept. */
   newRound(flock) { const f = this.#flock(flock); f.players = {}; f.claims = {}; f.hats = []; f.won = null; f.round = f.t = Date.now(); this.dirty = true; this.#later(); }
-  /** Who reached the goal first this round, and everyone who has since: { pid, name, all: [pid] }. */
+  /** Who won this round: { pid, name, bird, total, rows }. */
   winner(flock) { return this.flocks[flock]?.won || null; }
   setWinner(flock, won) { const f = this.#flock(flock); f.won = won; this.dirty = true; this.#later(); }
   rename(flock, pid, bird) { const p = this.flocks[flock]?.players[pid]; if (p) { p.name = bird.name; p.species = bird.species; this.dirty = true; this.#later(); } }
