@@ -24,7 +24,10 @@ export class Scores {
   }
   #flock(name) { return this.flocks[name] ||= { players: {}, log: [], claims: {}, t: Date.now() }; }
   /** A new flight: everyone is back on zero and every place is up for grabs. The splat log is kept. */
-  newRound(flock) { const f = this.#flock(flock); f.players = {}; f.claims = {}; f.round = f.t = Date.now(); this.dirty = true; this.#later(); }
+  newRound(flock) { const f = this.#flock(flock); f.players = {}; f.claims = {}; f.won = null; f.round = f.t = Date.now(); this.dirty = true; this.#later(); }
+  /** Who reached the goal first this round: { pid, name, done }. `done` once they have made their choice. */
+  winner(flock) { return this.flocks[flock]?.won || null; }
+  setWinner(flock, won) { const f = this.#flock(flock); f.won = won; this.dirty = true; this.#later(); }
   round(flock) { return this.flocks[flock]?.round; }
   claims(flock) { return this.flocks[flock]?.claims || {}; }
   /** Whoever lands first owns the spot. Returns the earlier owner, or null if this player just claimed it. */
@@ -52,7 +55,7 @@ export class Scores {
     f.log.unshift({ t: Date.now(), round: f.round, pid, name: bird.name, ...e, pts: -lost }); f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { lost, total: p.total };
   }
   total(flock, pid) { return this.flocks[flock]?.players[pid]?.total || 0; }
-  view(flock) { const f = this.flocks[flock]; return { round: f?.round, players: Object.entries(f?.players || {}).map(([pid, { name, species, total, drops, best }]) => ({ pid, name, species, total, drops, best })).sort((a, b) => b.total - a.total).slice(0, 100), log: (f?.log || []).slice(0, 200) }; }
+  view(flock) { const f = this.flocks[flock]; return { round: f?.round, won: f?.won ? { name: f.won.name, pid: f.won.pid } : null, players: Object.entries(f?.players || {}).map(([pid, { name, species, total, drops, best }]) => ({ pid, name, species, total, drops, best })).sort((a, b) => b.total - a.total).slice(0, 100), log: (f?.log || []).slice(0, 200) }; }
   #later() { if (this.loaded) this.timer ||= setTimeout(() => { this.timer = null; this.save(); }, 1500); }
   async save() { // never writes before the old scores are safely in memory
     if (!this.loaded || !this.dirty) return; this.dirty = false; const body = JSON.stringify(this.flocks);

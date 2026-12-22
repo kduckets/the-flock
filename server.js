@@ -14,7 +14,7 @@ import { groups } from './public/js/groups.js';
 import { City } from './server/city.js';
 import { CITY_ZOOM } from './public/js/citylist.js';
 import { toEarth } from './public/js/geo.js';
-import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
+import { GOAL, COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -150,9 +150,9 @@ const cleanRoute = r => r && ['x', 'z', 'yaw', 't'].every(k => Number.isFinite(r
 async function near(flock, me, x, z) {
   const place = flock.place; for (const s of targets.squares(x, z, 1500)) {
     const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key);
-    targets.square(place, s).then(l => { if (!l.length) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
+    targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
   }
-  me.where = Math.max(Math.abs(x), Math.abs(z)) < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`; send(me, { t: 'where', name: me.where });
+  const where = Math.max(Math.abs(x), Math.abs(z)) < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`; if (flock.place !== place) return; me.where = where; send(me, { t: 'where', name: me.where });
 }
 // The first player to finish their bird chooses the destination; if they leave, the next one does.
 const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.ready).sort((a, b) => a.ready - b.ready)[0];
@@ -177,7 +177,21 @@ async function drop(flock, me, m) {
   const h = strike(flock, m.hit[0], m.hit[2]) || found;
   const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
   const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: me.where || place.name };
-  const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, ...e, mark: h.kind === 'landmark' ? h.key : undefined, beast: h.beast, by: owner?.name || me.bird.name });
+  const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, ...e, mark: h.kind === 'landmark' ? h.key : undefined, beast: h.beast, by: owner?.name || me.bird.name }); reached(flock, me, total);
+}
+
+const goal = Number(process.env.WIN_POINTS) || GOAL;
+/** The first to the goal gets to choose the next destination. If they left before choosing, the next to score past it does. */
+function reached(flock, me, total) {
+  const won = scores.winner(flock.name); if (total < goal || won && (won.done || [...flock.clients.values()].some(c => c.flying && c.pid === won.pid))) return;
+  scores.setWinner(flock.name, { pid: me.pid, name: me.bird.name, done: false }); cast(flock, { t: 'won', id: me.id, name: me.bird.name, goal });
+}
+const mayChoose = (flock, me) => { const won = scores.winner(flock.name); return me.flying && won && !won.done && won.pid === me.pid; };
+/** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
+function move(flock, me, p) {
+  flock.place = { ...p, start: Date.now() }; for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.dirty.clear(); scores.newRound(flock.name); targets.landmarks(p);
+  for (const c of flock.clients.values()) { c.moving = c.flying || c.moving; c.flying = false; c.last = c.falling = c.trick = null; c.down = 0; }
+  cast(flock, { t: 'moving', name: me.bird.name, id: me.id, place: flock.place }); pushLobby(flock);
 }
 
 /* Obstacles. The server decides when and what; one player's game works out where, since it knows the land and the route. */
@@ -236,7 +250,7 @@ function serve(f, me, m) {
 }
 function eat(f, me, m) {
   const s = f.snack; if (!s || s.id !== m.id || !me.flying || !me.last || me.down > Date.now() || Math.hypot(s.x - me.last[1], s.y - me.last[2], s.z - me.last[3]) > BITE + 45) return; f.snack = null; f.snackAt = Date.now() + later(SNACK_GAP); // positions arrive 15 times a second, so allow for a fast bird
-  const e = { what: SNACK.what, kind: 'snack', base: SNACK.pts, pts: SNACK.pts, mult: 1, place: me.where || f.place.name }, total = scores.add(f.name, me.pid, me.bird, e); cast(f, { t: 'ate', id: me.id, snack: s.id, total, pts: SNACK.pts });
+  const e = { what: SNACK.what, kind: 'snack', base: SNACK.pts, pts: SNACK.pts, mult: 1, place: me.where || f.place.name }, total = scores.add(f.name, me.pid, me.bird, e); cast(f, { t: 'ate', id: me.id, snack: s.id, total, pts: SNACK.pts }); reached(f, me, total);
 }
 
 wss.on('connection', (ws, req) => {
@@ -274,12 +288,14 @@ wss.on('connection', (ws, req) => {
           if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k) }; flock.route = cleanRoute(m.resume.route);
         }
         if (!flock.place || me.flying) return;
+        const { lat, lon, start } = m.resume || {}, old = m.resume ? lat !== flock.place.lat || lon !== flock.place.lon || Number.isFinite(start) && start !== flock.place.start : Number.isFinite(m.start) && m.start !== flock.place.start;
+        if (old) { send(me, { t: 'moving', place: flock.place }); return send(me, lobby(flock)); } // the flock moved on while they were away or loading
         if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.beasts = []; flock.beastAt = null; flock.snack = null; flock.snackAt = null; } // first bird up starts a round; reconnecting does not
-        me.bird = cleanBird(m.bird); me.flying = true; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
+        me.bird = cleanBird(m.bird); me.flying = true; me.moving = false; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
-        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
-        Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
+        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, offer: mayChoose(flock, me) || undefined });
+        const here = flock.place; Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { if (!me.flying || flock.place !== here) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
       }
@@ -307,13 +323,15 @@ wss.on('connection', (ws, req) => {
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();
         me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; cast(flock, { t: 'trick', id: me.id, k }, me); return; }
       case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
-      case 'scores': return send(me, { t: 'scores', me: me.pid, ...scores.view(flock.name) });
-      case 'rtc': { const to = flock.clients.get(m.to); if (to?.flying && me.flying) send(to, { t: 'rtc', from: me.id, d: m.d }); return; }
+      case 'move': { const p = cleanPlace(m.place); if (p && mayChoose(flock, me)) move(flock, me, p); return; }
+      case 'stay': if (mayChoose(flock, me)) { scores.setWinner(flock.name, { ...scores.winner(flock.name), done: true }); cast(flock, { t: 'stay', name: me.bird.name }, me); } return;
+      case 'scores': return send(me, { t: 'scores', me: me.pid, goal, ...scores.view(flock.name) });
+      case 'rtc': { const to = flock.clients.get(m.to); if ((to?.flying || to?.moving) && (me.flying || me.moving)) send(to, { t: 'rtc', from: me.id, d: m.d }); return; }
     }
   });
   ws.on('close', () => {
     flock.clients.delete(me.id); flock.dirty.delete(me.id);
-    if (me.flying) cast(flock, { t: 'gone', id: me.id });
+    if (me.flying || me.moving) cast(flock, { t: 'gone', id: me.id });
     if (!flock.clients.size) flocks.delete(flock.name); else pushLobby(flock);
   });
 });

@@ -34,7 +34,7 @@
 <div id="plate"><strong></strong><em></em></div>
 
 <section id="choose" class="choose">
-  <div><h2>Where should we fly?</h2><p>You're first here, so you pick. Spin the globe and choose a pin, or click anywhere on Earth.</p></div>
+  <div><h2 id="chooseTitle">Where should we fly?</h2><p id="chooseText">You're first here, so you pick. Spin the globe and choose a pin, or click anywhere on Earth.</p></div>
   <div class="picked"><div><strong id="pickName">Nowhere yet</strong><span id="pickNote">Choose a spot on the globe</span></div><div class="row"><button type="button" id="back" class="quiet">Back</button><button type="button" id="fly" class="go" disabled>Fly here</button></div></div>
 </section>
 
@@ -47,6 +47,7 @@
   <div id="warning" role="alert"><strong></strong><span></span><div class="bar"><i></i></div></div>
   <div id="toast" role="status"></div>
   <div id="homeArrow"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><span></span></div>
+  <div id="win" role="dialog" aria-labelledby="winTitle"><strong id="winTitle"></strong><span>Choose where the flock flies next, or stay and play on.</span><div class="row"><button type="button" id="winStay" class="quiet">Stay here</button><button type="button" id="winPick" class="go">Choose a place</button></div></div>
   <div id="poopCam" aria-hidden="true">Poop Cam</div>
   <div id="danger" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><i></i><span></span></div>
   <div id="alarm" role="alert"><strong></strong><span></span></div>

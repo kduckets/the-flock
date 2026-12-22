@@ -45,7 +45,8 @@ Drop one poop every 10 seconds. The server works out what is really at that spot
 - **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
 - **First come, first served:** each spot pays out once per round, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 
-- **Rounds:** a round starts when the first bird takes off and lasts until everyone has left. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
+- **Choosing the next place:** the first player each round to reach 50,000 points can move the whole flock somewhere new, which starts a new round, or stay put. The target is `GOAL` in `public/js/scoring.js`.
+- **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
 
 All the numbers and jokes are in `public/js/scoring.js`.
 

@@ -1,5 +1,6 @@
 // The rules of the game, shared by browser and server. Tune points here.
 export const COOLDOWN = 10;          // seconds between drops
+export const GOAL = 50000;           // the first to reach this may choose where the flock flies next
 export const GRAVITY = 14;           // how fast it falls, in units per second squared
 
 // Cooler tricks multiply more. `time` must match tricks.js.
