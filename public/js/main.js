@@ -109,7 +109,7 @@ $('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.s
 
 function route() { // decide which lobby screen fits the state of the flock
   const n = room.flying?.length || 0, names = room.flying || [];
-  $('who').textContent = room.place ? `${n ? (n === 1 ? names[0] + ' is' : n + ' birds are') + ' flying' : 'The flock is gathering'} over ${room.place.name}.` : 'Pick a bird. Pick a hat. Go somewhere beautiful together.';
+  $('who').textContent = room.place ? `${n ? (n === 1 ? names[0] + ' is' : n + ' birds are') + ' flying' : 'The flock is gathering'} over ${room.place.name}.` : 'Pick a bird. Pick a hat. Poop somewhere beautiful, together.';
   $('next').textContent = room.place ? 'Join the flock' : 'Next';
   if (room.place) prepare(room.place);
   if (game) return;
