@@ -29,13 +29,13 @@ export class Droppings {
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), this.ring.material); this.ring.add(this.dot); this.dot.renderOrder = 9;
   }
   #normal(x, z) { const w = this.world, e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
-  drop(from, vel, hit, time, mine = false) { const m = new THREE.Mesh(this.geo, this.white); m.frustumCulled = false; this.scene.add(m); this.air.push({ m, from: from.clone(), vel: vel.clone(), hit: hit.clone(), time, t: 0 }); if (mine) this.watch = { m, hit: hit.clone(), dir: vel.clone().setY(0).normalize(), left: time + 1.9, cam: null }; }
+  drop(from, vel, hit, time, mine = false, big = false) { const m = new THREE.Mesh(this.geo, this.white); m.frustumCulled = false; this.scene.add(m); this.air.push({ m, from: from.clone(), vel: vel.clone(), hit: hit.clone(), time, t: 0 }); if (mine) this.watch = { m, hit: hit.clone(), dir: vel.clone().setY(0).normalize(), left: time + (big ? 2.6 : 1.9), big, cam: null }; }
   /** Chase the player's own drop down to the ground. Returns false once there is nothing to see. */
   film(cam, dt) {
     const w = this.watch; if (!w) return false; if ((w.left -= dt) <= 0) { this.watch = null; return false; }
-    const down = w.left < 1.9, at = down ? w.hit : w.m.position, want = at.clone().addScaledVector(w.dir, down ? -11 : -5).add({ x: 0, y: down ? 8 : 4.5, z: 0 });
+    const down = w.left < (w.big ? 2.6 : 1.9), at = down ? w.hit : w.m.position, want = at.clone().addScaledVector(w.dir, down ? (w.big ? -38 : -11) : -5).add({ x: 0, y: down ? (w.big ? 22 : 8) : 4.5, z: 0 });
     if (!w.cam) w.cam = want.clone(); else w.cam.add(want.sub(w.cam).multiplyScalar(1 - Math.exp(-dt * 14))); w.cam.y = Math.max(w.cam.y, this.world.surface(w.cam.x, w.cam.z) + 2.5);
-    cam.position.copy(w.cam); cam.up.set(0, 1, 0); cam.lookAt(at.clone().lerp(w.hit, down ? 1 : 0.12)); cam.updateMatrixWorld(); return true;
+    cam.position.copy(w.cam); cam.up.set(0, 1, 0); cam.lookAt(at.clone().lerp(w.hit, down ? 1 : 0.12).add({ x: 0, y: w.big && down ? 10 : 0, z: 0 })); cam.updateMatrixWorld(); return true;
   }
   shift(d, world) { this.world = world; for (const p of this.air) { p.from.sub(d); p.hit.sub(d); } for (const s of this.marks) s.m.position.sub(d); if (this.watch) { this.watch.hit.sub(d); this.watch.cam?.sub(d); } }
   aim(show, spot, gold) {
@@ -79,9 +79,9 @@ export class Landmarks {
   /** Someone scored this one: dim its beam and show whose it is. */
   claim(id, by) { const full = this.all?.get(id); if (full) full.by ||= by; const l = this.list.find(l => l.id === id); if (!l || l.by) return; l.by = by; const a = this.mesh.geometry.attributes.aCol, i = this.list.indexOf(l); a.setXYZ(i, a.getX(i) * 0.25, a.getY(i) * 0.25, a.getZ(i) * 0.25); a.needsUpdate = true; for (const e of this.els) e.k = null; }
   over(x, z) { return this.list.find(l => Math.hypot(l.x - x, l.z - z) < l.r); }
-  update(cam, W, H, target) {
+  update(cam, W, H, target, taken = []) {
     const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > 2600) continue; this.v.set(l.x, l.y + 14, l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * (l.by ? 30 : 90) / (d + 160) }); }
-    c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if (placed.every(p => Math.abs(p.x - k.x) > 150 || Math.abs(p.y - k.y) > 46)) placed.push(k); }
+    c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if ([...taken, ...placed].every(p => Math.abs(p.x - k.x) > 150 || Math.abs(p.y - k.y) > 46)) placed.push(k); }
     this.els.forEach((e, i) => { const k = placed[i]; if (!k) { e.style.display = 'none'; return; } e.style.display = ''; e.style.transform = `translate(${k.x}px, ${k.y}px)`; e.style.opacity = clamp((2600 - k.d) / 600, 0, 1); if (e.k !== k.l) { e.k = k.l; const [n, s] = e.firstChild.children; n.textContent = k.l.name; s.textContent = k.l.by ? `Claimed by ${k.l.by}` : fmt(k.l.pts); e.classList.toggle('taken', !!k.l.by); } e.classList.toggle('hot', k.l === target); });
   }
 }

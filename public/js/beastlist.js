@@ -1,0 +1,20 @@
+// Creatures that turn up on the map, and Clyde. Shared by browser and server.
+export const FIRST = [20, 40], GAP = [50, 95]; // seconds before the first sighting, then between them
+export const STAY = 240, MOST = 3;             // how long one stays, and how many at once in one area
+export const REACH = 17;                       // land this close, in world units, and it counts
+
+// `what` finishes "You hit ...". `cry` is what it says about it.
+export const BEASTS = {
+  bigfoot: { name: 'Bigfoot', what: 'Bigfoot', pts: 4000, note: 'Nobody will ever believe you', cry: 'Hrrngh!', roam: 13, pace: 0.2 },
+  yeti: { name: 'Yeti', what: 'a yeti', pts: 4500, note: 'Abominable aim. Well done', cry: 'Rrraugh!', roam: 12, pace: 0.2 },
+  jackalope: { name: 'Jackalope', what: 'a jackalope', pts: 3500, note: 'Small, fast and now furious', cry: 'Eep!', roam: 15, pace: 0.3 },
+  unicorn: { name: 'Unicorn', what: 'a unicorn', pts: 5000, note: 'Its horn did not help', cry: 'Neigh!', roam: 15, pace: 0.24 },
+  clyde: { name: 'Clyde', what: 'Clyde', pts: 6500, note: 'He was having such a nice day', cry: 'Hey! Not again!', roam: 9, pace: 0.2 },
+  dragon: { name: 'Dragon', what: 'a dragon', pts: 9000, note: 'You should probably leave', cry: 'ROAR!', roam: 5, pace: 0.16 },
+  nessie: { name: 'Loch Ness Monster', what: 'the Loch Ness Monster', pts: 7500, note: 'Finally, some proof', cry: 'Blub!', roam: 18, pace: 0.15, water: true },
+  kraken: { name: 'Kraken', what: 'the Kraken', pts: 8000, note: 'Eight arms and not one umbrella', cry: 'Glorp!', roam: 6, pace: 0.15, water: true },
+};
+/** Where a creature is at a moment on the flock's clock, in the flock's coordinates: a lazy figure of eight. */
+export function whereabouts(b, clock) {
+  const { roam, pace } = BEASTS[b.kind], a = (clock - b.at) * pace + b.seed % 628 / 100; return { x: b.x + Math.sin(a) * roam, z: b.z + Math.sin(a * 2) * roam * 0.5 };
+}

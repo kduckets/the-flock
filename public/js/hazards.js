@@ -7,9 +7,9 @@ import { HAZARDS } from './hazardlist.js';
 
 const { clamp, lerp } = THREE.MathUtils, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const random = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const paint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
-const box = (w, h, d, hex, x = 0, y = 0, z = 0) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
-const solid = (parts, o = {}) => new THREE.Mesh(mergeGeometries(parts), featherMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.45, ...o }));
+export const paint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
+export const box = (w, h, d, hex, x = 0, y = 0, z = 0) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+export const solid = (parts, o = {}) => new THREE.Mesh(mergeGeometries(parts), featherMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.45, ...o }));
 const wing = (root, tip, span, sweep, thick, hex, dihedral = 0) => { // one swept panel towards +x
   const s = new THREE.Shape([new THREE.Vector2(0, -root / 2), new THREE.Vector2(span, sweep - tip / 2), new THREE.Vector2(span, sweep + tip / 2), new THREE.Vector2(0, root / 2)]); return paint(new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }).rotateX(Math.PI / 2).rotateZ(dihedral), hex);
 };

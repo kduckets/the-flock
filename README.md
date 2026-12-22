@@ -30,7 +30,7 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock.
+W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
 
 ## Points
 
@@ -39,6 +39,7 @@ Drop one poop every 10 seconds. The server works out what is really at that spot
 - **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
 - **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random.
+- **Creatures**, from Bigfoot to the Kraken, turn up nearby every minute or so and wander about: 3,500 to 9,000. So does a man called Clyde. They run off after the first hit, or after four minutes.
 - **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
 - **First come, first served:** each spot pays out once per round, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 
@@ -72,6 +73,8 @@ Every couple of minutes something crosses the flock's path: balloons, a helicopt
 - Birds on autopilot can be hit too. A tab in the background can't.
 
 Timing is in `public/js/hazardlist.js`; the paths and models are in `public/js/hazards.js`. `HAZARD_SECONDS=20 npm start` sends one every 20 seconds, for trying them out.
+
+Creatures are in `public/js/beastlist.js` (points, timing, words) and `public/js/beasts.js` (models). `BEAST_SECONDS=10 npm start` sends them quickly.
 
 ## How it fits together
 
