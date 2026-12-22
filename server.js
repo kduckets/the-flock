@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
-import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX, REPEAT } from './public/js/scoring.js';
+import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -148,9 +148,9 @@ async function drop(flock, me, m) {
   if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
   cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
   const [h] = await Promise.all([targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), new Promise(r => setTimeout(r, time * 1000))]);
-  const again = h.kind !== 'lucky' && h.kind !== 'ground' && scores.seen(flock.name, me.pid, h.key), pts = Math.max(1, Math.round(h.pts * mult * (again ? REPEAT : 1)));
-  const e = { key: h.key, what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, again: again || undefined, place: place.name };
-  const total = scores.add(flock.name, me.pid, me.bird, e); delete e.key; cast(flock, { t: 'splat', id: me.id, total, ...e });
+  const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
+  const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: place.name };
+  const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, ...e, mark: h.kind === 'landmark' ? h.key : undefined, by: owner?.name || me.bird.name });
 }
 
 wss.on('connection', (ws, req) => {
@@ -192,7 +192,7 @@ wss.on('connection', (ws, req) => {
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, bird: c.bird, muted: c.muted, s: c.last }));
         send(me, { t: 'joined', place: flock.place, birds, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
-        targets.landmarks(flock.place).then(l => send(me, { t: 'marks', list: l.map(({ name, x, z, pts, r }) => ({ name, x: Math.round(x), z: Math.round(z), pts, r })) }));
+        Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, bird: me.bird, muted: me.muted }, me);
         return pushLobby(flock);
       }

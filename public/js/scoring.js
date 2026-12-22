@@ -38,4 +38,5 @@ export const FUNNY = {
   snow: [['a snowman, right in the carrot', 900], ['a skier at full speed', 1000], ["a mountaineer's flag", 1100], ['a mug of hot chocolate', 800]],
 };
 export const FUNNY_CHANCE = 0.22;
-export const UNIQUE_BONUS = 1.5, REPEAT = 0.5; // the only one around here; something you have hit before
+export const UNIQUE_BONUS = 1.5; // the only one around here
+export const SPOT = 12;          // on plain ground, landing this close to an earlier splat counts as the same spot

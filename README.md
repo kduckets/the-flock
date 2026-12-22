@@ -40,7 +40,7 @@ Drop one poop every 30 seconds. The server works out what is really at that spot
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
 - **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random.
 - **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
-- Hitting something you have hit before is worth half.
+- **First come, first served:** each spot pays out once per flock, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 
 All the numbers and jokes are in `public/js/scoring.js`.
 

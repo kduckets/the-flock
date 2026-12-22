@@ -264,8 +264,8 @@ function poop() {
   net.send({ t: 'poop', from: from.toArray(), vel: vel.toArray(), hit: hit.toArray(), time, ground: world.kind(hit.x, hit.z) }); game.poop.drop(from, vel, hit, time, true); sound.poop();
 }
 let splatT; function splat(m) {
-  board.refresh(); const mine = m.id === net.id; if (!mine) { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} hit ${say(the(m))} for ${fmt(m.pts)}`, 4500); return; }
-  myTotal(m.total); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You hit ${the(m)}`; p.textContent = `+${fmt(m.pts)}`; y.textContent = [m.type && (m.type[0].toUpperCase() + m.type.slice(1)), why(m)].filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('. ');
+  board.refresh(); if (m.mark) game.targets.claim(m.mark, m.by); const mine = m.id === net.id; if (!mine) { const b = game.birds.get(m.id); if (b) toast(m.taken ? `${b.look.name} hit ${say(the(m))}, but it was already claimed` : `${b.look.name} hit ${say(the(m))} for ${fmt(m.pts)}`, 4500); return; }
+  myTotal(m.total); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You hit ${the(m)}`; p.textContent = m.taken ? 'No points' : `+${fmt(m.pts)}`; y.textContent = m.taken ? (m.own ? 'You already claimed this spot' : `${m.taken} got here first`) : [m.type && (m.type[0].toUpperCase() + m.type.slice(1)), why(m)].filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('. ');
   el.className = m.pts >= 1500 ? 'show big' : 'show'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5500); sound.chime(m.pts >= 1500 ? [523, 659, 784, 1046, 1318, 1568] : m.pts >= 300 ? [587, 784, 988] : m.pts >= 60 ? [523, 659] : [330], 0.1); $('score').classList.remove('bump'); void $('score').offsetWidth; $('score').classList.add('bump');
 }
 $('score').onclick = () => board.toggle(); $('poop').onclick = $('tPoop').onclick = () => poop();
@@ -290,7 +290,7 @@ function flyFrame(dt, now) {
   g.terrain.update(camera); g.clouds.update(camera.position); post.final.uniforms.uRush.value = calm ? 0 : ss(f.speed, 70, 160);
   for (const b of g.birds.values()) { const h = hear(b.root.position); voice.place(b.id, h.d, h.pan); }
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x), r(f.pos.y), r(f.pos.z), r(f.yaw), r(f.pitch), r(f.roll), r(f.speed), r(f.flap), r(f.tuck)] }); }
-  const ready = poopWait() === 0 && f.mode === 'fly', aim = ready ? predict(world, g.me.root.position, dropVelocity(f)).hit : null, target = aim && g.targets.over(aim.x, aim.z); g.poop.aim(ready, aim, !!target); g.poop.update(dt, camera.position); g.targets.update(camera, W, H, target);
+  const ready = poopWait() === 0 && f.mode === 'fly', aim = ready ? predict(world, g.me.root.position, dropVelocity(f)).hit : null, target = aim && g.targets.over(aim.x, aim.z), open = !!target && !target.by; g.poop.aim(ready, aim, open); g.poop.update(dt, camera.position); g.targets.update(camera, W, H, target);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - cd / COOLDOWN); }
   hud(t); post.render(g.scene, camera);
   if (g.poop.film(poopCam, dt)) { // the poop cam

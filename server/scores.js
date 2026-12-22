@@ -1,8 +1,9 @@
 // Totals and splat logs for every flock. Saved to a file, or to Upstash Redis when configured.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { SPOT } from '../public/js/scoring.js';
 
-const LOG = 400, PLAYERS = 300, FLOCKS = 300;
+const LOG = 400, PLAYERS = 300, CLAIMS = 5000, FLOCKS = 300;
 
 export class Scores {
   constructor(dir, env = process.env) {
@@ -15,18 +16,29 @@ export class Scores {
       try {
         let raw; if (this.redis) raw = await this.#ask(['GET', 'the-flock:scores']); else { try { raw = await fs.readFile(this.file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
         const old = raw ? JSON.parse(raw) : {}; // merge, in case someone scored while this was loading
-        for (const [name, f] of Object.entries(old)) { const now = this.flocks[name]; if (!now) { this.flocks[name] = f; continue; } for (const [id, p] of Object.entries(f.players)) { const q = now.players[id]; if (!q) now.players[id] = p; else { q.total += p.total; q.drops += p.drops; if (p.best && p.best.pts > (q.best?.pts || 0)) q.best = p.best; Object.assign(q.hits, p.hits); } } now.log = [...now.log, ...f.log].slice(0, LOG); }
+        for (const [name, f] of Object.entries(old)) { const now = this.flocks[name]; if (!now) { this.flocks[name] = f; continue; } for (const [id, p] of Object.entries(f.players)) { const q = now.players[id]; if (!q) now.players[id] = p; else { q.total += p.total; q.drops += p.drops; if (p.best && p.best.pts > (q.best?.pts || 0)) q.best = p.best; } } now.claims = { ...now.claims, ...f.claims }; now.log = [...now.log, ...f.log].slice(0, LOG); }
+        for (const f of Object.values(this.flocks)) { f.claims ||= {}; for (const [pid, p] of Object.entries(f.players)) { for (const key of Object.keys(p.hits || {})) if (/^Q\d+$/.test(key)) f.claims[key] ||= { pid, name: p.name }; delete p.hits; } } // scores from before places could be claimed
         this.loaded = true; if (this.dirty) this.#later(); return;
       } catch (e) { console.warn('Scores could not be loaded, retrying:', e.message); await new Promise(r => setTimeout(r, wait).unref()); }
     }
   }
-  #flock(name) { return this.flocks[name] ||= { players: {}, log: [], t: Date.now() }; }
-  seen(flock, pid, key) { return !!this.flocks[flock]?.players[pid]?.hits[key]; }
+  #flock(name) { return this.flocks[name] ||= { players: {}, log: [], claims: {}, t: Date.now() }; }
+  claims(flock) { return this.flocks[flock]?.claims || {}; }
+  /** Whoever lands first owns the spot. Returns the earlier owner, or null if this player just claimed it. */
+  claim(flock, pid, name, { key, spot }) {
+    const c = this.#flock(flock).claims, me = { pid, name };
+    if (spot) { // plain ground: compare with splats in this map square and the ones around it
+      const [u, v] = spot, i = Math.floor(u / SPOT), j = Math.floor(v / SPOT);
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of c[`g:${i + a},${j + b}`] || []) if (Math.hypot(o.u - u, o.v - v) < SPOT) return o;
+      (c[`g:${i},${j}`] ||= []).push({ ...me, u, v });
+    } else if (!key) return null; else if (Object.hasOwn(c, key)) return c[key]; else c[key] = me;
+    const keys = Object.keys(c); if (keys.length > CLAIMS) delete c[keys.find(k => k.startsWith('g:')) || keys.find(k => !/^Q\d+$/.test(k)) || keys[0]]; // forget plain ground first, landmarks last
+    return null;
+  }
   add(flock, pid, bird, e) {
-    const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null, hits: {} }; f.t = Date.now();
-    p.name = bird.name; p.species = bird.species; p.total += e.pts; p.drops++; if (!p.best || e.pts > p.best.pts) p.best = { what: e.what, pts: e.pts };
-    if (e.key && !e.key.startsWith('ground:')) p.hits[e.key] = 1; const keys = Object.keys(p.hits); if (keys.length > 500) delete p.hits[keys[0]];
-    const { key, ...entry } = e; f.log.unshift({ t: Date.now(), pid, name: bird.name, ...entry }); f.log.length = Math.min(f.log.length, LOG);
+    const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }; f.t = Date.now();
+    p.name = bird.name; p.species = bird.species; p.total += e.pts; p.drops++; if (e.pts > (p.best?.pts || 0)) p.best = { what: e.what, pts: e.pts };
+    f.log.unshift({ t: Date.now(), pid, name: bird.name, ...e }); f.log.length = Math.min(f.log.length, LOG);
     const ids = Object.keys(f.players); if (ids.length > PLAYERS) delete f.players[ids.sort((a, b) => f.players[a].total - f.players[b].total).find(i => i !== pid)];
     const names = Object.keys(this.flocks); if (names.length > FLOCKS) delete this.flocks[names.sort((a, b) => this.flocks[a].t - this.flocks[b].t)[0]];
     this.dirty = true; this.#later(); return p.total;

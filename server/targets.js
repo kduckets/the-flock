@@ -75,9 +75,9 @@ export class Targets {
     try { ({ found, floor, town } = await this.#ordinary(place, x, z, floor)); } catch (e) { console.warn('ordinary', e.message); }
     if ((!found || found.pts < 130) && random() < FUNNY_CHANCE) {
       const list = FUNNY[floor === 'sea' || floor === 'lake' || floor === 'river' ? 'water' : floor === 'snow' ? 'snow' : town ? 'town' : 'wild'], [what, pts] = list[Math.floor(random() * list.length)];
-      return { key: 'funny:' + what, what, kind: 'lucky', pts };
+      return { what, kind: 'lucky', pts };
     }
-    return found || { key: 'ground:' + floor, what: GROUND[floor][1], kind: 'ground', pts: GROUND[floor][0], common: true };
+    const m = toMerc(place, x, z); return found || { spot: [m.mx / m.k, m.my / m.k], what: GROUND[floor][1], kind: 'ground', pts: GROUND[floor][0] };
   }
 
   async #ordinary(place, x, z, floor) {
@@ -91,13 +91,13 @@ export class Targets {
       for (let i = 0; i < l.length; i++) {
         const f = l.feature(i), p = f.properties, kind = layer === 'poi' ? (THINGS[p.subclass] ? p.subclass : THINGS[p.class] ? p.class : null) : layer; if (!kind) continue;
         const name = String(p['name:latin'] || p.name || '').slice(0, 60); if (SOMBRE.test(name)) continue; kinds[kind] = (kinds[kind] || 0) + 1;
-        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < R) list.push({ kind, name, d: d / scale(l) });
+        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < R) list.push({ kind, name, d: d / scale(l), at: `${Math.round((tx + g.x / l.extent) * 4096)},${Math.round((ty + g.y / l.extent) * 4096)}` });
       }
       if (layer === 'poi' && l.length > 60) town = true;
     }
     for (const h of list) {
       const [base, plain] = THINGS[h.kind], chain = CHAINS.test(h.name), only = kinds[h.kind] === 1 && base >= 40;
-      const o = { key: h.kind + ':' + (h.name || Math.round(x / 20) + ',' + Math.round(z / 20)), what: h.name || plain, kind: h.kind, type: h.name ? plain.replace(/\..*$/, '').replace(/^(an?|the|some) /, '') : null, pts: Math.round((chain ? 10 : base) * (only ? UNIQUE_BONUS : 1)), unique: only };
+      const o = { key: h.kind + ':' + h.at, what: h.name || plain, kind: h.kind, type: h.name ? plain.replace(/\..*$/, '').replace(/^(an?|the|some) /, '') : null, pts: Math.round((chain ? 10 : base) * (only ? UNIQUE_BONUS : 1)), unique: only };
       const w = o.pts / (1 + h.d / 5); if (!found || w > found.w) { o.w = w; found = o; }
     }
     // Otherwise, what is the ground made of here?
