@@ -338,9 +338,12 @@ $('sound').onclick = () => { const on = sound.toggle(); $('sound').classList.tog
 $('invite').onclick = async () => { try { await navigator.clipboard.writeText(location.href); toast(/^(localhost|127\.)/.test(location.hostname) ? 'Link copied. It only works on this computer until the game is hosted online.' : 'Invite link copied', 5000); } catch { toast(location.href, 9000); } };
 function squawk(b) { b.call = 1; const { vol, pan } = hear(b.root.position); sound.call(voiceOf(b.look), vol, pan); }
 function hear(p) { const d = p.distanceTo(camera.position), r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), v = p.clone().sub(camera.position).normalize(); return { d, vol: clamp(1 - d / 500, 0.06, 0.7), pan: clamp(v.dot(r), -1, 1) }; }
+const tally = () => [game.pts || 0, ...[...game.birds.values()].map(b => b.pts || 0)].join();
 function roster() {
-  if (!game) return; const ul = $('roster'); ul.textContent = ''; const row = (name, muted, id) => { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('span'), i = document.createElement('i'); s.textContent = name; b.append(s, i); if (muted) b.className = 'off'; b.title = id ? 'Click to silence or hear this bird' : 'You'; if (id) { if (voice.peers.get(id)?.volume === 0) b.classList.add('hush'); b.onclick = () => { const p = voice.peers.get(id); if (p) { p.volume = p.volume ? 0 : 1; b.classList.toggle('hush', !p.volume); } }; } li.append(b); ul.append(li); return i; };
-  game.meters = [[row(look.name + ' (you)', voice.muted), null], ...[...game.birds.values()].map(b => [row(b.look.name, b.muted, b.id), b])];
+  if (!game) return; const ul = $('roster'); ul.textContent = ''; const row = (name, muted, id, pts = 0) => { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('span'), i = document.createElement('i'), n = document.createElement('b'); s.textContent = name; n.textContent = fmt(pts); n.title = 'Points'; b.append(s, n, i); if (muted) b.className = 'off'; b.title = id ? 'Click to silence or hear this bird' : 'You'; if (id) { if (voice.peers.get(id)?.volume === 0) b.classList.add('hush'); b.onclick = () => { const p = voice.peers.get(id); if (p) { p.volume = p.volume ? 0 : 1; b.classList.toggle('hush', !p.volume); } }; } li.append(b); ul.append(li); return i; };
+  // most points on top; level scores stay in the order people joined
+  const all = [{ n: game.n ?? 0, pts: game.pts || 0 }, ...[...game.birds.values()].map(b => ({ n: b.n, pts: b.pts || 0, b }))].sort((p, q) => q.pts - p.pts || p.n - q.n);
+  game.meters = all.map(({ b, pts }) => b ? [row(b.look.name, b.muted, b.id, pts), b] : [row(look.name + ' (you)', voice.muted, null, pts), null]); game.tally = tally();
 }
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], letters = [...document.querySelectorAll('#compass [data-dir]')];
 /** North is -z on the map, so a yaw of 0 faces north and turning right lowers it. */
@@ -352,7 +355,7 @@ function compass(f) {
   const far = home && f.dist > 60; $('flockDot').style.display = far ? '' : 'none'; if (far) $('flockDot').setAttribute('transform', `rotate(${(Math.atan2(home.x - f.pos.x, f.pos.z - home.z) * 180 / Math.PI).toFixed(1)})`);
 }
 function hud(t) {
-  compass(game.flyer);
+  compass(game.flyer); if (game.tally !== tally()) roster();
   const f = game.flyer, co = f.flock, w = $('warning'), v = new THREE.Vector3();
   $('stats').textContent = `${Math.round(f.speed * 1.35)} km/h, ${Math.round(Math.max(0, f.pos.y) / world.k).toLocaleString()} m up`;
   $('home').classList.toggle('on', !!f.homing); $('home').classList.toggle('dim', !game.birds.size); $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);

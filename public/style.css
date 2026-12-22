@@ -119,3 +119,5 @@ body:has(#alarm.show) #trickName { visibility: hidden; }
 @media (pointer: coarse) and (min-width: 761px) { #credit { right: auto; left: 92px; bottom: 8px; } #credit p { right: auto; left: 0; } }
 .dock .dim { opacity: .55; }
 @media (max-width: 940px) { #help { display: none; } }
+#roster b { font-weight: 750; font-variant-numeric: tabular-nums; color: var(--sun); min-width: 1.4em; text-align: right; } #roster span { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { #roster { top: 62px; right: 14px; gap: 0; font-size: 14px; } #roster span { max-width: 28vw; } }

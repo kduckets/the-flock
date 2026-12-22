@@ -47,7 +47,7 @@ Drop one poop every 10 seconds. The server works out what is really at that spot
 
 - **Slow machines:** the picture steps down (`public/js/governor.js`) only when frames measurably run late, and back up when there is room. Add `?quality=high` or `?quality=light` to the address to fix it.
 - **Flock Cam:** big or funny hits, creatures, crashes, sandwiches and good runs of tricks are replayed for everyone from another angle. What earns a replay is set in `public/js/replay.js`.
-- **Choosing the next place:** the first player each round to reach 50,000 points can move the whole flock somewhere new, which starts a new round, or stay put. The target is `GOAL` in `public/js/scoring.js`.
+- **Choosing the next place:** the first player each round to reach 10,000 points can move the whole flock somewhere new, which starts a new round, or stay put. The target is `GOAL` in `public/js/scoring.js`.
 - **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
 
 All the numbers and jokes are in `public/js/scoring.js`.
