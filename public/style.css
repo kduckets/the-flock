@@ -91,6 +91,7 @@ dialog { border: 0; padding: 0; background: none; margin: auto; max-width: none;
 
 /* obstacles */
 #alarm { left: 50%; top: 14vh; translate: -50% 0; text-align: center; opacity: 0; pointer-events: none; transition: opacity .3s; width: max-content; max-width: 90vw; padding: 12px 26px 14px; border-radius: 22px; background: rgb(14 38 66 / .72); text-shadow: none; } #alarm.show { opacity: 1; } #alarm strong { display: block; font: 400 clamp(22px, 2.2vw, 30px)/1.15 Caprasimo, serif; } #alarm span { font-size: 17px; }
+#alarm span:empty { display: none; }
 #danger { left: 0; top: 0; display: none; pointer-events: none; } #danger svg { display: none; width: 40px; height: 40px; margin: -20px; fill: #ff5a3c; stroke: #fff; stroke-width: 1.4; } #danger i { position: absolute; width: 54px; height: 54px; left: -27px; top: -27px; border-radius: 50%; border: 3px solid #ff5a3c; box-shadow: 0 0 0 1.5px rgb(255 255 255 / .8), inset 0 0 0 1.5px rgb(255 255 255 / .8); } #danger.off svg { display: block; } #danger.off i { display: none; } #danger span { position: absolute; top: 34px; left: 0; translate: -50% 0; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; }
 #splat.loss b { color: #ff8f73; } #warning.down { top: auto; bottom: 118px; } #warning.down strong { font-size: clamp(22px, 2.6vw, 34px); }
 @media (max-width: 760px) { #alarm { top: 172px; } #warning.down { bottom: 290px; } }
