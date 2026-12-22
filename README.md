@@ -30,7 +30,7 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too.
+W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock.
 
 ## Points
 

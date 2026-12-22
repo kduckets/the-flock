@@ -237,7 +237,15 @@ function roster() {
   if (!game) return; const ul = $('roster'); ul.textContent = ''; const row = (name, muted, id) => { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('span'), i = document.createElement('i'); s.textContent = name; b.append(s, i); if (muted) b.className = 'off'; b.title = id ? 'Click to silence or hear this bird' : 'You'; if (id) { if (voice.peers.get(id)?.volume === 0) b.classList.add('hush'); b.onclick = () => { const p = voice.peers.get(id); if (p) { p.volume = p.volume ? 0 : 1; b.classList.toggle('hush', !p.volume); } }; } li.append(b); ul.append(li); return i; };
   game.meters = [[row(look.name + ' (you)', voice.muted), null], ...[...game.birds.values()].map(b => [row(b.look.name, b.muted, b.id), b])];
 }
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], letters = [...document.querySelectorAll('#compass [data-dir]')];
+/** North is -z on the map, so a yaw of 0 faces north and turning right lowers it. */
+function compass(f) {
+  const turn = f.yaw * 180 / Math.PI, deg = ((Math.round(-turn) % 360) + 360) % 360, home = f.home?.pos; $('rose').setAttribute('transform', `rotate(${turn.toFixed(1)})`); for (const l of letters) l.setAttribute('transform', `rotate(${(-turn).toFixed(1)})`);
+  $('facing').textContent = POINTS[Math.round(deg / 45) % 8]; $('degrees').textContent = `${deg}°`;
+  const far = home && f.dist > 60; $('flockDot').style.display = far ? '' : 'none'; if (far) $('flockDot').setAttribute('transform', `rotate(${(Math.atan2(home.x - f.pos.x, f.pos.z - home.z) * 180 / Math.PI).toFixed(1)})`);
+}
 function hud(t) {
+  compass(game.flyer);
   const f = game.flyer, w = $('warning'), v = new THREE.Vector3();
   $('stats').textContent = `${Math.round(f.speed * 1.35)} km/h, ${Math.round(Math.max(0, f.pos.y) * world.mpu / world.exag).toLocaleString()} m up`;
   $('form').classList.toggle('on', f.auto); $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
