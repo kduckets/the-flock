@@ -113,7 +113,7 @@ $('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.s
 
 function route() { // decide which lobby screen fits the state of the flock
   const n = room.flying?.length || 0, names = room.flying || [];
-  $('who').textContent = room.place ? `${n ? (n === 1 ? names[0] + ' is' : n + ' birds are') + ' flying' : 'The flock is gathering'} over ${room.place.name}.` : 'Pick a bird. Pick a hat. Poop somewhere beautiful, together.';
+  $('who').textContent = room.place ? `${n ? (n === 1 ? names[0] + ' is' : n + ' birds are') + ' flying' : 'The flock is gathering'} over ${room.place.name}.` : 'Pick a bird. Pick a hat. Poop somewhere beautiful together.';
   $('next').textContent = room.place ? 'Join the flock' : 'Next';
   if (room.place) prepare(room.place);
   if (game) return;
@@ -388,8 +388,9 @@ function flyFrame(dt, now) {
   const ready = poopWait() === 0 && f.mode === 'fly', aim = ready ? predict(world, g.me.root.position, dropVelocity(f)).hit : null, target = aim && g.targets.over(aim.x, aim.z), open = !!target && !target.by; g.poop.aim(ready, aim, open); g.poop.update(dt, camera.position); g.targets.update(camera, W, H, target);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - cd / COOLDOWN); }
   hud(t); post.render(g.scene, camera);
-  if (g.poop.film(poopCam, dt)) { // the poop cam
-    const s = W < 760 ? 150 : 250; g.terrain.aim(poopCam); g.clouds.mesh.visible = g.streaks.mesh.visible = false; post.inset(g.scene, poopCam, W < 760 ? 12 : 26, W < 760 ? H * 0.42 : 128, s, H); g.clouds.mesh.visible = g.streaks.mesh.visible = true;
+  const filming = g.poop.film(poopCam, dt), label = $('poopCam'); label.classList.toggle('show', !!filming);
+  if (filming) {
+    const s = W < 760 ? 150 : 250; label.style.left = `${(W < 760 ? 12 : 26) + s / 2}px`; label.style.top = `${(W < 760 ? H * 0.42 : 128) + s}px`; g.terrain.aim(poopCam); g.clouds.mesh.visible = g.streaks.mesh.visible = false; post.inset(g.scene, poopCam, W < 760 ? 12 : 26, W < 760 ? H * 0.42 : 128, s, H); g.clouds.mesh.visible = g.streaks.mesh.visible = true;
   }
 }
 function lobbyFrame(dt, now) {
