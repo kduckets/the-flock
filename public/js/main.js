@@ -248,12 +248,13 @@ function company() {
   const team = stray ? gr.main : mine, apart = !stray && all.length > mine.length ? gr.all.filter(q => q !== mine).flat().sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0] : null;
   const c = middle(team), head = leader(mine), path = g.path.at(flockTime()).pos, onRoute = mine.some(q => Math.hypot(q.x - path.x, q.z - path.z) < 260) || near2(path, stray ? middle(mine) : c); // autopilot stays with its own group until then
   const home = team.length > 1 || stray ? new THREE.Vector3(c.x, c.y, c.z) : apart ? new THREE.Vector3(apart.x, apart.y, apart.z) : null;
-  return { size: mine.length, tied: gr.tie && mine.length === team.length, stray, home, label: apart && team.length < 2 ? apart.name : 'Flock', other: apart, lead: head === me ? null : head, onRoute, first: head === me, reachable: !stray || Math.max(Math.abs(c.x), Math.abs(c.z)) < 5200 };
+  const pals = stray ? gr.main : mine.length > 1 ? mine.filter(q => q !== me) : apart ? gr.all.find(q => q.includes(apart)) : null, to = pals && { lead: leader(pals), onRoute: pals.some(q => Math.hypot(q.x - path.x, q.z - path.z) < 260) };
+  return { to, size: mine.length, tied: gr.tie && mine.length === team.length, stray, home, label: apart && team.length < 2 ? apart.name : 'Flock', other: apart, lead: head === me ? null : head, onRoute, first: head === me, reachable: !stray || Math.max(Math.abs(c.x), Math.abs(c.z)) < 5200 };
 }
 /** Keep the detailed map under the bird (or under the friends it is being returned to), and the formation route with whoever is gliding. */
 function travel(co) {
   const g = game, f = g.flyer, now = performance.now(), o = world.off, goal = (co.stray && f.grace < 5 || f.mode === 'down' && f.downFor < 9 && co.home) && f.dist > 4000 ? co.home : f.pos;
-  if (f.auto && f.mode === 'fly' && co.first && !co.stray && !co.onRoute && now - (g.routeAt || -1e4) > 3000) { g.routeAt = now; const d = 60; net.send({ t: 'route', x: f.pos.x + o.x - Math.sin(f.yaw) * d, z: f.pos.z + o.z - Math.cos(f.yaw) * d, yaw: f.yaw }); }
+  if (f.auto && !f.homing && f.mode === 'fly' && co.first && !co.stray && !co.onRoute && now - (g.routeAt || -1e4) > 3000) { g.routeAt = now; const d = 60; net.send({ t: 'route', x: f.pos.x + o.x - Math.sin(f.yaw) * d, z: f.pos.z + o.z - Math.cos(f.yaw) * d, yaw: f.yaw }); }
   const x = f.pos.x + o.x, z = f.pos.z + o.z; if (!g.asked || Math.hypot(x - g.asked.x, z - g.asked.z) > 700 && now - g.asked.t > 2500) { g.asked = { x, z, t: now }; net.send({ t: 'near', x, z }); }
   if (g.moving || now < (g.retry || 0) || Math.max(Math.abs(goal.x), Math.abs(goal.z)) < 4300) return;
   const ahead = goal === f.pos ? 1200 : 0, off = snap(goal.x + o.x - Math.sin(f.yaw) * ahead, goal.z + o.z - Math.cos(f.yaw) * ahead); if (off.x === o.x && off.z === o.z) return;
@@ -293,7 +294,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code); const f = game.flyer, now = performance.now(), side = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'backflip', ArrowUp: 'backflip', KeyS: 'frontflip', ArrowDown: 'frontflip' }[e.code];
   if (side) { if (now - (lastTap[side] || 0) < 230) f.doTrick(side); lastTap[side] = now; }
   if (/^Digit[1-6]$/.test(e.code)) f.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5]));
-  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: poop, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => trickMenu(false), KeyF: formation, KeyB: () => $('rebird').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
+  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: poop, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => trickMenu(false), KeyF: goBack, KeyB: () => $('rebird').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); stick.on = false; });
 let pt = null;
@@ -314,7 +315,13 @@ function readInput() {
   for (const g of navigator.getGamepads?.() || []) if (g?.connected) { const d = v => Math.abs(v) < 0.14 ? 0 : v; x ||= d(g.axes[0]); y ||= -d(g.axes[1]); flap ||= g.buttons[0]?.pressed || g.buttons[7]?.pressed; dive ||= g.buttons[1]?.pressed || g.buttons[6]?.pressed; [[4, 'rollL'], [5, 'rollR'], [3, 'backflip'], [2, 'frontflip'], [12, 'loop'], [13, 'corkscrew'], [14, 'helicopter'], [15, 'rodeo']].forEach(([i, k]) => { const p = g.buttons[i]?.pressed; if (p && !padHeld[i]) game.flyer.doTrick(k); padHeld[i] = p; }); }
   return { x, y: invert ? -y : y, flap, dive };
 }
-function formation() { const f = game.flyer; if (f.mode !== 'fly') return; f.auto = !f.auto; f.idle = 0; toast(f.auto ? game.birds.size ? 'Flying in formation. Steer any time to break away.' : 'Gliding along. Steer any time to take over.' : 'You have the wind'); }
+function goBack() {
+  const f = game.flyer; if (f.mode !== 'fly') return; f.idle = 0;
+  if (f.homing) { f.homing = false; f.auto = false; return toast('You have control'); }
+  if (!f.flock?.to) return toast(game.birds.size ? 'Your friends are on the ground. Try again in a moment.' : "You're flying solo, so there's no flock to go back to. Invite someone!");
+  f.homing = f.auto = true; if (f.dist > 170) toast(`Flying you back to ${f.flock.label === 'Flock' ? 'the flock' : f.flock.label}. Steer any time to take over.`, 5000);
+}
+document.addEventListener('pointerdown', e => { const c = $('credit'); if (c.open && !c.contains(e.target)) c.open = false; }); $('credit').addEventListener('toggle', () => document.activeElement?.blur?.());
 
 /* ------------------------------------------------------------------ HUD */
 
@@ -325,7 +332,7 @@ const trickMenu = open => { $('trickMenu').classList.toggle('show', open); $('tr
 $('tricks').onclick = () => trickMenu(!$('trickMenu').classList.contains('show'));
 for (const [k, m] of Object.entries(TRICKS)) { const b = document.createElement('button'), s = document.createElement('span'), q = document.createElement('kbd'); s.textContent = k === 'rollL' ? 'Barrel roll left' : k === 'rollR' ? 'Barrel roll right' : m.name; q.textContent = m.key || (k === 'rollL' ? 'Q' : 'E'); b.append(s, q); b.onclick = () => { game.flyer.doTrick(k); b.blur(); }; $('trickMenu').append(b); }
 let trickT; function trickName(combo) { const el = $('trickName'), n = combo.length; el.children[0].textContent = TRICKS[combo[n - 1]].name; el.children[1].textContent = n > 1 ? `${n} in a row` : ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); clearTimeout(trickT); trickT = setTimeout(() => el.classList.remove('pop'), 1700); }
-$('form').onclick = formation; $('call').onclick = () => { net.send({ t: 'call' }); game.myCall = 1; sound.call(voiceOf(game.me.look), 0.6); };
+$('home').onclick = goBack; $('call').onclick = () => { net.send({ t: 'call' }); game.myCall = 1; sound.call(voiceOf(game.me.look), 0.6); };
 $('sound').onclick = () => { const on = sound.toggle(); $('sound').classList.toggle('cut', !on); $('sound').lastElementChild.textContent = on ? 'Sound' : 'Sound off'; };
 $('invite').onclick = async () => { try { await navigator.clipboard.writeText(location.href); toast(/^(localhost|127\.)/.test(location.hostname) ? 'Link copied. It only works on this computer until the game is hosted online.' : 'Invite link copied', 5000); } catch { toast(location.href, 9000); } };
 function squawk(b) { b.call = 1; const { vol, pan } = hear(b.root.position); sound.call(voiceOf(b.look), vol, pan); }
@@ -347,8 +354,8 @@ function hud(t) {
   compass(game.flyer);
   const f = game.flyer, co = f.flock, w = $('warning'), v = new THREE.Vector3();
   $('stats').textContent = `${Math.round(f.speed * 1.35)} km/h, ${Math.round(Math.max(0, f.pos.y) / world.k).toLocaleString()} m up`;
-  $('form').classList.toggle('on', f.auto); $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
-  const away = f.mode === 'fly' && co.stray, back = f.mode === 'return', down = f.mode === 'down'; w.classList.toggle('show', away || back || down); w.classList.toggle('down', down);
+  $('home').classList.toggle('on', !!f.homing); $('home').classList.toggle('dim', !game.birds.size); $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
+  const away = f.mode === 'fly' && co.stray && !f.homing, back = f.mode === 'return', down = f.mode === 'down'; w.classList.toggle('show', away || back || down); w.classList.toggle('down', down);
   if (down) { w.children[0].textContent = f.landed ? `Back in the air in ${Math.ceil(f.downFor)}` : `Hit by ${game.by}!`; w.children[1].textContent = f.landed ? '' : 'Brace for landing'; w.children[2].style.display = f.landed ? '' : 'none'; w.querySelector('i').style.transform = `scaleX(${1 - f.downFor / DOWN})`; }
   if (away) { w.children[0].textContent = f.flock.tied ? 'The other group has more points' : "You're losing the flock"; w.children[1].textContent = f.grace > 0 ? `${f.flock.tied ? 'Rejoin them' : 'Turn back'}, or the wind will carry you to them in ${Math.ceil(f.grace)}` : 'The wind is coming for you'; w.children[2].style.display = ''; w.querySelector('i').style.transform = `scaleX(${f.grace / GRACE})`; }
   if (back) { w.children[0].textContent = 'The wind has you'; w.children[1].textContent = game.birds.size ? 'Carrying you back to your friends' : 'Back up you go'; w.children[2].style.display = 'none'; }
@@ -382,7 +389,7 @@ $('score').onclick = () => board.toggle(); $('poop').onclick = $('tPoop').onclic
 
 /** The server wants an obstacle: say where this bird, and so its flock, will be when it arrives. */
 function scout(m) {
-  const f = game.flyer; if (away() || f.mode !== 'fly' || game.birds.size && f.flock?.stray) return; const t = flockTime(), at = t + LEAD, o = world.off, p = f.auto && f.flock.onRoute ? game.path.at(at - 20 / FLOCK_SPEED) : null, v = p ? FLOCK_SPEED : clamp(f.speed * 0.5 + 24, 30, 90), yaw = p ? p.yaw : f.yaw;
+  const f = game.flyer; if (away() || f.mode !== 'fly' || game.birds.size && f.flock?.stray) return; const t = flockTime(), at = t + LEAD, o = world.off, p = f.auto && !f.homing && f.flock.onRoute ? game.path.at(at - 20 / FLOCK_SPEED) : null, v = p ? FLOCK_SPEED : clamp(f.speed * 0.5 + 24, 30, 90), yaw = p ? p.yaw : f.yaw;
   const x = p ? p.pos.x : f.pos.x - Math.sin(yaw) * v * LEAD, z = p ? p.pos.z : f.pos.z - Math.cos(yaw) * v * LEAD, y = p ? p.pos.y : Math.max(f.pos.y - 4, world.surface(x, z) + 24); net.send({ t: 'hazard', n: m.n, x: x + o.x, y, z: z + o.z, yaw, v, at });
 }
 function hazard(h) { const z = new Hazard(h, game.scene); game.hazards.push(z); if (!away() && game.flyer.mode !== 'down') { alarm(z.info.name, 'Get out of the way'); sound.chime([988, 740, 988, 740], 0.09); } }
@@ -447,7 +454,7 @@ function flyFrame(dt, now) {
   const others = []; for (const b of g.birds.values()) { moveRemote(b, dt); if (b.root.visible) others.push(b.root.position); }
   if (g.city) { g.city.update(f.pos, now); if (g.built && now - g.built > 700) { g.built = 0; g.path.clear(world.roof); g.targets.redraw(); } g.path.settle(dt); }
   g.myCall = Math.max(0, (g.myCall || 0) - dt * 2.4); f.mouth = Math.max(voice.level * 1.3, Math.sin(Math.min(1, g.myCall) * Math.PI)); const co = company(); f.update(dt, t, readInput(), mySlot(), others, co); travel(co); obstacles(t, dt);
-  for (const e of f.events.splice(0)) ({ trick: () => { const k = f.combo[f.combo.length - 1], n = f.combo.length; net.send({ t: 'trick', k }); trickName(f.combo); g.replay.trick(net.id, k, now / 1000); if (n > 1) sound.chime([523, 587, 659, 784, 880, 1046].slice(Math.min(n - 2, 4), Math.min(n, 6)), 0.07); }, warn: () => sound.chime([660, 523], 0.1), landed: () => { const o = world.off; net.send({ t: 'landed', x: f.pos.x + o.x, z: f.pos.z + o.z, ground: world.kind(f.pos.x, f.pos.z) }); feathers(f.pos); g.specks.add(f.pos, new THREE.Vector3(0, 4, 0), 5, 0.35, 1.4, 12, 8); sound.bonk(0.25, 0.6); }, home: () => { sound.chime([523, 659, 784, 1046], 0.09); toast(g.birds.size ? 'Back with the flock' : 'Back in the air'); } })[e]?.();
+  for (const e of f.events.splice(0)) ({ trick: () => { const k = f.combo[f.combo.length - 1], n = f.combo.length; net.send({ t: 'trick', k }); trickName(f.combo); g.replay.trick(net.id, k, now / 1000); if (n > 1) sound.chime([523, 587, 659, 784, 880, 1046].slice(Math.min(n - 2, 4), Math.min(n, 6)), 0.07); }, warn: () => sound.chime([660, 523], 0.1), rejoined: () => toast("You're back with your friends. Steer any time to break away."), landed: () => { const o = world.off; net.send({ t: 'landed', x: f.pos.x + o.x, z: f.pos.z + o.z, ground: world.kind(f.pos.x, f.pos.z) }); feathers(f.pos); g.specks.add(f.pos, new THREE.Vector3(0, 4, 0), 5, 0.35, 1.4, 12, 8); sound.bonk(0.25, 0.6); }, home: () => { sound.chime([523, 659, 784, 1046], 0.09); toast(g.birds.size ? 'Back with the flock' : 'Back in the air'); } })[e]?.();
   if (f.mode === 'down' && f.landed && !calm) g.cam.orbit += pt?.orbit ? 0 : dt * 0.22; else if (!pt?.orbit) g.cam.orbit *= Math.exp(-dt * 3); g.cam.update(dt, f, world, W / H); AIR.uFog.value = 1.25e-4;
   if (f.overSea && f.low < 7 && f.speed > 30) g.specks.add(new THREE.Vector3(f.pos.x, 0.15, f.pos.z), f.vel.clone().multiplyScalar(0.5).setY(2), 3.4 - f.low * 0.3, 0.1, 0.8, f.low < 3 ? 7 : 2);
   g.specks.update(dt); g.ribbons.update(g.me, clamp((f.speed - 56) / 70, 0, 0.6) + Math.max(0, Math.abs(f.roll) - 0.65) * 0.5 + g.me.trick.power * 0.9 + (f.mode === 'return' ? 0.5 : 0), camera.position, dt);

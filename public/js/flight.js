@@ -63,12 +63,21 @@ export class Flyer {
     this.combo = []; this.comboT = 0; this.mode = 'fly'; this.grace = GRACE; this.dist = 0; this.draft = 0; this.g = 0; this.events = [];
   }
   /** Where this bird belongs: on the shared route if the group is near it, otherwise beside the group's leader. */
-  station(t, slot) {
-    const L = this.flock?.lead; if (this.flock?.onRoute ?? true) return { ...this.path.slot(slot, t), speed: FLOCK_SPEED };
+  station(t, slot, group = this.flock) {
+    const L = group?.lead; if (group?.onRoute ?? true) return { ...this.path.slot(slot, t), speed: FLOCK_SPEED };
     if (!L && this.mode === 'return') return { pos: this.from.clone().setY(this.world.surface(this.from.x, this.from.z) + 75).addScaledVector(forward(this.fromYaw, 0), 60), dir: forward(this.fromYaw, 0), yaw: this.fromYaw, slotBank: 0, speed: FLOCK_SPEED }; // alone after a crash: straight back up
     if (!L) return { pos: this.pos.clone().addScaledVector(forward(this.yaw, 0), 20), dir: forward(this.yaw, 0), yaw: this.yaw, slotBank: 0, speed: FLOCK_SPEED }; // alone: just glide
     const row = 1 + (slot >> 1), side = slot % 2 ? 1 : -1, dir = forward(L.yaw, 0), pos = new THREE.Vector3(L.x, L.y, L.z).addScaledVector(dir, -(7 + row * 3.4)); pos.x += Math.cos(L.yaw) * side * row * 4.4; pos.z -= Math.sin(L.yaw) * side * row * 4.4; pos.y = Math.max(pos.y, this.world.surface(pos.x, pos.z) + 8);
     return { pos, dir, yaw: L.yaw, slotBank: 0, speed: clamp(L.speed || FLOCK_SPEED, 30, 150) };
+  }
+  /** Autopilot back to the friends in `flock.to`, over whatever is in the way. Hands over to gliding alongside on arrival. */
+  #homeward(dt, t, slot) {
+    const to = this.flock.to; if (!to) { this.homing = false; return false; }
+    const s = this.station(t, slot, to), d = s.pos.clone().sub(this.pos), l = d.length(), near = Math.hypot(to.lead.x - this.pos.x, to.lead.y - this.pos.y, to.lead.z - this.pos.z);
+    if (l < 25 || near < 45) { this.homing = false; this.beside = true; this.slow = 0; this.events.push('rejoined'); return false; }
+    const flat = Math.hypot(d.x, d.z) || 1, pull = Math.min(l * 0.75, clamp(l * 0.2, 60, 170)), want = d.multiplyScalar(pull / l).addScaledVector(s.dir, s.speed * clamp(1.3 - l / 400, 0, 1)); if (l > 400) want.multiplyScalar(1 + 40 / Math.max(want.length(), 1));
+    if (flat > 80) { let top = -1e9; for (const k of [0, 0.5, 1, 1.8, 2.8]) top = Math.max(top, this.world.surface(this.pos.x + want.x * k, this.pos.z + want.z * k)); const up = top + 30 - this.pos.y; if (up > 0) want.y = Math.max(want.y, Math.min(90, up)); else want.y = Math.max(want.y, up * 0.8); }
+    this.#glide(dt, t, slot, want, l, s); return true;
   }
   /** The map moved underneath. */
   shift(d, world, path) { this.pos.sub(d); this.from?.sub(d); this.world = world; this.path = path; }
@@ -77,7 +86,7 @@ export class Flyer {
   }
   /** Knocked out of the sky. The clock keeps running even if the tab is in the background. */
   crash(seconds) {
-    this.bird.trick.stop(); this.combo = []; this.mode = 'down'; this.auto = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
+    this.bird.trick.stop(); this.combo = []; this.mode = 'down'; this.auto = this.homing = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
     this.vel.multiplyScalar(0.55); this.vel.y = Math.max(this.vel.y, 4); this.spinX = 7 + Math.random() * 4; this.spinZ = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4); this.tumble = 0; this.flap = 0.5; this.lift = 0;
   }
   get downFor() { return this.mode === 'down' ? Math.max(0, (this.upAt - performance.now()) / 1000) : 0; }
@@ -96,15 +105,15 @@ export class Flyer {
   doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly') return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
   #begin(kind) { this.bird.trick.start(kind); this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
 
-  /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }. */
+  /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }, and `to`, the friends to head for when asked to go back. */
   update(dt, t, input, slot, others, flock) {
     this.flock = flock; this.home = flock.home ? { pos: flock.home } : null; this.dist = flock.home ? this.pos.distanceTo(flock.home) : 0;
     this.safe = Math.max(0, (this.safe || 0) - dt);
     if (this.mode === 'down') this.#down(dt); else if (this.mode === 'return') this.#return(dt, t, slot);
     else {
       const active = input.x || input.y || input.flap || input.dive;
-      if (active) { this.auto = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray) this.auto = true; // alone, coasting is up to you
-      if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
+      if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray) this.auto = true; // alone, coasting is up to you
+      if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       this.#leash(dt);
     }
     if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
@@ -147,8 +156,13 @@ export class Flyer {
   }
 
   #formation(dt, t, n) {
-    const s = this.station(t, n), d = s.pos.clone().sub(this.pos), l = d.length();
-    const want = s.dir.clone().multiplyScalar(s.speed).add(d.multiplyScalar(Math.min(0.75, 75 / Math.max(l, 1)))); this.vel.lerp(want, ease(2.2, dt)); this.pos.addScaledVector(this.vel, dt);
+    // Having flown back to friends, stay by them wherever they roam. Two birds trailing each other would crawl, so then the usual rules decide who leads.
+    const to = this.beside ? this.flock.to : null; if (to && to.lead.speed < 36) { if ((this.slow += dt) > 3) this.beside = false; } else this.slow = 0;
+    const s = this.station(t, n, to || this.flock), d = s.pos.clone().sub(this.pos), l = d.length();
+    const want = s.dir.clone().multiplyScalar(s.speed).add(d.multiplyScalar(Math.min(0.75, 75 / Math.max(l, 1)))); this.#glide(dt, t, n, want, l, s);
+  }
+  #glide(dt, t, n, want, l, s) {
+    this.vel.lerp(want, ease(2.2, dt)); this.pos.addScaledVector(this.vel, dt);
     this.speed = this.vel.length(); const yaw = Math.atan2(-this.vel.x, -this.vel.z), dy = wrapPi(yaw - this.yaw), k = ease(3, dt); this.yaw += dy * k;
     this.pitch += (Math.asin(clamp(this.vel.y / Math.max(this.speed, 1), -0.9, 0.9)) - this.pitch) * k;
     this.roll += (clamp(l < 30 ? s.slotBank + dy : dy * 2.2, -1, 1) - this.roll) * ease(2.2, dt);
@@ -157,11 +171,11 @@ export class Flyer {
 
   #leash(dt) {
     if (this.flock.stray) { // the majority is elsewhere
-      if (!this.warned) this.events.push('warn'); this.warned = true; this.grace = Math.max(0, this.grace - dt);
+      if (!this.warned) this.events.push('warn'); this.warned = true; if (!this.homing) this.grace = Math.max(0, this.grace - dt); // already on the way: no need for the wind
       if ((this.grace <= 0 || this.dist > HARD && this.dist < HARD * 2) && this.flock.reachable) this.#sweep();
     } else { this.warned = false; this.grace = Math.min(GRACE, this.grace + dt * 2); }
   }
-  #sweep() { this.bird.trick.stop(); this.combo = []; this.mode = 'return'; this.rt = 0; this.far = this.dist; this.from = this.pos.clone(); this.fromYaw = this.yaw; this.fromVel = this.vel.clone(); this.events.push('return'); }
+  #sweep() { this.homing = false; this.bird.trick.stop(); this.combo = []; this.mode = 'return'; this.rt = 0; this.far = this.dist; this.from = this.pos.clone(); this.fromYaw = this.yaw; this.fromVel = this.vel.clone(); this.events.push('return'); }
   #return(dt, t, n) { // a gust lifts the bird over whatever is in the way and sets it down in formation
     const T = 4.2 + Math.min(3, this.far / 9000); this.rt = Math.min(1, this.rt + dt / T); const u = this.rt, s = this.station(t, n), k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone();
     const a = this.from.clone().addScaledVector(this.fromVel, Math.min(u * T, 1.2) * (1 - u)); this.pos.copy(a).lerp(s.pos, k); this.pos.y += Math.sin(Math.PI * k) * (40 + Math.min(this.dist, 4000) * 0.05);
