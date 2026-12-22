@@ -138,3 +138,7 @@ body:has(#battle.show) #alarm { top: 112px; }
 @media (max-width: 760px) { body:has(#battle.show) #alarm { top: 292px; } #battle { top: 204px; gap: 12px; padding: 8px 16px 10px; } #battle div { min-width: 70px; } #battle strong { font-size: 15px; max-width: 110px; } }
 @media (max-height: 500px) { #battle { top: 8px; padding: 6px 16px 8px; } body:has(#battle.show) #alarm { top: 84px; } }
 body:has(#battle.show) #help { opacity: 0; }
+
+body.caged #toast { top: 112px; }
+@media (max-width: 760px) { body.caged #toast { top: 286px; } }
+@media (max-height: 500px) { body.caged #toast { top: 74px; } }

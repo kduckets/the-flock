@@ -146,16 +146,19 @@ export class Flyer {
   }
   /** Glance off the inside of the cage. */
   #bars(dt) {
-    const { pos: c, r } = this.cage, n = this.pos.clone().sub(c), l = n.length() || 1; n.divideScalar(l); this.speed = Math.min(this.speed, 66); const near = clamp((l - (r - 24)) / 20, 0, 1);
+    const { pos: c, r } = this.cage, n = this.pos.clone().sub(c), l = n.length() || 1; n.divideScalar(l); this.speed = Math.min(this.speed, 85); const near = clamp((l - (r - 40)) / 34, 0, 1);
     if (near > 0 && !this.bird.trick.move?.about) { const f = forward(this.yaw, this.pitch), out = f.dot(n); if (out > -0.15) { f.addScaledVector(n, -(out + 0.45)).normalize(); const k = ease(1 + near * 7, dt), turn = wrapPi(Math.atan2(-f.x, -f.z) - this.yaw); this.yaw += turn * k; this.pitch += (Math.asin(clamp(f.y, -0.8, 0.8)) - this.pitch) * k; this.roll += (clamp(turn, -1, 1) - this.roll) * k * 0.5; } }
     if (l > r - 4) this.pos.copy(c).addScaledVector(n, r - 4);
   }
   #fly(dt, inp, others) {
+    // In a battle, let go and the bird swings round to face its rival. Close up it holds its line, so the two sweep past each other.
+    let lift = null; const foe = this.cage && this.home?.pos; if (foe) { const d = foe.clone().sub(this.pos), l = d.length(); if (l > 45) { if (!inp.x) inp = { ...inp, x: clamp(-wrapPi(Math.atan2(-d.x, -d.z) - this.yaw) * 1.7, -1, 1) }; if (!inp.y && !inp.dive) lift = clamp(Math.asin(d.y / l), -0.8, 0.8); } }
     const low = this.pos.y - this.world.surface(this.pos.x, this.pos.z), v = this.speed;
     // Turning: roll in quickly, out gently, and let bank do the steering.
     this.roll += (-inp.x * 1.12 - this.roll) * ease(inp.x ? 4.2 : 2.6, dt);
-    this.yaw += Math.sin(this.roll) * 1.28 * Math.pow(50 / Math.max(v, 30), 0.3) * dt;
+    this.yaw += Math.sin(this.roll) * (this.cage ? 2.3 : 1.28) * Math.pow(50 / Math.max(v, 30), 0.3) * dt;
     let tp = inp.y * 0.95; if (inp.dive) tp = Math.min(tp, 0) * 0.3 - 1.02; else if (!inp.y) tp = inp.flap ? 0.16 : -0.015;
+    if (lift != null) tp = lift;
     if (v < 27 && tp > 0.2) tp = lerp(0.1, tp, clamp((v - 20) / 7, 0, 1)); // stalls soften instead of dropping you
     const ahead = this.pos.clone().addScaledVector(forward(this.yaw, 0), v * 0.55), rise = this.world.land(ahead.x, ahead.z) + 5 - (this.pos.y + Math.sin(this.pitch) * v * 0.55);
     if (rise > 0) tp = Math.max(tp, Math.min(1.1, rise / (v * 0.4)));
@@ -166,7 +169,7 @@ export class Flyer {
     this.draft = 0; const f = forward(this.yaw, this.pitch);
     for (const o of others) { const dx = o.x - this.pos.x, dy = o.y - this.pos.y, dz = o.z - this.pos.z, d = Math.hypot(dx, dy, dz); if (d < 17 && d > 0.5 && (dx * f.x + dy * f.y + dz * f.z) / d > 0.25) this.draft = Math.max(this.draft, 1 - d / 17); }
     // Energy: height becomes speed, speed becomes height.
-    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); const cruise = 47 + rush * 58 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
+    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); const cruise = (this.cage ? 40 : 47) + rush * 58 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
     let a = -Math.sin(this.pitch) * (this.pitch < 0 ? (inp.dive ? 66 : 42) : 30);
     a -= (v - cruise) * (v > cruise ? (inp.dive ? 0.10 : 0.17) : 0.55);
     if (inp.flap) a += 34 * (0.55 + 0.75 * Math.max(0, -Math.cos(this.bird.phase))) * clamp(1.5 - v / 105, 0, 1);
@@ -229,7 +232,8 @@ export class ChaseCam {
   constructor(camera) { this.cam = camera; this.dir = new THREE.Vector3(0, 0, -1); this.zoom = 1; this.fov = 62; this.roll = 0; this.orbit = 0; this.shake = 0; this.bump = 0; this.up = 0; this.first = true; }
   update(dt, f, world, aspect) {
     const tr = f.bird.trick; this.wide = (this.wide || 1) + ((tr.move ? tr.move.wide || 1.1 : 1) - (this.wide || 1)) * ease(3.5, dt); (this.follow ||= new THREE.Vector3()).lerp(tr.offset, ease(11, dt));
-    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; this.dir.lerp(fwd, k).normalize();
+    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.home) { const d = f.home.pos.clone().sub(f.pos), l = d.length(); fwd.lerp(d.divideScalar(l || 1), 0.55 * clamp((l - 18) / 30, 0, 1)).normalize(); } // in a battle it leans round to keep the rival in view
+    this.dir.lerp(fwd, k).normalize();
     const s = clamp((f.speed - 40) / 110, 0, 1), d = (6.6 + s * 3.2) * this.zoom * this.wide * f.bird.sp.size * (aspect < 0.8 ? 1.35 : 1);
     this.bump += (f.lift * 0.03 - this.bump) * ease(5, dt);
     const dir = this.dir.clone(); if (this.orbit) dir.applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.orbit);
@@ -244,6 +248,6 @@ export class ChaseCam {
     const o = this.follow; cam.position.y += o.y * 0.35; const near = Math.min(1, o.length() / 7) * 0.72; // the bigger the move, the more the camera watches the bird itself
     cam.lookAt(f.pos.clone().addScaledVector(dir, 14 * (1 - (this.above || 0)))
       .add({ x: 0, y: -1.0, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
-    const fov = 60 + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const fov = 60 + (f.cage ? 8 : 0) + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
 }

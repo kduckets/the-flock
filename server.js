@@ -12,7 +12,7 @@ import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, wher
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { Battles } from './server/battles.js';
 import { PLACES } from './public/js/places.js';
-import { RELOAD, SIGHT, reach, airtime, loft } from './public/js/battlelist.js';
+import { SIGHT, reach, airtime, loft } from './public/js/battlelist.js';
 import { groups } from './public/js/groups.js';
 import { City } from './server/city.js';
 import { CITY_ZOOM } from './public/js/citylist.js';
@@ -179,12 +179,12 @@ const lobby = f => ({
 });
 const pushLobby = f => cast(f, lobby(f));
 
-const cooldown = me => Math.max(0, (battles.of(me.flock, me) ? RELOAD : COOLDOWN) - (Date.now() - (lastDrop.get(me.pid) || 0)) / 1000);
+const cooldown = me => Math.max(0, (battles.of(me.flock, me) ? battles.reload(me.flock, me) : COOLDOWN) - (Date.now() - (lastDrop.get(me.pid) || 0)) / 1000);
 const battles = new Battles({ cast: (f, m) => cast(f, m), clock: f => flockClock(f), won: (f, c, total) => reached(f, c, total), ready: c => lastDrop.delete(c.pid), get scores() { return scores; } });
 setInterval(() => { for (const f of flocks.values()) if (f.battles?.length) battles.tick(f); }, 500);
 /** Thrown at another bird. */
 async function fling(flock, me, m) {
-  if (!me.flying || me.down > Date.now()) return; const wait = cooldown(me); if (wait > 0.5) return send(me, { t: 'nopoop', wait });
+  if (!me.flying || me.down > Date.now()) return; const wait = cooldown(me); if (wait > (battles.of(flock, me) ? 0.2 : 0.5)) return send(me, { t: 'nopoop', wait });
   if (Array.isArray(m.raven)) { if (atRaven(flock, me, m)) lastDrop.set(me.pid, Date.now()); else send(me, { t: 'nopoop', wait: 0 }); return; }
   if (await battles.fling(flock, me, m)) lastDrop.set(me.pid, Date.now()); else send(me, { t: 'nopoop', wait: 0 });
 }
@@ -377,6 +377,7 @@ wss.on('connection', (ws, req) => {
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();
         me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; battles.trick(me); cast(flock, { t: 'trick', id: me.id, k }, me); return; }
       case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
+      case 'grab': return battles.grab(flock, me, m.id);
       case 'fling': return fling(flock, me, m).catch(e => console.warn('fling', e.message));
       case 'away': me.away = !!m.on; me.hidden = m.hidden ? me.hidden || Date.now() : 0; return battles.gone(flock, me, me.away);
       case 'move': { const p = cleanPlace(m.place); if (p && mayChoose(flock, me)) move(flock, me, p); return; }
