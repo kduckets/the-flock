@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Design a bird, join your friends, and fly over real places on Earth while you talk.">
+<meta name="theme-color" content="#3a78c4">
+<title>The Flock</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 12c6-4 11-1 14 6 3-7 8-10 14-6-6 0-10 4-14 12C12 16 8 12 2 12z' fill='%23f2603c'/></svg>">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head>
+<body data-stage="boot">
+<canvas id="view"></canvas>
+<div id="pins" aria-label="Places to fly"></div>
+<div id="tags" aria-hidden="true"></div>
+
+<header class="brand"><h1>The Flock</h1><p id="who"></p></header>
+
+<form id="design" class="panel" autocomplete="off">
+  <div class="scroll">
+    <label class="field"><span>Your name</span><input id="name" maxlength="18" placeholder="What should the flock call you?"></label>
+    <fieldset><legend>Species</legend><div id="species" class="grid"></div></fieldset>
+    <fieldset><legend>Plumage</legend><div id="plumage" class="chips"></div></fieldset>
+    <fieldset><legend>Hat</legend><div id="hats" class="grid"></div><div id="hatColors" class="chips dots"></div></fieldset>
+  </div>
+  <footer>
+    <label class="switch"><input type="checkbox" id="wantMic" checked><i></i><span>Join with my microphone on</span></label>
+    <div class="row"><button type="button" id="shuffle" class="quiet">Surprise me</button><button class="go" id="next">Next</button></div>
+  </footer>
+</form>
+<div id="plate"><strong></strong><em></em></div>
+
+<section id="choose" class="choose">
+  <div><h2>Where should we fly?</h2><p>You're first here, so you pick. Spin the globe and choose a pin, or click anywhere on Earth.</p></div>
+  <div class="picked"><div><strong id="pickName">Nowhere yet</strong><span id="pickNote">Choose a spot on the globe</span></div><div class="row"><button type="button" id="back" class="quiet">Back</button><button type="button" id="fly" class="go" disabled>Fly here</button></div></div>
+</section>
+
+<section id="wait" class="wait"><h2 id="waitTitle"></h2><p id="waitText"></p><div class="bar"><i id="waitBar"></i></div><button type="button" id="waitBack" class="quiet">Change my bird</button></section>
+
+<div id="hud">
+  <div class="where"><strong id="placeName"></strong><span id="stats"></span></div>
+  <ul id="roster" aria-label="Birds in the flock"></ul>
+  <div id="warning" role="alert"><strong></strong><span></span><div class="bar"><i></i></div></div>
+  <div id="toast" role="status"></div>
+  <div id="homeArrow"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><span></span></div>
+  <div id="help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to steer <b></b><kbd>Space</kbd> flap <b></b><kbd>Shift</kbd> dive <b></b><kbd>1</kbd> to <kbd>6</kbd> tricks <b></b><kbd>F</kbd> fly in formation</div>
+  <div id="trickName" aria-hidden="true"><strong></strong><span></span></div>
+  <div id="trickMenu" aria-label="Tricks"></div>
+  <nav class="dock">
+    <button id="mic" title="Microphone (M)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span>Mic</span></button>
+    <button id="form" title="Fly in formation (F)"><svg viewBox="0 0 24 24"><path d="M12 5l3 3-3 1-3-1zM5 13l3 3-3 1-3-1zM19 13l3 3-3 1-3-1z"/></svg><span>Formation</span></button>
+    <button id="tricks" title="Tricks (T)" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M5 17c-3-7 2-13 8-12 5 1 7 7 3 10-3 2-7 0-6-4M5 17l-2-4M5 17l4-2"/></svg><span>Tricks</span></button>
+    <button id="call" title="Call out (C)"><svg viewBox="0 0 24 24"><path d="M4 12c4-6 9-6 12-4l5 2-5 3c-2 6-8 6-12 5M15 5.5c.5-1.500 1.500-2.500 3-3M19 6l2.500-1"/></svg><span>Call</span></button>
+    <button id="sound" title="Sound (N)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/></svg><span>Sound</span></button>
+    <button id="invite" title="Copy invite link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1"/></svg><span>Invite</span></button>
+  </nav>
+  <div class="touch"><button id="tDive">Dive</button><button id="tFlap">Flap</button></div>
+  <p class="credit">Imagery: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX (contains modified Copernicus Sentinel data 2016 &amp; 2017). Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a></p>
+</div>
+<noscript>The Flock needs JavaScript and WebGL 2.</noscript>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

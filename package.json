@@ -1,0 +1,20 @@
+{
+  "name": "the-flock",
+  "version": "1.0.0",
+  "description": "Fly together, talk together. A multiplayer bird-flocking game over real places on Earth.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource/caprasimo": "^5.3.1",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

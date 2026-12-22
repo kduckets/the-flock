@@ -1,0 +1,205 @@
+// The Flock — static files, map-tile cache, flock state relay and voice signalling.
+import http from 'node:http';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_BIRDS = Number(process.env.MAX_BIRDS) || 16;
+const CACHE = process.env.TILE_CACHE || path.join(ROOT, 'cache');
+
+// STUN covers most home networks. Set TURN_URL / TURN_USER / TURN_PASS to relay for strict ones.
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
+if (process.env.TURN_URL) {
+  ICE.push({ urls: process.env.TURN_URL.split(','), username: process.env.TURN_USER, credential: process.env.TURN_PASS });
+}
+
+/* ---------------------------------------------------------------- static */
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const MOUNTS = [
+  ['/vendor/three/', path.join(ROOT, 'node_modules/three/')],
+  ['/vendor/fonts/caprasimo/', path.join(ROOT, 'node_modules/@fontsource/caprasimo/files/')],
+  ['/vendor/fonts/figtree/', path.join(ROOT, 'node_modules/@fontsource-variable/figtree/files/')],
+  ['/', path.join(ROOT, 'public/')],
+];
+
+async function serveStatic(pathname, res) {
+  if (pathname === '/') pathname = '/index.html';
+  const [prefix, dir] = MOUNTS.find(([p]) => pathname.startsWith(p));
+  const file = path.join(dir, pathname.slice(prefix.length));
+  if (!file.startsWith(dir)) return end(res, 403, 'Forbidden');
+  try {
+    const body = await fs.readFile(file);
+    res.writeHead(200, {
+      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': prefix === '/' ? 'no-cache' : 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(body);
+  } catch { end(res, 404, 'Not found'); }
+}
+const end = (res, code, text) => { res.writeHead(code, { 'Content-Type': 'text/plain' }); res.end(text); };
+
+/* ----------------------------------------------------------- tile proxy */
+
+const SOURCES = {
+  height: { ext: 'png', max: 12, url: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png` },
+  photo: { ext: 'jpg', max: 13, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg` },
+};
+const inflight = new Map();
+let active = 0; const waiting = [];
+const slot = async () => { if (active >= 24) await new Promise(r => waiting.push(r)); active++; };
+const release = () => { active--; waiting.shift()?.(); };
+
+async function getTile(kind, z, x, y) {
+  const src = SOURCES[kind];
+  const file = path.join(CACHE, kind, `${z}-${x}-${y}.${src.ext}`);
+  try { return await fs.readFile(file); } catch {}
+  if (inflight.has(file)) return inflight.get(file);
+  const job = (async () => {
+    await slot();
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const r = await fetch(src.url(z, x, y), { signal: AbortSignal.timeout(12000) });
+          if (!r.ok) throw new Error(`upstream ${r.status}`);
+          const buf = Buffer.from(await r.arrayBuffer());
+          await fs.mkdir(path.dirname(file), { recursive: true });
+          const tmp = `${file}.${process.pid}.tmp`;
+          await fs.writeFile(tmp, buf); await fs.rename(tmp, file);
+          return buf;
+        } catch (e) { if (attempt >= 2) throw e; await new Promise(r => setTimeout(r, 300 * (attempt + 1))); }
+      }
+    } finally { release(); inflight.delete(file); }
+  })();
+  inflight.set(file, job);
+  return job;
+}
+
+async function serveTile(m, res) {
+  const [, kind, z, x, y] = m; const Z = +z, X = +x, Y = +y, n = 2 ** Z;
+  if (Z > SOURCES[kind].max || X >= n || Y >= n) return end(res, 404, 'No such tile');
+  try {
+    const buf = await getTile(kind, Z, X, Y);
+    res.writeHead(200, { 'Content-Type': TYPES['.' + SOURCES[kind].ext], 'Cache-Control': 'public, max-age=604800' });
+    res.end(buf);
+  } catch { end(res, 502, 'Map tile unavailable'); }
+}
+
+const server = http.createServer((req, res) => {
+  let pathname;
+  try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return end(res, 400, 'Bad request'); }
+  if (req.method !== 'GET') return end(res, 405, 'Method not allowed');
+  if (pathname === '/healthz') return end(res, 200, 'ok');
+  const m = /^\/tiles\/(height|photo)\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})$/.exec(pathname);
+  (m ? serveTile(m, res) : serveStatic(pathname, res)).catch(() => res.headersSent || end(res, 500, 'Error'));
+});
+
+/* --------------------------------------------------------------- flocks */
+
+/** flock: { name, clients:Map<id,client>, place:null|{name,lat,lon,start}, dirty:Map } */
+const flocks = new Map();
+let readyCount = 0;
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 32 * 1024 });
+
+const send = (c, msg) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); };
+const cast = (flock, msg, except) => { const s = JSON.stringify(msg); for (const c of flock.clients.values()) if (c !== except && c.ws.readyState === 1) c.ws.send(s); };
+const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, max);
+const hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : null;
+const slug = v => /^[a-z0-9_]{1,24}$/i.test(v) ? v : null;
+
+const cleanBird = b => ({
+  name: str(b?.name, 18) || 'Bird', species: slug(b?.species) || 'goose', plumage: slug(b?.plumage) || 'natural',
+  hat: slug(b?.hat) || 'none', hatColor: hex(b?.hatColor) || '#e4572e',
+});
+const cleanPlace = p => {
+  const lat = Number(p?.lat), lon = Number(p?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 80 || Math.abs(lon) > 180) return null;
+  return { name: str(p.name, 48) || 'Somewhere on Earth', lat, lon };
+};
+// The first player to finish their bird chooses the destination; if they leave, the next one does.
+const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.ready).sort((a, b) => a.ready - b.ready)[0];
+const lobby = f => ({
+  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null,
+  flying: [...f.clients.values()].filter(c => c.flying).map(c => c.bird.name),
+});
+const pushLobby = f => cast(f, lobby(f));
+
+wss.on('connection', (ws, req) => {
+  const q = new URL(req.url, 'http://x').searchParams;
+  const name = (slug(q.get('flock')) || 'main').toLowerCase();
+  let flock = flocks.get(name);
+  if (!flock) flocks.set(name, flock = { name, clients: new Map(), place: null, dirty: new Map() });
+  const me = { id: crypto.randomBytes(4).toString('hex'), ws, bird: null, ready: 0, flying: false, muted: true, alive: true, budget: 600 };
+  if (flock.clients.size >= MAX_BIRDS) { send(me, { t: 'full', max: MAX_BIRDS }); return ws.close(); }
+  flock.clients.set(me.id, me);
+  send(me, { t: 'hello', id: me.id, ice: ICE, now: Date.now(), flock: name });
+  pushLobby(flock);
+
+  ws.on('pong', () => { me.alive = true; });
+  ws.on('error', () => {});
+  ws.on('message', raw => {
+    if (--me.budget < 0) return;
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    switch (m.t) {
+      case 'time': return send(me, { t: 'time', c: m.c, now: Date.now() });
+      case 'ready':
+        me.bird = cleanBird(m.bird); me.ready ||= ++readyCount; return pushLobby(flock);
+      case 'unready': // went back to change their bird
+        me.ready = 0; return pushLobby(flock);
+      case 'place': {
+        if (chooser(flock) !== me) return;
+        const p = cleanPlace(m.place); if (!p) return;
+        flock.place = { ...p, start: Date.now() };
+        return pushLobby(flock);
+      }
+      case 'join': {
+        if (m.resume && !flock.place) { // server restarted or everyone dropped: carry on where we were
+          const p = cleanPlace(m.resume);
+          if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now() };
+        }
+        if (!flock.place || me.flying) return;
+        me.bird = cleanBird(m.bird); me.flying = true;
+        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, bird: c.bird, muted: c.muted, s: c.last }));
+        send(me, { t: 'joined', place: flock.place, birds });
+        cast(flock, { t: 'bird', id: me.id, bird: me.bird, muted: me.muted }, me);
+        return pushLobby(flock);
+      }
+      case 's': { // [time, x,y,z, yaw,pitch,roll, speed, flap, tuck]
+        if (!me.flying || !Array.isArray(m.s) || m.s.length !== 10 || !m.s.every(Number.isFinite)) return;
+        me.last = m.s; flock.dirty.set(me.id, m.s); return;
+      }
+      case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
+      case 'call': if (me.flying) cast(flock, { t: 'call', id: me.id }, me); return;
+      case 'trick': { const k = slug(m.k); if (me.flying && k) cast(flock, { t: 'trick', id: me.id, k }, me); return; }
+      case 'rtc': { const to = flock.clients.get(m.to); if (to?.flying && me.flying) send(to, { t: 'rtc', from: me.id, d: m.d }); return; }
+    }
+  });
+  ws.on('close', () => {
+    flock.clients.delete(me.id); flock.dirty.delete(me.id);
+    if (me.flying) cast(flock, { t: 'gone', id: me.id });
+    if (!flock.clients.size) flocks.delete(flock.name); else pushLobby(flock);
+  });
+});
+
+setInterval(() => { // relay positions, 15 times a second
+  for (const f of flocks.values()) {
+    if (!f.dirty.size) continue;
+    cast(f, { t: 'w', b: Object.fromEntries(f.dirty) }); f.dirty.clear();
+  }
+}, 66);
+setInterval(() => { for (const f of flocks.values()) for (const c of f.clients.values()) c.budget = 600; }, 2000);
+setInterval(() => {
+  for (const f of flocks.values()) for (const c of f.clients.values()) {
+    if (!c.alive) { c.ws.terminate(); continue; }
+    c.alive = false; c.ws.ping();
+  }
+}, 15000);
+
+server.listen(PORT, () => console.log(`The Flock is flying at http://localhost:${PORT}`));

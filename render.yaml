@@ -1,0 +1,13 @@
+# Render Blueprint: one always-on server. Keep it to a single instance, because flocks live in its memory.
+services:
+  - type: web
+    name: the-flock
+    runtime: node
+    plan: free
+    region: oregon # or: ohio, virginia, frankfurt, singapore. Pick the one nearest your friends before the first deploy.
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
