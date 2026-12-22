@@ -30,7 +30,28 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too.
+W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F joins the formation, L opens the scores, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too.
+
+## Points
+
+Drop one poop every 60 seconds. The server works out what is really at that spot on Earth and scores it.
+
+- **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
+- **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
+- **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random.
+- **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
+- Hitting something you have hit before is worth half.
+
+All the numbers and jokes are in `public/js/scoring.js`.
+
+### Keeping scores
+
+Scores are saved in `data/scores.json`. Hosts without a permanent disk, including Render's free plan, erase that on every restart. To keep scores there, create a free [Upstash](https://upstash.com) Redis database and set its two REST values:
+
+| Variable | Purpose |
+| --- | --- |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Save scores in Upstash |
+| `DATA_DIR` | Or save the file somewhere permanent, such as a paid Render disk |
 
 ## How it fits together
 
@@ -39,8 +60,10 @@ W/S rise and descend, A/D turn (or drag). Space flaps, Shift dives, Q/E barrel r
 - `public/js/species.js`, `bird.js`, `hats.js`: the birds. Add a species by adding an entry to `species.js`
 - `public/js/flight.js`: flight feel, flock route, and the return distances (`WARN`, `HARD`, `GRACE`)
 - `public/js/tricks.js`: aerobatics. Each trick is a short entry describing its rotation and path
+- `public/js/poop.js`, `scoring.js`, `scores.js`: drops, rules, leaderboard
+- `server/targets.js`, `server/scores.js`: what was hit, and saved scores
 - `public/js/voice.js`: peer-to-peer voice
 
 ## Map data
 
-Imagery: [Sentinel-2 cloudless](https://s2maps.eu) 2016 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Elevation: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS. Check both providers' terms before running a large public service.
+Imagery: [Sentinel-2 cloudless](https://s2maps.eu) 2016 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Elevation: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS. Landmarks: [Wikidata](https://www.wikidata.org), CC0. Places: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Check the providers' terms before running a large public service.

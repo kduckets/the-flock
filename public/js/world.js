@@ -1,12 +1,12 @@
 // Loads real elevation and satellite tiles around a point and turns them into a flyable heightfield.
 import * as THREE from 'three';
 
-export const INNER = 12288;       // world units across the detailed area
-export const OUTER = INNER * 4;   // and across the distant backdrop
+import { INNER, mercX, mercY, mapZoom, metres } from './geo.js';
+
+export { INNER };
+export const OUTER = INNER * 4;   // units across the distant backdrop
 const N0 = 2048, N1 = 1024;
 
-const mercX = lon => (lon + 180) / 360;
-const mercY = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
 
 async function fetchBitmap(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url);
@@ -103,9 +103,8 @@ const photoTex = cv => {
 };
 
 export async function loadWorld(place, onProgress) {
-  const mx = mercX(place.lon), my = mercY(place.lat), cos = Math.cos(place.lat * Math.PI / 180);
-  const z = cos < 0.5 ? 11 : 12;
-  const mpu = 40075016.7 * cos / 2 ** z * 8 / INNER; // metres per world unit
+  const mx = mercX(place.lon), my = mercY(place.lat);
+  const z = mapZoom(place.lat), mpu = metres(place.lat); // metres per world unit
   let done = 0; const tick = () => onProgress?.(Math.min(1, ++done / 212));
   const [hc0, pc0, hc1, pc1] = await Promise.all([
     mosaic('height', z, mx, my, 8, N0, tick), mosaic('photo', z, mx, my, 8, N0, tick),
@@ -137,6 +136,7 @@ export async function loadWorld(place, onProgress) {
     return hi0 * (1 - t) + lin(b.out, N1, OUTER, x, zz) * t;
   };
 
+  const pc = pc0.getContext('2d'), photo0 = (x, zz) => pc.getImageData(Math.round((x / INNER + 0.5) * N0), Math.round((zz / INNER + 0.5) * N0), 1, 1).data;
   const uniforms = {
     uH0: { value: dataTex(a.out, N0, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter) },
     uH1: { value: dataTex(b.out, N1, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter) },
@@ -147,7 +147,10 @@ export async function loadWorld(place, onProgress) {
   };
 
   return {
-    place, uniforms, ground, hasSea: a.sea + b.sea > 0.0005, exag, mpu,
+    place, uniforms, ground, hasSea: a.sea + b.sea > 0.0005, kind(x, zz) { // rough surface type, for scoring
+      if (ground(x, zz) < 0) return 'sea'; const i = (Math.min(N0 - 1, Math.max(0, Math.round((zz / INNER + 0.5) * N0))) * N0 + Math.min(N0 - 1, Math.max(0, Math.round((x / INNER + 0.5) * N0)))) * 4;
+      if (a.surf[i + 2]) return 'lake'; if (a.surf[i + 3] > 90) return 'wood'; const [r, , b0] = photo0(x, zz); return r > 150 && b0 > 150 ? 'snow' : Math.hypot(a.surf[i] - 127.5, a.surf[i + 1] - 127.5) > 55 ? 'rock' : 'land';
+    }, exag, mpu,
     surface: (x, zz) => Math.max(ground(x, zz), a.sea + b.sea > 0.0005 ? 0 : -1e9),
     /** Swap in sharper satellite imagery once the player is already flying. */
     async sharpen() {

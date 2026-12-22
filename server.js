@@ -5,11 +5,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { Targets } from './server/targets.js';
+import { Scores } from './server/scores.js';
+import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX, REPEAT } from './public/js/scoring.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_BIRDS = Number(process.env.MAX_BIRDS) || 16;
 const CACHE = process.env.TILE_CACHE || path.join(ROOT, 'cache');
+
+const targets = new Targets({ bundled: path.join(ROOT, 'data/landmarks'), cache: CACHE });
+const scores = new Scores(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const lastDrop = new Map(); // player -> time, kept outside connections so reconnecting does not reset it
 
 // STUN covers most home networks. Set TURN_URL / TURN_USER / TURN_PASS to relay for strict ones.
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
@@ -130,6 +137,22 @@ const lobby = f => ({
 });
 const pushLobby = f => cast(f, lobby(f));
 
+const cooldown = me => Math.max(0, COOLDOWN - (Date.now() - (lastDrop.get(me.pid) || 0)) / 1000);
+/** Someone let go. The server decides what it hit and what that is worth. */
+async function drop(flock, me, m) {
+  const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite); if (!me.flying || !me.last || !ok(m.from) || !ok(m.vel) || !ok(m.hit) || !Number.isFinite(m.time)) return;
+  const wait = cooldown(me); if (wait > 0.5) return send(me, { t: 'nopoop', wait });
+  const [, x, y, z] = me.last; if (Math.hypot(m.from[0] - x, m.from[1] - y, m.from[2] - z) > 160 || Math.hypot(m.hit[0] - x, m.hit[2] - z) > 2500) return send(me, { t: 'nopoop', wait: 0 });
+  const now = Date.now(), place = flock.place, time = Math.min(15, Math.max(0.1, m.time)); lastDrop.set(me.pid, now); if (lastDrop.size > 5000) lastDrop.delete(lastDrop.keys().next().value);
+  let mult = 1, trick = null; const b = me.trick && TRICK_BONUS[me.trick.k];
+  if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
+  cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
+  const [h] = await Promise.all([targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), new Promise(r => setTimeout(r, time * 1000))]);
+  const again = h.kind !== 'lucky' && h.kind !== 'ground' && scores.seen(flock.name, me.pid, h.key), pts = Math.max(1, Math.round(h.pts * mult * (again ? REPEAT : 1)));
+  const e = { key: h.key, what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, again: again || undefined, place: place.name };
+  const total = scores.add(flock.name, me.pid, me.bird, e); delete e.key; cast(flock, { t: 'splat', id: me.id, total, ...e });
+}
+
 wss.on('connection', (ws, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const name = (slug(q.get('flock')) || 'main').toLowerCase();
@@ -156,7 +179,7 @@ wss.on('connection', (ws, req) => {
       case 'place': {
         if (chooser(flock) !== me) return;
         const p = cleanPlace(m.place); if (!p) return;
-        flock.place = { ...p, start: Date.now() };
+        flock.place = { ...p, start: Date.now() }; targets.landmarks(p);
         return pushLobby(flock);
       }
       case 'join': {
@@ -166,8 +189,10 @@ wss.on('connection', (ws, req) => {
         }
         if (!flock.place || me.flying) return;
         me.bird = cleanBird(m.bird); me.flying = true;
+        me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, bird: c.bird, muted: c.muted, s: c.last }));
-        send(me, { t: 'joined', place: flock.place, birds });
+        send(me, { t: 'joined', place: flock.place, birds, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
+        targets.landmarks(flock.place).then(l => send(me, { t: 'marks', list: l.map(({ name, x, z, pts, r }) => ({ name, x: Math.round(x), z: Math.round(z), pts, r })) }));
         cast(flock, { t: 'bird', id: me.id, bird: me.bird, muted: me.muted }, me);
         return pushLobby(flock);
       }
@@ -177,7 +202,10 @@ wss.on('connection', (ws, req) => {
       }
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) cast(flock, { t: 'call', id: me.id }, me); return;
-      case 'trick': { const k = slug(m.k); if (me.flying && k) cast(flock, { t: 'trick', id: me.id, k }, me); return; }
+      case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();
+        me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; cast(flock, { t: 'trick', id: me.id, k }, me); return; }
+      case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
+      case 'scores': return send(me, { t: 'scores', me: me.pid, ...scores.view(flock.name) });
       case 'rtc': { const to = flock.clients.get(m.to); if (to?.flying && me.flying) send(to, { t: 'rtc', from: me.id, d: m.d }); return; }
     }
   });
@@ -201,5 +229,7 @@ setInterval(() => {
     c.alive = false; c.ws.ping();
   }
 }, 15000);
+
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await Promise.race([scores.save(), new Promise(r => setTimeout(r, 4000))]); process.exit(0); });
 
 server.listen(PORT, () => console.log(`The Flock is flying at http://localhost:${PORT}`));

@@ -1,0 +1,80 @@
+// Dropping, falling, splatting, and the glowing targets worth aiming for.
+import * as THREE from 'three';
+import { GRAVITY } from './scoring.js';
+import { AIR } from './sky.js';
+
+const UP = new THREE.Vector3(0, 1, 0), Zp = new THREE.Vector3(0, 0, 1), clamp = THREE.MathUtils.clamp;
+const fmt = n => n.toLocaleString('en-US');
+
+/** Where something let go at `from` with velocity `vel` will land. */
+export function predict(world, from, vel) {
+  const p = from.clone(), dt = 0.05; let t = 0, vy = vel.y, py = p.y;
+  while (t < 14) { py = p.y; vy -= GRAVITY * dt; p.x += vel.x * dt; p.z += vel.z * dt; p.y += vy * dt; t += dt; const s = world.surface(p.x, p.z); if (p.y <= s) { const k = clamp((p.y - s) / Math.min(p.y - py, -1e-4), 0, 1); t -= dt * k; p.x -= vel.x * dt * k; p.z -= vel.z * dt * k; break; } }
+  p.y = world.surface(p.x, p.z); return { hit: p, time: t };
+}
+export const dropVelocity = f => new THREE.Vector3(f.vel.x, f.vel.y * 0.6 - 1, f.vel.z);
+
+function splatShape() { // a lumpy blob with a few flung droplets
+  const pts = [], n = 22, lobes = Array.from({ length: n }, (_, i) => 0.62 + 0.2 * Math.sin(i * 1.7 + Math.random()) + (i % 4 === 0 ? 0.3 * Math.random() + 0.12 : 0));
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; pts.push(new THREE.Vector2(Math.cos(a) * lobes[i], Math.sin(a) * lobes[i])); }
+  const blob = new THREE.Shape(); blob.moveTo(pts[0].x, pts[0].y); blob.splineThru([...pts.slice(1), pts[0]]); const shapes = [blob]; for (let k = 0; k < 6; k++) { const a = Math.random() * 6.28, r = 1.05 + Math.random() * 0.5, s = new THREE.Shape(); s.absarc(Math.cos(a) * r, Math.sin(a) * r, 0.06 + Math.random() * 0.1, 0, 6.28); shapes.push(s); }
+  return new THREE.ShapeGeometry(shapes, 8);
+}
+
+export class Droppings {
+  constructor(scene, world, specks, sound) {
+    Object.assign(this, { scene, world, specks, sound }); this.air = []; this.marks = [];
+    this.white = new THREE.MeshBasicMaterial(); this.geo = new THREE.SphereGeometry(1, 14, 10);
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.ring.renderOrder = 9; this.ring.frustumCulled = false; this.ring.visible = false; scene.add(this.ring);
+    this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), this.ring.material); this.ring.add(this.dot); this.dot.renderOrder = 9;
+  }
+  #normal(x, z) { const w = this.world, e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
+  drop(from, vel, hit, time, mine = false) { const m = new THREE.Mesh(this.geo, this.white); m.frustumCulled = false; this.scene.add(m); this.air.push({ m, from: from.clone(), vel: vel.clone(), hit: hit.clone(), time, t: 0 }); if (mine) this.watch = { m, hit: hit.clone(), dir: vel.clone().setY(0).normalize(), left: time + 1.9, cam: null }; }
+  /** Chase the player's own drop down to the ground. Returns false once there is nothing to see. */
+  film(cam, dt) {
+    const w = this.watch; if (!w) return false; if ((w.left -= dt) <= 0) { this.watch = null; return false; }
+    const down = w.left < 1.9, at = down ? w.hit : w.m.position, want = at.clone().addScaledVector(w.dir, down ? -11 : -5).add({ x: 0, y: down ? 8 : 4.5, z: 0 });
+    if (!w.cam) w.cam = want.clone(); else w.cam.add(want.sub(w.cam).multiplyScalar(1 - Math.exp(-dt * 14))); w.cam.y = Math.max(w.cam.y, this.world.surface(w.cam.x, w.cam.z) + 2.5);
+    cam.position.copy(w.cam); cam.up.set(0, 1, 0); cam.lookAt(at.clone().lerp(w.hit, down ? 1 : 0.12)); cam.updateMatrixWorld(); return true;
+  }
+  aim(show, spot, gold) {
+    this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 6.5 + Math.sin(performance.now() / 110) * 0.7 : 4.5);
+    this.ring.material.color.set(gold ? '#ffc845' : '#ffffff').multiplyScalar(gold ? 1.6 : 1.1); this.ring.material.opacity = gold ? 0.95 : 0.5;
+  }
+  update(dt, cam) {
+    this.white.color.copy(AIR.uSunCol.value).multiplyScalar(0.3).add(AIR.uAmb.value).addScalar(0.12);
+    this.air = this.air.filter(p => {
+      p.t += dt; const t = Math.min(p.t, p.time), v = p.vel.clone(); v.y -= GRAVITY * t; const pos = p.from.clone().addScaledVector(p.vel, t); pos.y -= GRAVITY * t * t / 2; const k = t / Math.max(p.time, 0.01); pos.lerp(p.hit, k ** 6);
+      p.m.position.copy(pos); p.m.quaternion.setFromUnitVectors(UP, v.clone().normalize()); const size = Math.max(0.13, pos.distanceTo(cam) * 0.0045); p.m.scale.set(size, size * (1.3 + v.length() / 60), size);
+      if (Math.random() < dt * 40) this.specks.add(pos, v.multiplyScalar(0.7), 0.4, size * 0.35, 0.5, 1, 6);
+      if (p.t < p.time) return true; this.scene.remove(p.m); this.#splat(p.hit, cam); return false;
+    });
+    this.marks = this.marks.filter(s => { s.t += dt; s.m.scale.setScalar(s.r * Math.min(1, 1 - (1 - Math.min(1, s.t * 6)) ** 3) * (s.sea ? 1 + s.t * 0.5 : 1)); s.m.material.opacity = 0.96 * clamp((s.life - s.t) / 3, 0, 1); if (s.t < s.life) return true; this.scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); return false; });
+    for (const s of this.marks) s.m.material.color.copy(this.white.color);
+  }
+  #splat(hit, cam) {
+    const n = this.#normal(hit.x, hit.z), m = new THREE.Mesh(splatShape(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 })), sea = this.world.ground(hit.x, hit.z) < 0;
+    m.position.copy(hit).addScaledVector(n, 0.5); m.quaternion.setFromUnitVectors(Zp, n).multiply(new THREE.Quaternion().setFromAxisAngle(Zp, Math.random() * 6.28)); m.renderOrder = 3; m.scale.setScalar(0.01); this.scene.add(m);
+    this.marks.push({ m, t: 0, r: 3.4, life: sea ? 6 : 90, sea }); const d = hit.distanceTo(cam); this.specks.add(hit.clone().addScaledVector(n, 0.6), n.clone().multiplyScalar(9), 9, 0.3, 0.9, 26, 20); this.sound.splat(clamp(1.1 - d / 420, 0.12, 0.8), sea);
+  }
+}
+
+/** Beams of light over every famous place, with its name and what it is worth. */
+export class Landmarks {
+  constructor(scene, world, layer) { Object.assign(this, { scene, world, layer }); this.list = []; this.els = Array.from({ length: 7 }, () => { const e = document.createElement('div'); e.className = 'mark'; e.innerHTML = '<div><strong></strong><span></span></div>'; e.style.display = 'none'; layer.append(e); return e; }); this.v = new THREE.Vector3(); }
+  set(list) {
+    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); } this.list = list.map(l => ({ ...l, y: this.world.surface(l.x, l.z) })); const N = list.length; if (!N) return;
+    const g = new THREE.InstancedBufferGeometry(), b = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0); g.index = b.index; g.setAttribute('position', b.attributes.position); const a = new Float32Array(N * 4), c = new Float32Array(N * 4), col = new THREE.Color();
+    this.list.forEach((l, i) => { a.set([l.x, l.y - 3, l.z, 60 + Math.min(120, Math.sqrt(l.pts) * 1.3)], i * 4); col.set(l.pts >= 2000 ? '#ffc22e' : l.pts >= 450 ? '#ff7d54' : '#dff1ff'); c.set([col.r, col.g, col.b, l.pts >= 2000 ? 2.4 : l.pts >= 450 ? 1.7 : 1.1], i * 4); });
+    g.setAttribute('aPos', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aCol', new THREE.InstancedBufferAttribute(c, 4));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: AIR.uTime },
+      vertexShader: 'attribute vec4 aPos, aCol; varying vec3 vC; varying float vA, vY; void main(){ float d = length(aPos.xyz - cameraPosition); vec3 p = vec3(position.x * aCol.a * (1. + d / 700.), position.y * aPos.w, position.z * aCol.a * (1. + d / 700.)) + aPos.xyz; vC = aCol.rgb; vY = position.y; vA = smoothstep(3800., 1500., d) * smoothstep(40., 170., d); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
+      fragmentShader: 'varying vec3 vC; varying float vA, vY; uniform float uTime; void main(){ float a = pow(max(1. - vY, 0.), 1.6) * vA * (.42 + .1 * sin(uTime * 2.5 - vY * 14.)); gl_FragColor = vec4(vC * a, a); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.scene.add(this.mesh);
+  }
+  over(x, z) { return this.list.find(l => Math.hypot(l.x - x, l.z - z) < l.r); }
+  update(cam, W, H, target) {
+    const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > 2600) continue; this.v.set(l.x, l.y + 14, l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * 90 / (d + 160) }); }
+    c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if (placed.every(p => Math.abs(p.x - k.x) > 150 || Math.abs(p.y - k.y) > 46)) placed.push(k); }
+    this.els.forEach((e, i) => { const k = placed[i]; if (!k) { e.style.display = 'none'; return; } e.style.display = ''; e.style.transform = `translate(${k.x}px, ${k.y}px)`; e.style.opacity = clamp((2600 - k.d) / 600, 0, 1); if (e.k !== k.l) { e.k = k.l; const [n, s] = e.firstChild.children; n.textContent = k.l.name; s.textContent = fmt(k.l.pts); } e.classList.toggle('hot', k.l === target); });
+  }
+}

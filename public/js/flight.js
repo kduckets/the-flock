@@ -149,7 +149,8 @@ export class ChaseCam {
     cam.position.y = Math.max(cam.position.y, world.surface(cam.position.x, cam.position.z) + 1.4);
     this.roll += (f.roll * 0.34 - this.roll) * ease(3, dt); cam.up.set(0, 1, 0);
     const o = this.follow; cam.position.y += o.y * 0.35; const near = Math.min(1, o.length() / 7) * 0.72; // the bigger the move, the more the camera watches the bird itself
-    cam.lookAt(f.pos.clone().addScaledVector(dir, 14).add({ x: 0, y: 0.9, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
+    cam.lookAt(f.pos.clone().addScaledVector(dir, 14)
+      .add({ x: 0, y: -1.0, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
     const fov = 60 + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
 }

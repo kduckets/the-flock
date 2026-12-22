@@ -102,6 +102,13 @@ export class Post {
     this.comp.addPass(this.rp); this.comp.addPass(this.rays); this.comp.addPass(this.bloom); this.comp.addPass(this.final); this.v = new THREE.Vector3();
   }
   size(w, h, pr) { this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.final.uniforms.uAsp.value = w / h; }
+  /** A round picture-in-picture view, in CSS pixels from the top left. */
+  inset(scene, cam, x, y, size, h) {
+    const r = this.renderer, pr = r.getPixelRatio(), px = Math.round(size * Math.min(pr, 1.5)); this.small ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.lens ||= new FullScreenQuad(new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { t: { value: this.small.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ float r = length(v - .5) * 2., w = fwidth(r); vec3 x = texture2D(t, v).rgb * .8; x = clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); x = pow(x, vec3(1. / 2.2)); x = mix(x, vec3(1.), smoothstep(.945 - w, .945 + w, r)); gl_FragColor = vec4(x, 1. - smoothstep(1. - w * 2., 1., r)); }' }));
+    if (this.small.width !== px) this.small.setSize(px, px); r.setRenderTarget(this.small); r.clear(); r.render(scene, cam); r.setRenderTarget(null);
+    const auto = r.autoClear; r.autoClear = false; r.setViewport(x, h - y - size, size, size); this.lens.render(r); r.setViewport(0, 0, innerWidth, innerHeight); r.autoClear = auto;
+  }
   render(scene, cam) {
     this.rp.scene = scene; this.rp.camera = cam; const s = this.v.copy(AIR.uSun.value).multiplyScalar(1000).add(cam.position), front = this.v.clone().sub(cam.position).normalize().dot(cam.getWorldDirection(new THREE.Vector3())); s.project(cam);
     const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(0.5);

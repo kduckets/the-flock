@@ -1,0 +1,117 @@
+// Works out what is really at a point on the map. Landmarks come from Wikidata, everything else from OpenStreetMap.
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import { toWorld, toMerc, metres } from '../public/js/geo.js';
+import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS } from '../public/js/scoring.js';
+
+const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
+const YES = /statue|sculpture|monument|building|skyscraper|tower|bridge|church|cathedral|basilica|chapel|mosque|temple|synagogue|abbey|monastery|museum|castle|fort|palace|stadium|arena|ballpark|lighthouse|windmill|volcano|mountain|summit|peak|butte|canyon|island|lake|glacier|waterfall|fjord|beach|cave|park|zoo|garden|aquarium|amusement|airport|aerodrome|railway station|metro station|dam|ruins|archaeological|square|hotel|library|opera|theat|shipwreck|observatory|trail|aerial tram|cable car|pier|market|lodge|cabin|landform|plateau|valley|tree|roller coaster|ferris|fountain|gate|arch|tunnel|house|villa|mansion|racetrack|circuit|museum ship|studio|power station|prison|rock formation|viewpoint/i;
+const NO = /\b(city|town|village|borough|municipality|settlement|unincorporated|census|commune|parish|county|province|region|district of|quarter|neighbou?rhood|locality|diocese|archdiocese|company|business|network|television|radio|battle|conflict|protest|riot|eruption|earthquake|attack|disaster|crash|event|tournament|language|team|club|genre|destroyed|former|demolished|school|university|college|hospital|mountain range|river|road|street|cemetery|biosphere|national park|sea)\b/i;
+const SOMBRE = /memorial|holocaust|genocide|massacre|concentration camp|9\/11|september 11|world trade center|victims|cemetery|graveyard|burial|hiroshima|auschwitz/i; // not a joke to be made
+const BIG = /mountain|volcano|summit|peak|canyon|island|lake|glacier|park|airport|aerodrome|beach|plateau|valley|fjord/i;
+
+export function pickLandmarks(place, rows) {
+  const byId = new Map();
+  for (const [id, name, lon, lat, links, types] of rows) {
+    if (byId.has(id) || /^Q\d+$/.test(name) || !YES.test(types) || NO.test(types) || SOMBRE.test(name + ' ' + types)) continue;
+    const { x, z } = toWorld(place, lat, lon); if (Math.max(Math.abs(x), Math.abs(z)) > 5000) continue;
+    byId.set(id, { id, name, x, z, links, type: types.split('|')[0], big: BIG.test(types) });
+  }
+  const all = [...byId.values()].sort((a, b) => b.links - a.links), count = {}; for (const l of all) count[l.type] = (count[l.type] || 0) + 1;
+  const kept = [];
+  for (const l of all) {
+    if (kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 22)) continue; // one target per spot
+    l.unique = count[l.type] === 1; l.pts = Math.round(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1) / 10) * 10; l.r = l.big ? 55 : 26;
+    kept.push(l); if (kept.length >= 90) break;
+  }
+  return kept;
+}
+
+async function askWikidata(place, km, min) {
+  const q = `SELECT ?i ?iLabel ?c ?s (GROUP_CONCAT(DISTINCT ?tl;separator="|") AS ?t) WHERE { SERVICE wikibase:around { ?i wdt:P625 ?c. bd:serviceParam wikibase:center "Point(${place.lon} ${place.lat})"^^geo:wktLiteral; wikibase:radius "${km}". } ?i wikibase:sitelinks ?s. FILTER(?s >= ${min}) ?i wdt:P31 ?ty. ?ty rdfs:label ?tl. FILTER(LANG(?tl)="en") SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,es,fr,de,it,pt,no,nl,sv,pl". } } GROUP BY ?i ?iLabel ?c ?s ORDER BY DESC(?s) LIMIT 400`;
+  const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: UA, signal: AbortSignal.timeout(55000) });
+  if (!r.ok) throw new Error(`Wikidata ${r.status}`);
+  return (await r.json()).results.bindings.map(b => { const [lon, lat] = b.c.value.match(/-?[\d.]+/g).map(Number); return [b.i.value.split('/').pop(), b.iLabel.value, lon, lat, Number(b.s.value), b.t.value]; });
+}
+
+export class Targets {
+  constructor({ bundled, cache }) { this.bundled = bundled; this.cache = cache; this.areas = new Map(); this.tiles = new Map(); }
+  /** Landmarks around a destination. Popular places ship with the game; the rest are looked up once. */
+  landmarks(place) {
+    const key = `${place.lat.toFixed(2)}_${place.lon.toFixed(2)}`; let job = this.areas.get(key);
+    if (!job) {
+      job = (async () => {
+        for (const dir of [this.bundled, path.join(this.cache, 'landmarks')]) { try { return pickLandmarks(place, JSON.parse(await fs.readFile(path.join(dir, key + '.json'), 'utf8'))); } catch {} }
+        const km = Math.min(45, 5000 * metres(place.lat) / 1000 * 1.1); let rows;
+        try { rows = await askWikidata(place, km.toFixed(1), 3); } catch { rows = await askWikidata(place, km.toFixed(1), 20); }
+        const dir = path.join(this.cache, 'landmarks'); await fs.mkdir(dir, { recursive: true }); await fs.writeFile(path.join(dir, key + '.json'), JSON.stringify(rows)).catch(() => {});
+        return pickLandmarks(place, rows);
+      })().catch(e => { console.warn('landmarks', e.message); this.areas.delete(key); return []; });
+      this.areas.set(key, job); if (this.areas.size > 60) this.areas.delete(this.areas.keys().next().value);
+    }
+    return job;
+  }
+  #tile(x, y) {
+    const key = x + '/' + y; let job = this.tiles.get(key);
+    if (!job) {
+      job = (async () => {
+        this.src ||= fetch('https://tiles.openfreemap.org/planet', { headers: UA, signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(j => j.tiles[0]).catch(e => { this.src = null; throw e; });
+        const r = await fetch((await this.src).replace('{z}', 14).replace('{x}', x).replace('{y}', y), { headers: UA, signal: AbortSignal.timeout(6000) });
+        if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(`map tile ${r.status}`);
+        const b = new Uint8Array(await r.arrayBuffer()); return b.length ? new VectorTile(new PbfReader(b)) : null;
+      })(); job.catch(() => this.tiles.delete(key));
+      this.tiles.set(key, job); if (this.tiles.size > 40) this.tiles.delete(this.tiles.keys().next().value);
+    }
+    return job;
+  }
+
+  /** What does (x, z) hit? `ground` is the surface the player's game saw. */
+  async hit(place, x, z, ground, random = Math.random) {
+    const near = (await Promise.race([this.landmarks(place), new Promise(r => setTimeout(r, 3000, []))])).map(l => ({ l, d: Math.hypot(l.x - x, l.z - z) })).filter(h => h.d < h.l.r).sort((a, b) => b.l.pts / (1 + b.d / 40) - a.l.pts / (1 + a.d / 40))[0];
+    if (near) return { key: near.l.id, what: near.l.name, kind: 'landmark', pts: near.l.pts, unique: near.l.unique, type: near.l.type };
+    let found = null, floor = GROUND[ground] ? ground : 'land', town = false;
+    try { ({ found, floor, town } = await this.#ordinary(place, x, z, floor)); } catch (e) { console.warn('ordinary', e.message); }
+    if ((!found || found.pts < 130) && random() < FUNNY_CHANCE) {
+      const list = FUNNY[floor === 'sea' || floor === 'lake' || floor === 'river' ? 'water' : floor === 'snow' ? 'snow' : town ? 'town' : 'wild'], [what, pts] = list[Math.floor(random() * list.length)];
+      return { key: 'funny:' + what, what, kind: 'lucky', pts };
+    }
+    return found || { key: 'ground:' + floor, what: GROUND[floor][1], kind: 'ground', pts: GROUND[floor][0], common: true };
+  }
+
+  async #ordinary(place, x, z, floor) {
+    const { mx, my, k } = toMerc(place, x, z), n = 2 ** 14, tx = Math.floor(mx * n), ty = Math.floor(my * n), t = await this.#tile(((tx % n) + n) % n, ty); let found = null, town = false;
+    if (!t) return { found, floor, town };
+    const unit = 1 / (n * k); // world units across this tile
+    const scale = l => l.extent / unit, at = l => [(mx * n - tx) * l.extent, (my * n - ty) * l.extent];
+    const kinds = {}, list = [];
+    for (const layer of ['poi', 'mountain_peak', 'aerodrome_label']) {
+      const l = t.layers[layer]; if (!l) continue; const [px, py] = at(l), R = 13 * scale(l);
+      for (let i = 0; i < l.length; i++) {
+        const f = l.feature(i), p = f.properties, kind = layer === 'poi' ? (THINGS[p.subclass] ? p.subclass : THINGS[p.class] ? p.class : null) : layer; if (!kind) continue;
+        const name = String(p['name:latin'] || p.name || '').slice(0, 60); if (SOMBRE.test(name)) continue; kinds[kind] = (kinds[kind] || 0) + 1;
+        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < R) list.push({ kind, name, d: d / scale(l) });
+      }
+      if (layer === 'poi' && l.length > 60) town = true;
+    }
+    for (const h of list) {
+      const [base, plain] = THINGS[h.kind], chain = CHAINS.test(h.name), only = kinds[h.kind] === 1 && base >= 40;
+      const o = { key: h.kind + ':' + (h.name || Math.round(x / 20) + ',' + Math.round(z / 20)), what: h.name || plain, kind: h.kind, type: h.name ? plain.replace(/\..*$/, '').replace(/^(an?|the|some) /, '') : null, pts: Math.round((chain ? 10 : base) * (only ? UNIQUE_BONUS : 1)), unique: only };
+      const w = o.pts / (1 + h.d / 5); if (!found || w > found.w) { o.w = w; found = o; }
+    }
+    // Otherwise, what is the ground made of here?
+    const inside = (layer, test) => {
+      const l = t.layers[layer]; if (!l) return null; const [px, py] = at(l);
+      for (let i = 0; i < l.length; i++) { const f = l.feature(i); if (f.type !== 3 || (test && !test(f.properties))) continue; let c = false; for (const r of f.loadGeometry()) for (let a = 0, b = r.length - 1; a < r.length; b = a++) if ((r[a].y > py) !== (r[b].y > py) && px < (r[b].x - r[a].x) * (py - r[a].y) / (r[b].y - r[a].y) + r[a].x) c = !c; if (c) return f.properties; }
+      return null;
+    };
+    if (floor !== 'sea' && !found) {
+      const water = inside('water'); if (water) floor = { ocean: 'sea', river: 'river' }[water.class] || 'lake';
+      else if (inside('building')) floor = 'roof';
+      else { const c = inside('landcover'); floor = { sand: 'sand', ice: 'snow', farmland: 'farm', wood: 'wood', grass: 'grass', rock: 'rock' }[c?.class] || floor; }
+    }
+    if (inside('landuse', p => ['residential', 'commercial', 'retail', 'industrial'].includes(p.class))) town = true;
+    return { found, floor, town };
+  }
+}

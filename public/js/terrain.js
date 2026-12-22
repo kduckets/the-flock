@@ -185,10 +185,13 @@ export class Terrain {
     } else if (out.length < MAX * 3) out.push(x, z, size);
   }
 
-  update(camera) {
+  aim(camera) { // choose which ground to draw for this view
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pv);
     const list = []; this.#select(-OUTER / 2, -OUTER / 2, OUTER, camera.position, list);
     this.patches.array.set(list); this.patches.needsUpdate = true; this.geo.instanceCount = list.length / 3;
+  }
+  update(camera) {
+    this.aim(camera);
     // Refresh the shadow map a strip at a time so no single frame pays for all of it.
     const r = this.renderer, rt = r.getRenderTarget(), auto = r.autoClear, n = 32, f = this.frame++;
     this.litRT.scissorTest = f > 0; this.litRT.scissor.set(0, (f % n) * 1024 / n, 1024, 1024 / n);

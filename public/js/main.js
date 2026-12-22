@@ -9,6 +9,9 @@ import { Ribbons, AirStreaks, Specks, Post } from './effects.js';
 import { Sound } from './audio.js';
 import { Voice } from './voice.js';
 import { TRICKS } from './tricks.js';
+import { predict, dropVelocity, Droppings, Landmarks } from './poop.js';
+import { ScoreBoard, why } from './scores.js';
+import { COOLDOWN } from './scoring.js';
 import { Net } from './net.js';
 import { Globe } from './globe.js';
 
@@ -93,6 +96,8 @@ $('shuffle').onclick = () => { look.species = pick(SPECIES).id; look.plumage = M
 
 const sound = new Sound(), voice = new Voice(sound, (to, d) => net.send({ t: 'rtc', to, d }));
 let room = {}, ready = false, wantMic = true, world = null, loading = null, loadKey = '', game = null, joining = false;
+const token = (() => { try { return localStorage.flockToken ||= crypto.getRandomValues(new Uint32Array(4)).join('-'); } catch { return ''; } })(); // remembers your score on this browser
+const board = new ScoreBoard(() => net.send({ t: 'scores' }));
 const net = new Net(flockName, onMessage);
 
 $('design').onsubmit = async e => {
@@ -120,12 +125,12 @@ function prepare(place) { // start loading as soon as the destination is known, 
 }
 async function enter() {
   if (joining) return; joining = true;
-  try { await loading; await new Promise(r => setTimeout(r, 60)); if (ready && room.place && world) net.send({ t: 'join', bird: look }); else joining = false; }
+  try { await loading; await new Promise(r => setTimeout(r, 60)); if (ready && room.place && world) net.send({ t: 'join', bird: look, token }); else joining = false; }
   catch (e) { console.error(e); joining = false; loadKey = ''; $('waitTitle').textContent = 'The map would not load'; $('waitText').textContent = 'Check your connection. Trying again in a few seconds.'; setTimeout(route, 4000); }
 }
 
 function onMessage(m) {
-  if (m.t === 'hello') { voice.ice = m.ice; if (game) net.send({ t: 'join', bird: look, resume: game.place }); else if (ready) { joining = false; net.send({ t: 'ready', bird: look }); } }
+  if (m.t === 'hello') { voice.ice = m.ice; if (game) net.send({ t: 'join', bird: look, token, resume: game.place }); else if (ready) { joining = false; net.send({ t: 'ready', bird: look }); } }
   else if (m.t === 'lobby') { room = m; route(); if (game) game.place = m.place || game.place; }
   else if (m.t === 'full') { stage('wait'); $('waitTitle').textContent = 'This flock is full'; $('waitText').textContent = `${m.max} birds are already flying. Add ?flock=yourname to the address to start another.`; }
   else if (m.t === 'joined') { joining = false; begin(m); }
@@ -137,6 +142,11 @@ function onMessage(m) {
     else if (m.t === 'mic') { const b = game.birds.get(m.id); if (b) { b.muted = m.muted; roster(); } }
     else if (m.t === 'call') { const b = game.birds.get(m.id); if (b) squawk(b); }
     else if (m.t === 'trick') { const b = game.birds.get(m.id); if (b && TRICKS[m.k]) { b.trick.start(m.k); const h = hear(b.root.position); sound.whoosh(h.vol * 0.5, 800, 0.5, true); } }
+    else if (m.t === 'poop') { const V = a => new THREE.Vector3(...a); game.poop.drop(V(m.from), V(m.vel), V(m.hit), m.time); }
+    else if (m.t === 'nopoop') { game.poopAt = performance.now() + m.wait * 1000; }
+    else if (m.t === 'splat') splat(m);
+    else if (m.t === 'marks') game.targets.set(m.list);
+    else if (m.t === 'scores') board.data(m);
     else if (m.t === 'rtc') voice.receive(m.from, m.d);
   }
 }
@@ -144,11 +154,12 @@ function onMessage(m) {
 /* ----------------------------------------------------------------- game */
 
 function begin(m) {
-  if (game) { game.place = m.place; for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); return; } // reconnected
+  if (game) { game.place = m.place; game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); return; } // reconnected
   const scene = new THREE.Scene(), path = new FlockPath(world), terrain = new Terrain(renderer, world, m.place), clouds = new Clouds(path.midAlt + 165, { seed: 11, spread: 190 });
   scene.add(makeSky(), terrain.group, clouds.mesh); const streaks = new AirStreaks(), specks = new Specks(); scene.add(streaks.mesh, specks.mesh);
   const me = new Bird(look); scene.add(me.root); const flyer = new Flyer(world, path, me), cam = new ChaseCam(camera);
   game = { scene, path, terrain, clouds, streaks, specks, me, flyer, cam, place: m.place, birds: new Map(), wild: [], ribbons: new Ribbons(scene), start: performance.now(), sent: 0 };
+  game.poop = new Droppings(scene, world, specks, sound); game.targets = new Landmarks(scene, world, $('marks')); game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total);
   for (let i = 0; i < 9; i++) { const b = new Bird({ species: 'goose', plumage: 'natural', hat: 'none' }); b.root.scale.setScalar(0.9 + 0.12 * Math.sin(i * 9)); b.phase = i * 1.7; scene.add(b.root); game.wild.push(b); }
   for (const b of m.birds) { addBird(b); voice.call(b.id); }
   flyer.spawn(flockTime(), mySlot()); $('placeName').textContent = m.place.name; stage('fly'); micState(); roster(); sound.chime([440, 587, 740, 880], 0.08);
@@ -181,11 +192,11 @@ function moveRemote(b, dt) {
 const keys = new Set(), stick = { on: false, x: 0, y: 0 }; let lastTap = {}, invert = false, tFlap = false, tDive = false;
 const typing = () => /INPUT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox';
 addEventListener('keydown', e => {
-  if (!game || typing() || e.metaKey || e.ctrlKey || e.altKey) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); }
+  if (!game || (board.open && e.code !== 'KeyL') || typing() || e.metaKey || e.ctrlKey || e.altKey) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); }
   if (e.repeat) return; keys.add(e.code); const f = game.flyer, now = performance.now(), side = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'backflip', ArrowUp: 'backflip', KeyS: 'frontflip', ArrowDown: 'frontflip' }[e.code];
   if (side) { if (now - (lastTap[side] || 0) < 230) f.doTrick(side); lastTap[side] = now; }
   if (/^Digit[1-6]$/.test(e.code)) f.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5]));
-  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), KeyT: () => $('tricks').click(), Escape: () => trickMenu(false), KeyF: formation, KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
+  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: poop, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => trickMenu(false), KeyF: formation, KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); stick.on = false; });
 let pt = null;
@@ -201,7 +212,7 @@ canvas.addEventListener('wheel', e => { if (game) game.cam.zoom = clamp(game.cam
 for (const [id, set] of [['tFlap', v => tFlap = v], ['tDive', v => tDive = v]]) { $(id).onpointerdown = e => { e.target.setPointerCapture(e.pointerId); set(true); }; $(id).onpointerup = $(id).onpointercancel = () => set(false); }
 const padHeld = {};
 function readInput() {
-  const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0, curve = v => Math.sign(v) * Math.pow(Math.abs(v), 1.3); let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), flap = !!k('Space') || tFlap, dive = !!k('ShiftLeft', 'ShiftRight') || tDive;
+  const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0, curve = v => Math.sign(v) * Math.pow(Math.abs(v), 1.3); let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), flap = !!k('KeyR') || tFlap, dive = !!k('ShiftLeft', 'ShiftRight') || tDive;
   if (stick.on) { x ||= curve(stick.x); y ||= curve(stick.y); }
   for (const g of navigator.getGamepads?.() || []) if (g?.connected) { const d = v => Math.abs(v) < 0.14 ? 0 : v; x ||= d(g.axes[0]); y ||= -d(g.axes[1]); flap ||= g.buttons[0]?.pressed || g.buttons[7]?.pressed; dive ||= g.buttons[1]?.pressed || g.buttons[6]?.pressed; [[4, 'rollL'], [5, 'rollR'], [3, 'backflip'], [2, 'frontflip'], [12, 'loop'], [13, 'corkscrew'], [14, 'helicopter'], [15, 'rodeo']].forEach(([i, k]) => { const p = g.buttons[i]?.pressed; if (p && !padHeld[i]) game.flyer.doTrick(k); padHeld[i] = p; }); }
   return { x, y: invert ? -y : y, flap, dive };
@@ -241,8 +252,27 @@ function hud(t) {
   $('help').classList.toggle('gone', performance.now() - game.start > 24000);
 }
 
+/* --------------------------------------------------------------- points */
+
+const fmt = n => n.toLocaleString('en-US'), say = s => s.replace(/\.$/, '');
+const the = m => (m.kind === 'landmark' && /^(statue|museum|temple|headquarters|cathedral|palace)\b|\b(building|museum|zoo|watchtower|monument|lighthouse|national archives)$/i.test(m.what) ? 'the ' : '') + m.what;
+const myTotal = n => { $('score').textContent = `${fmt(n)} points`; };
+const poopWait = () => Math.max(0, (game.poopAt - performance.now()) / 1000);
+function poop() {
+  const f = game.flyer, w = poopWait(); if (f.mode !== 'fly') return; if (w > 0) return toast(`Not ready yet. ${Math.ceil(w)} seconds to go.`, 1600);
+  const from = game.me.root.position.clone().add({ x: 0, y: -0.3, z: 0 }), vel = dropVelocity(f), { hit, time } = predict(world, from, vel); game.poopAt = performance.now() + COOLDOWN * 1000;
+  net.send({ t: 'poop', from: from.toArray(), vel: vel.toArray(), hit: hit.toArray(), time, ground: world.kind(hit.x, hit.z) }); game.poop.drop(from, vel, hit, time, true); sound.poop();
+}
+let splatT; function splat(m) {
+  board.refresh(); const mine = m.id === net.id; if (!mine) { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} hit ${say(the(m))} for ${fmt(m.pts)}`, 4500); return; }
+  myTotal(m.total); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You hit ${the(m)}`; p.textContent = `+${fmt(m.pts)}`; y.textContent = [m.type && (m.type[0].toUpperCase() + m.type.slice(1)), why(m)].filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('. ');
+  el.className = m.pts >= 1500 ? 'show big' : 'show'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5500); sound.chime(m.pts >= 1500 ? [523, 659, 784, 1046, 1318, 1568] : m.pts >= 300 ? [587, 784, 988] : m.pts >= 60 ? [523, 659] : [330], 0.1); $('score').classList.remove('bump'); void $('score').offsetWidth; $('score').classList.add('bump');
+}
+$('score').onclick = () => board.toggle(); $('poop').onclick = $('tPoop').onclick = () => poop();
+
 /* ----------------------------------------------------------------- loop */
 
+const poopCam = new THREE.PerspectiveCamera(58, 1, 0.6, 60000);
 let last = performance.now(), slow = 0, frames = 0;
 function flyFrame(dt, now) {
   const g = game, t = flockTime(), f = g.flyer; AIR.uTime.value = t % 20000;
@@ -260,7 +290,12 @@ function flyFrame(dt, now) {
   g.terrain.update(camera); g.clouds.update(camera.position); sound.wind(f.speed, f.low, f.tuck); post.final.uniforms.uRush.value = calm ? 0 : ss(f.speed, 70, 160);
   for (const b of g.birds.values()) { const h = hear(b.root.position); voice.place(b.id, h.d, h.pan); }
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x), r(f.pos.y), r(f.pos.z), r(f.yaw), r(f.pitch), r(f.roll), r(f.speed), r(f.flap), r(f.tuck)] }); }
+  const ready = poopWait() === 0 && f.mode === 'fly', aim = ready ? predict(world, g.me.root.position, dropVelocity(f)).hit : null, target = aim && g.targets.over(aim.x, aim.z); g.poop.aim(ready, aim, !!target); g.poop.update(dt, camera.position); g.targets.update(camera, W, H, target);
+  const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - cd / COOLDOWN); }
   hud(t); post.render(g.scene, camera);
+  if (g.poop.film(poopCam, dt)) { // the poop cam
+    const s = W < 760 ? 150 : 250; g.terrain.aim(poopCam); g.clouds.mesh.visible = g.streaks.mesh.visible = false; post.inset(g.scene, poopCam, W < 760 ? 12 : 26, W < 760 ? H * 0.42 : 128, s, H); g.clouds.mesh.visible = g.streaks.mesh.visible = true;
+  }
 }
 function lobbyFrame(dt, now) {
   AIR.uTime.value = now / 1000; setTime(0.07, 40); light(lobby); const st = document.body.dataset.stage, choosing = st === 'choose', wide = W > 760; if (jobs.length) jobs.shift()();
