@@ -185,7 +185,7 @@ function onMessage(m) {
     else if (m.t === 'splat') splat(m);
     else if (m.t === 'scout') scout(m);
     else if (m.t === 'snackspot') { const f = game.flyer, s = !away() && f.mode === 'fly' && findSky(world, f.pos, f.yaw); if (s) net.send({ t: 'snackspot', n: m.n, x: s.x + world.off.x, y: s.y, z: s.z + world.off.z }); }
-    else if (m.t === 'snack') { game.snacks.set(m.s); toast('A North Shore roast beef 3-way is floating nearby. Go and eat it!', 6000); sound.chime([392, 494, 587, 784, 988], 0.09); }
+    else if (m.t === 'snack') { game.snacks.set(m.s); toast(`${SNACK.name} spotted nearby. Go and eat it!`, 6000); sound.chime([392, 494, 587, 784, 988], 0.09); }
     else if (m.t === 'ate') ate(m);
     else if (m.t === 'sight') { const f = game.flyer, s = !away() && f.mode === 'fly' && findSpot(world, f.pos, f.yaw, m.kinds, (x, z) => game.targets.list.some(l => Math.hypot(l.x - x, l.z - z) < l.r + 30)); if (s) net.send({ t: 'sight', n: m.n, kind: s.kind, x: s.x + world.off.x, z: s.z + world.off.z }); }
     else if (m.t === 'beast') { game.beasts.add(m.b); const i = game.beasts.list.at(-1).info; if (Math.hypot(m.b.x - world.off.x - game.flyer.pos.x, m.b.z - world.off.z - game.flyer.pos.z) < 2600) { toast(`${i.name} spotted nearby`, 4500); sound.chime([440, 622, 554, 831], 0.08); } }
@@ -405,7 +405,7 @@ function obstacles(t, dt) {
 const crumbs = p => { game.specks.add(p, new THREE.Vector3(0, 4, 0), 4, 0.18, 1.2, 14, 6); };
 function ate(m) {
   const mine = m.id === net.id, b = mine ? game.me : game.birds.get(m.id); if (b && !mine) b.pts = m.total; replaySnack(m); game.snacks.eaten(m.snack, b?.root); board.refresh(); const v = mine ? 0.5 : b ? hear(b.root.position).vol * 0.5 : 0; for (const [i, d] of [0, 130, 260].entries()) setTimeout(() => sound.bonk(v * (1 - i * 0.2), 1.5), d); // nom nom nom
-  if (!mine) { if (b) { b.call = 1; toast(`${b.look.name} ate the roast beef 3-way for ${fmt(m.pts)}`, 4500); } return; }
+  if (!mine) { if (b) { b.call = 1; toast(`${b.look.name} ate ${SNACK.what} for ${fmt(m.pts)}`, 4500); } return; }
   game.myCall = 1; myTotal(m.total); sound.chime([523, 659, 784, 1046, 1318], 0.1); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You ate ${SNACK.what}`; p.textContent = `+${fmt(m.pts)}`; y.textContent = SNACK.note; el.className = 'show big'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5000);
 }
 const beastFx = { poof: p => game.specks.add(p.clone().add({ x: 0, y: 6, z: 0 }), new THREE.Vector3(0, 6, 0), 6, 1.1, 2, 10, 0), smoke: p => game.specks.add(p, new THREE.Vector3(0, 3, 0), 1.5, 0.9, 2, 1, -2), splash: p => game.specks.add(p, new THREE.Vector3(0, 5, 0), 3, 0.35, 0.8, 2, 12) };
