@@ -4,7 +4,7 @@ import path from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
-import { MODELS, apart } from '../public/js/citylist.js';
+import { MODELS, LOCALS, apart } from '../public/js/citylist.js';
 import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
@@ -15,6 +15,7 @@ const BIG = /mountain|volcano|summit|peak|canyon|island|lake|glacier|park|airpor
 
 const HOME = 5000, CELL = 6000; // the area around the starting point, and the squares beyond it
 
+const locals = place => LOCALS.map(({ id, name, type, pts, lat, lon }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, r: landmarkReach(pts) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {
@@ -24,7 +25,7 @@ export function pickLandmarks(place, rows) {
     byId.set(id, { id, name: model?.name || name, x, z, links, type: types.split('|')[0], big: BIG.test(types), model, ...(model?.half ? { az: model.az, half: model.half / metres(place.lat, place.z) } : {}) });
   }
   const all = [...byId.values()].sort((a, b) => b.links - a.links), count = {}; for (const l of all) count[l.type] = (count[l.type] || 0) + 1;
-  const kept = [];
+  const kept = locals(place).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= 5000);
   for (const l of all) {
     if (!l.model && kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 22)) continue; // one target per spot
     l.unique = count[l.type] === 1; l.pts = Math.round(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1) / 10) * 10; const solid = l.model || MODELS.find(m => { if (!m.base && !m.reach) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - l.x, p.z - l.z) < 14; }), wide = solid?.reach || solid?.base / 2 || 0; l.r = Math.max(landmarkReach(l.pts, l.big && !solid), wide / metres(place.lat, place.z)); // anywhere on a wide landmark is a hit
@@ -69,7 +70,7 @@ export class Targets {
         const rows = await (this.line = (this.line || Promise.resolve()).catch(() => {}).then(() => askWikidata(place, km.toFixed(1), 3).catch(() => askWikidata(place, km.toFixed(1), 20)))); // one question at a time
         const dir = path.join(this.cache, 'landmarks'); await fs.mkdir(dir, { recursive: true }); await fs.writeFile(path.join(dir, file + '.json'), JSON.stringify(rows)).catch(() => {});
         return pickLandmarks(place, rows);
-      })().catch(e => { console.warn('landmarks', e.message); this.areas.delete(key); return []; });
+      })().catch(e => { console.warn('landmarks', e.message); this.areas.delete(key); return pickLandmarks(place, []); });
       this.areas.set(key, job); if (this.areas.size > 300) this.areas.delete(this.areas.keys().next().value);
     }
     return job;
@@ -91,7 +92,8 @@ export class Targets {
 
   /** What does (x, z) hit? `ground` is the surface the player's game saw. */
   async hit(place, x, z, ground, random = Math.random) {
-    const near = (await Promise.race([this.square(place, this.squares(x, z)[0]), new Promise(r => setTimeout(r, 3000, []))])).map(l => ({ l, d: apart(l, x, z) })).filter(h => h.d < h.l.r).sort((a, b) => b.l.pts / (1 + b.d / 40) - a.l.pts / (1 + a.d / 40))[0];
+    const own = locals(place).filter(l => apart(l, x, z) < l.r); // known without asking anyone, however far the flock has flown
+    const near = (own.length ? own : await Promise.race([this.square(place, this.squares(x, z)[0]), new Promise(r => setTimeout(r, 3000, []))])).map(l => ({ l, d: apart(l, x, z) })).filter(h => h.d < h.l.r).sort((a, b) => b.l.pts / (1 + b.d / 40) - a.l.pts / (1 + a.d / 40))[0];
     if (near) return { key: near.l.id, what: near.l.name, kind: 'landmark', pts: near.l.pts, unique: near.l.unique, type: near.l.type };
     let found = null, floor = GROUND[ground] ? ground : 'land', town = false;
     try { ({ found, floor, town } = await this.#ordinary(place, x, z, floor)); } catch (e) { console.warn('ordinary', e.message); }

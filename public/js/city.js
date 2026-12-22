@@ -47,7 +47,7 @@ export class City {
   deck(x, z) { for (const m of this.monuments) if (m.deck && apart({ x: m.x, z: m.z, az: m.az, half: m.deck.half }, x, z) < m.deck.wide) return m.y + m.deck.y; return -1e9; }
   /** Height of whatever is built here, in the flock's coordinates. */
   roof(x, z) {
-    let h = -1e9; for (const m of this.monuments) { const d = Math.hypot(x - m.x, z - m.z); if (d < m.r) h = Math.max(h, m.y + m.top(d)); }
+    let h = -1e9; for (const m of this.monuments) { const d = Math.hypot(x - m.x, z - m.z); if (d < m.r) h = Math.max(h, m.y + m.top(d, x - m.x, z - m.z)); }
     const u = x / this.size + mercX(this.place.lon) * N, v = z / this.size + mercY(this.place.lat) * N, i = Math.floor(u), j = Math.floor(v), t = this.tiles.get(i * 65536 + j); return t?.roof ? Math.max(h, t.roof[Math.floor((v - j) * GRID) * GRID + Math.floor((u - i) * GRID)]) : h;
   }
   #ask(t) {

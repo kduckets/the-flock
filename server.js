@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
-import { HAZARDS, FIRST, GAP, DOWN } from './public/js/hazardlist.js';
+import { HAZARDS, FIRST, GAP, DOWN, RIVALS } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { Battles } from './server/battles.js';
-import { RELOAD } from './public/js/battlelist.js';
+import { RELOAD, SIGHT, reach, airtime, loft } from './public/js/battlelist.js';
 import { groups } from './public/js/groups.js';
 import { City } from './server/city.js';
 import { CITY_ZOOM } from './public/js/citylist.js';
@@ -182,7 +182,17 @@ setInterval(() => { for (const f of flocks.values()) if (f.battles?.length) batt
 /** Thrown at another bird. */
 async function fling(flock, me, m) {
   if (!me.flying || me.down > Date.now()) return; const wait = cooldown(me); if (wait > 0.5) return send(me, { t: 'nopoop', wait });
+  if (Array.isArray(m.raven)) { if (atRaven(flock, me, m)) lastDrop.set(me.pid, Date.now()); else send(me, { t: 'nopoop', wait: 0 }); return; }
   if (await battles.fling(flock, me, m)) lastDrop.set(me.pid, Date.now()); else send(me, { t: 'nopoop', wait: 0 });
+}
+/** The rival birds passing through right now, if `i` is one still flying. */
+const ravenUp = (flock, id, i) => { const h = flock.hazard, T = h && flockClock(flock) - h.at; return h?.kind === 'rivals' && h.id === id && Number.isInteger(i) && i >= 0 && i < RIVALS && !(h.fallen ||= []).includes(i) && T > -HAZARDS.rivals.before - 1 && T < HAZARDS.rivals.after + 1 ? h : null; };
+function ravenDown(flock, id, i, by) { const h = ravenUp(flock, id, i); if (h) { h.fallen.push(i); cast(flock, { t: 'ravendown', h: id, i, id: by }); } }
+/** Thrown at a rival bird. Everyone sees the same ones in the same place, so the thrower says where it will be. */
+function atRaven(flock, me, m) {
+  const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), [id, i] = m.raven; if (!me.last || battles.of(flock, me) || !ok(m.from) || !ok(m.aim) || !Number.isFinite(m.charge) || !ravenUp(flock, id, i)) return false;
+  const [, x, y, z] = me.last, d = Math.hypot(m.aim[0] - m.from[0], m.aim[1] - m.from[1], m.aim[2] - m.from[2]), c = Math.min(1, Math.max(0, m.charge)); if (Math.hypot(m.from[0] - x, m.from[1] - y, m.from[2] - z) > 160 || d > SIGHT + 40) return false;
+  const far = reach(c) + 10, short = far < d, time = airtime(d, c), aim = short ? m.from.map((v, k) => v + (m.aim[k] - v) * far / d) : m.aim; cast(flock, { t: 'fling', id: me.id, to: 'r' + i, from: m.from, aim, time, loft: loft(d, c), short: short || undefined }); if (!short) setTimeout(() => ravenDown(flock, id, i, me.id), time * 1000); return true;
 }
 /** Someone let go. The server decides what it hit and what that is worth. */
 async function drop(flock, me, m) {
@@ -192,7 +202,7 @@ async function drop(flock, me, m) {
   const now = Date.now(), place = flock.place, time = Math.min(15, Math.max(0.1, m.time)); lastDrop.set(me.pid, now); if (lastDrop.size > 5000) lastDrop.delete(lastDrop.keys().next().value);
   let mult = 1, trick = null; const b = me.trick && TRICK_BONUS[me.trick.k];
   if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
-  cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
+  me.dropped = now + time * 1000; cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
   const fighting = !!battles.of(flock, me), round = scores.round(flock.name), [found, bird] = await Promise.all([fighting ? null : targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), battles.fall(flock, me, m.from, m.vel, time)]);
   if (bird || fighting) return; // hit a fighter on the way down, or came from one: only the fight counts
   if (scores.round(flock.name) !== round) return; // that flight is over
@@ -227,7 +237,7 @@ setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
     const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.hazardAt = null; continue; }
     f.hazardAt ||= now + between(FIRST); if (now < f.hazardAt) continue;
-    const g = groups(up.map(c => ({ c, x: c.last[1], z: c.last[3] }))).all[0], who = g[Math.floor(Math.random() * g.length)].c, kinds = Object.keys(HAZARDS).filter(k => k !== f.lastKind);
+    const g = groups(up.map(c => ({ c, x: c.last[1], z: c.last[3] }))).all[0], who = g[Math.floor(Math.random() * g.length)].c, kinds = process.env.HAZARD_KIND ? [process.env.HAZARD_KIND] : Object.keys(HAZARDS).filter(k => k !== f.lastKind);
     f.scout = { n: crypto.randomInt(1e9), id: who.id, kind: kinds[crypto.randomInt(kinds.length)], seed: 1 + crypto.randomInt(1e9) }; f.hazardAt = now + 6000; // ask someone else if this player does not answer
     send(who, { t: 'scout', n: f.scout.n, kind: f.scout.kind });
   }
@@ -351,6 +361,7 @@ wss.on('connection', (ws, req) => {
         const h = flock.hazard, T = h && flockClock(flock) - h.at; if (!me.flying || !h || h.id !== m.id || me.down > Date.now() || battles.of(flock, me) || T < -HAZARDS[h.kind].before - 1 || T > HAZARDS[h.kind].after + 1) return;
         me.down = Date.now() + DOWN * 1000; me.falling = HAZARDS[h.kind].by; return cast(flock, { t: 'down', id: me.id, by: me.falling }, me);
       }
+      case 'raven': if (me.flying && me.dropped > Date.now() - 1000) { me.dropped = 0; ravenDown(flock, m.h, m.i, me.id); } return; // a falling one met a rival bird on the way
       case 'landed': return landed(flock, me, m).catch(e => console.warn('landed', e.message));
       case 'look': if (me.flying) { me.bird = cleanBird(m.bird); scores.rename(flock.name, me.pid, me.bird); cast(flock, { t: 'look', id: me.id, bird: me.bird }, me); } return; // changed their bird mid-flight
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);

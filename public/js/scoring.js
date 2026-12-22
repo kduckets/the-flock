@@ -33,10 +33,10 @@ export const GROUND = { sea: [5, 'open water'], lake: [15, 'a lake'], river: [20
 
 // Rare and worth a lot.
 export const FUNNY = {
-  town: [['a dad on the head', 1000], ['a wedding photo', 1500], ['a freshly washed convertible', 900], ["a businessman's phone, mid-call", 750], ['an ice cream cone, one lick in', 850], ['a street magician', 900], ["someone's clean laundry", 600], ['a parking warden', 950], ['a mime, who said nothing', 1100], ['a pigeon. Awkward.', 700], ['a man saying it is good luck', 777], ["a food critic's soup", 1200], ['a very expensive hat', 800], ['a live news reporter', 1300]],
-  wild: [['a hiker, mid-selfie', 850], ["a dad on the head. He's on holiday", 1000], ["a park ranger's hat", 800], ['a proposal, just as they said yes', 1500], ['a tent with the door open', 700], ["a birdwatcher's binoculars", 1200], ['a sandwich, briefly unattended', 650], ['a goat that did not react', 600], ['an influencer', 900], ['a meditation retreat', 950]],
+  town: [['Mr. Grady', 2000], ['a dad on the head', 1000], ['a wedding photo', 1500], ['a freshly washed convertible', 900], ["a businessman's phone, mid-call", 750], ['an ice cream cone, one lick in', 850], ['a street magician', 900], ["someone's clean laundry", 600], ['a parking warden', 950], ['a mime, who said nothing', 1100], ['a pigeon. Awkward.', 700], ['a man saying it is good luck', 777], ["a food critic's soup", 1200], ['a very expensive hat', 800], ['a live news reporter', 1300]],
+  wild: [['Mr. Grady', 2000], ['a hiker, mid-selfie', 850], ["a dad on the head. He's on holiday", 1000], ["a park ranger's hat", 800], ['a proposal, just as they said yes', 1500], ['a tent with the door open', 700], ["a birdwatcher's binoculars", 1200], ['a sandwich, briefly unattended', 650], ['a goat that did not react', 600], ['an influencer', 900], ['a meditation retreat', 950]],
   water: [['a surprised dolphin', 1200], ["a fisherman's lunch", 800], ['a yacht owner in white trousers', 1100], ['a surfer, on the best wave of the day', 950], ['a paddleboarder', 700], ['a seagull. Professional courtesy.', 750], ['a cruise ship buffet', 1000]],
-  snow: [['a snowman, right in the carrot', 900], ['a skier at full speed', 1000], ["a mountaineer's flag", 1100], ['a mug of hot chocolate', 800]],
+  snow: [['Mr. Grady', 2000], ['a snowman, right in the carrot', 900], ['a skier at full speed', 1000], ["a mountaineer's flag", 1100], ['a mug of hot chocolate', 800]],
 };
 export const FUNNY_CHANCE = 0.22;
 export const UNIQUE_BONUS = 1.5; // the only one around here

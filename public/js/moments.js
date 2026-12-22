@@ -50,6 +50,11 @@ const swim = (g, r = 9) => g.add(soft(paint(new THREE.TorusGeometry(r, 0.16, 6, 
 
 const SCENES = {
   /* ---- town */
+  'Mr. Grady'(g) { // out for a coffee, minding his own business
+    const d = person(g, 0, 0, { shirt: '#2f5d50', legs: '#b9a27a', shoes: '#5b3a22', hair: '#8d8a86', belly: 0.2, face: glasses(), body: [slab([[-0.6, 7.7], [0.6, 7.7], [0, 6.1]], 0.2, '#ffffff', -1.3), box(0.28, 1.5, 0.1, '#b3372f', 0, 6.95, -1.36)] });
+    d.A[1].add(soft(disc(0.15, -3.7, -0.65, 0.42, 0.5, 1.1, '#ffffff'), disc(0.15, -3.1, -0.65, 0.4, 0.4, 0.1, '#5a3a22'), paint(new THREE.TorusGeometry(0.28, 0.08, 6, 14).translate(0.75, -3.7, -0.65), '#ffffff'))); d.A[0].add(soft(box(0.35, 2.1, 2.7, '#7a4a2b', -0.15, -4.8, 0), box(0.4, 0.3, 0.5, '#d9b45a', -0.15, -4.1, -1.2))); const drops = splash(g, 1.9, 6, -2, '#5a3a22', 10);
+    return { ...still(d), move(t, h) { d.face(h > 0.12); drops(h); d.g.position.y = hopping(h) * 0.9; if (h <= 0) { d.A[0].rotation.set(0, 0, -0.12); d.A[1].rotation.set(1.15 + sin(t * 1.6) * 0.25, 0, 0.1); d.head.rotation.set(0, sin(t * 0.8) * 0.25, 0); } else { d.A[1].rotation.set(lerp(1.15, 0.7, clamp(h * 5, 0, 1)), 0, 0.5); d.head.rotation.set(h > 0.5 ? -0.35 : 0, sin(h * 14) * 0.18 * clamp(1.2 - h, 0, 1), 0); } } };
+  },
   'a dad on the head'(g) {
     const d = person(g, 1.4, 0, { shirt: '#4f8f5b', legs: '#c9b48a', shoes: '#e9e6dc', bald: true, belly: 0.6, sleeves: 'short', face: tash(), body: [box(2, 3, 0.2, '#ffffff', 0, 5.4, -1.75), box(1.2, 0.35, 0.1, '#e2483d', 0, 6, -1.88)] }), k = person(g, 6.4, 0.5, { shirt: '#ffc845', size: 0.6, hair: '#8a5a2c' }); d.A[0].add(soft(rod(V(-0.15, -3.6, 0), V(-0.15, -5.4, -0.2), 0.1, 0.1, '#30343c'), box(0.9, 1, 0.12, '#c9ced6', -0.15, -5.9, -0.2)));
     g.add(soft(ball(-3.6, 4.1, 0, 2.1, 1.1, 1.7, '#22252c'), disc(-3.6, 4.6, 0, 2, 2, 0.2, '#5a5f69'), [[-4.4, 0.3], [-3.4, -0.5], [-2.8, 0.5]].map(([x, z]) => ball(x, 4.85, z, 0.5, 0.2, 0.4, '#9c4a2c')), [-1, 1].map(s => rod(V(-3.6 + s, 3.4, 0), V(-3.6 + s * 1.7, 0, 0), 0.13, 0.13, '#5a5f69')))); return { ...still(d), move(t, h) { if (h <= 0) { d.A[0].rotation.set(0.9, 0, -0.5 + sin(t * 5) * 0.15); d.A[1].rotation.z = 0.3; } d.ouch(h, 0.7); k.A[1].rotation.z = h > 0.2 ? 1.5 : 0.1; k.A[1].rotation.x = h > 0.2 ? 0.6 : 0; k.g.position.y = h > 0.3 ? abs(sin(h * 10)) * 0.7 : 0; k.g.rotation.y = 0.6; } };

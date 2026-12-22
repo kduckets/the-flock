@@ -22,7 +22,7 @@ import { Beasts, findSpot } from './beasts.js';
 import { Snacks, findSky, sandwich } from './snacks.js';
 import { SNACK } from './snacklist.js';
 import { Arena, sights, corner } from './battle.js';
-import { HITS, ROOM, READY, RELOAD, TAP, FULL, reach } from './battlelist.js';
+import { HITS, ROOM, READY, RELOAD, TAP, FULL, reach, airtime } from './battlelist.js';
 import { Net } from './net.js';
 import { Governor, guessLevel } from './governor.js';
 import { FlockCam, BIG_HIT } from './replay.js';
@@ -204,6 +204,7 @@ function onMessage(m) {
     else if (m.t === 'sight') { const f = game.flyer, s = !away() && f.mode === 'fly' && findSpot(world, f.pos, f.yaw, m.kinds, (x, z) => game.targets.list.some(l => Math.hypot(l.x - x, l.z - z) < l.r + 30)); if (s) net.send({ t: 'sight', n: m.n, kind: s.kind, x: s.x + world.off.x, z: s.z + world.off.z }); }
     else if (m.t === 'beast') { game.beasts.add(m.b); const i = game.beasts.list.at(-1).info; if (Math.hypot(m.b.x - world.off.x - game.flyer.pos.x, m.b.z - world.off.z - game.flyer.pos.z) < 2600) { toast(`${i.name} spotted nearby`, 4500); sound.chime([440, 622, 554, 831], 0.08); } }
     else if (m.t === 'hazard') hazard(m.h);
+    else if (m.t === 'ravendown') ravenDown(m);
     else if (m.t === 'down') { const b = game.birds.get(m.id); if (b) { b.downUntil = performance.now() + DOWN * 1000; b.trick.stop(); game.replay.fell(m.id, performance.now() / 1000); feathers(b.root.position); sound.bonk(hear(b.root.position).vol * 0.5); sound.call(voiceOf(b.look), 0.4); } }
     else if (m.t === 'crashed') crashed(m);
     else if (m.t === 'marks') game.targets.add(m.list);
@@ -408,12 +409,16 @@ const lobVelocity = (f, c) => dropVelocity(f).addScaledVector(forward(f.yaw, f.p
 const rival = () => { const b = game.arena.of(net.id), o = b?.sides.find(s => s.id !== net.id); return o && game.birds.get(o.id); };
 function locked() { // the bird in the sights
   const f = game.flyer, foe = f.cage && rival(), now = performance.now(), list = (f.cage ? [foe] : [...game.birds.values()]).filter(b => b?.root.visible && !b.stale && b.downUntil < now).map(b => ({ id: b.id, pos: b.root.position, b }));
+  if (!f.cage) for (const h of game.hazards) if (h.kind === 'rivals' && h.group.visible) h.parts.forEach((p, i) => { if (!p.fall && !p.gone) list.push({ id: 'r' + i, pos: p.pos, h, i }); });
   return sights(list, f.pos, camera, !!f.cage);
 }
 function letGo() {
   const c = charge(), was = hold; hold = null; if (!was || !game || picking) return; if (c == null) return poop(null, was.world === world ? was : null); // a tap drops from where the key went down, just as the ring showed
   const f = game.flyer, w = poopWait(), aim = locked(); if (f.mode !== 'fly') return; if (w > 0) return toast(`Not ready yet. ${Math.ceil(w)} seconds to go.`, 1600); if (!aim) return poop(lobVelocity(f, c));
-  const p = game.me.root.position, o = world.off; let floor = -1e9; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) floor = Math.max(floor, world.surface(aim.pos.x + i * 17, aim.pos.z + j * 17)); // so a cage can clear whatever is below
+  const p = game.me.root.position, o = world.off; if (aim.h) { // lead a rival bird: it will be further along by the time this gets there
+    const from = [p.x + o.x, p.y, p.z + o.z], T = flockTime() - aim.h.at, gap = q => Math.hypot(q.x - from[0], q.y - from[1], q.z - from[2]); let q = aim.h.ahead(aim.i, T); for (let k = 0; k < 4; k++) q = aim.h.ahead(aim.i, T + airtime(gap(q), c));
+    q.y = Math.max(q.y, world.land(q.x - o.x, q.z - o.z) + 24); reloaded(); net.send({ t: 'fling', raven: [aim.h.id, aim.i], from, aim: q.toArray(), charge: c }); return sound.poop();
+  } let floor = -1e9; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) floor = Math.max(floor, world.surface(aim.pos.x + i * 17, aim.pos.z + j * 17)); // so a cage can clear whatever is below
   reloaded(); net.send({ t: 'fling', to: aim.id, from: [p.x + o.x, p.y, p.z + o.z], charge: c, floor }); sound.poop();
 }
 function struck(m) {
@@ -464,15 +469,23 @@ function scout(m) {
   const f = game.flyer; if (away() || f.cage || f.mode !== 'fly' || game.birds.size && f.flock?.stray) return; const t = flockTime(), at = t + LEAD, o = world.off, p = f.auto && !f.homing && f.flock.onRoute ? game.path.at(at - 20 / FLOCK_SPEED) : null, v = p ? FLOCK_SPEED : clamp(f.speed * 0.5 + 24, 30, 90), yaw = p ? p.yaw : f.yaw;
   const x = p ? p.pos.x : f.pos.x - Math.sin(yaw) * v * LEAD, z = p ? p.pos.z : f.pos.z - Math.cos(yaw) * v * LEAD, y = p ? p.pos.y : Math.max(f.pos.y - 4, world.surface(x, z) + 24); net.send({ t: 'hazard', n: m.n, x: x + o.x, y, z: z + o.z, yaw, v, at });
 }
-function hazard(h) { const z = new Hazard(h, game.scene); game.hazards.push(z); if (!away() && !game.flyer.cage && game.flyer.mode !== 'down') { alarm(z.info.name, 'Get out of the way'); sound.chime([988, 740, 988, 740], 0.09); } }
+function hazard(h) { const z = new Hazard(h, game.scene); game.hazards.push(z); if (!away() && !game.flyer.cage && game.flyer.mode !== 'down') { alarm(z.info.name, h.kind === 'rivals' ? 'Dodge them, or knock them down with poop' : 'Get out of the way'); sound.chime([988, 740, 988, 740], 0.09); } }
 let alarmT; function alarm(a, b, ms = 4200) { const e = $('alarm'); e.children[0].textContent = a; e.children[1].textContent = b; e.classList.add('show'); clearTimeout(alarmT); alarmT = setTimeout(() => e.classList.remove('show'), ms); }
 const feathers = p => game.specks.add(p, new THREE.Vector3(0, 3, 0), 5, 0.13, 2.6, 14, 2);
+function ravenDown(m) { // someone's poop found a rival bird
+  const h = game.hazards.find(h => h.id === m.h), p = h?.drop(m.i), me = m.id === net.id; game.arena.settle(m.id, 'r' + m.i, true); if (!p) return; const v = hear(p); feathers(p); sound.splat(Math.max(v.vol, me ? 0.45 : 0)); sound.call([240, 0.3, 'croak'], Math.max(v.vol, me ? 0.3 : 0)); if (me) { sound.chime([659, 880], 0.1); toast('Got one! That rival is out of the way.', 2600); }
+}
+/** A poop on its way down can take a rival bird with it. */
+function ravenCheck() {
+  const h = game.hazards.find(h => h.kind === 'rivals' && h.group.visible); if (!h) return; for (const d of game.poop.air) { if (d.id !== net.id || d.used) continue; const at = d.m.position, was = d.seen || at.clone(), mid = was.clone().add(at).multiplyScalar(0.5), i = h.parts.findIndex(p => !p.fall && !p.gone && Math.min(p.pos.distanceTo(at), p.pos.distanceTo(mid)) < 4); d.seen = at.clone(); if (i >= 0) { d.used = true; net.send({ t: 'raven', h: h.id, i }); } }
+}
 const hazardFx = {
+  thud: p => game.specks.add(p, new THREE.Vector3(0, 5, 0), 5, 0.3, 1, 10, 8),
   boom: (p, r) => { game.specks.add(p, new THREE.Vector3(0, 14, 0), 20 + r * 5, 0.5 + r * 0.3, 1.5, 18, 10); const d = p.distanceTo(game.flyer.pos); sound.bonk(clamp(0.3 - d / 1500, 0, 0.25), 0.4); },
   smoke: (p, r) => game.specks.add(p, new THREE.Vector3(0, 2, 0), 2.5, r * 0.45, 1.4, 1, -1),
 };
 function obstacles(t, dt) {
-  const g = game, f = g.flyer; let warn = null;
+  const g = game, f = g.flyer; let warn = null; ravenCheck();
   g.hazards = g.hazards.filter(h => {
     const T = t - h.at; if (T < -h.info.before) { h.group.visible = false; return true; } h.group.visible = true; const on = h.update(T, dt, t, world.off, world, hazardFx);
     if (f.mode === 'fly' && !f.safe && !f.cage) { if (h.touches(f.pos, 0.55)) { f.crash(DOWN); g.replay.fell(net.id, performance.now() / 1000); net.send({ t: 'crash', id: h.id }); feathers(f.pos); sound.bonk(0.3, 0.7); sound.call(voiceOf(g.me.look), 0.5); g.by = h.info.by; h.done = true; $('alarm').classList.remove('show'); } } else for (const p of h.parts) p.was = null;
@@ -534,7 +547,7 @@ function flyFrame(dt, now) {
   g.terrain.update(camera); g.clouds.update(camera.position); post.final.uniforms.uRush.value = calm ? 0 : ss(f.speed, 70, 160);
   for (const b of g.birds.values()) { const h = hear(b.root.position); voice.place(b.id, h.d, h.pan); }
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x + world.off.x), r(f.pos.y), r(f.pos.z + world.off.z), r(f.yaw), r(f.pitch), r(f.roll), f.mode === 'down' ? 0 : r(f.speed), r(f.flap), r(f.tuck)] }); }
-  const ready = poopWait() === 0 && f.mode === 'fly', shot = ready ? predict(world, g.me.root.position, g.lob != null ? lobVelocity(f, g.lob) : dropVelocity(f)) : null, aim = g.lobAt = shot?.hit, beast = aim && !f.cage && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && !f.cage && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(ready && (!f.cage || g.lob != null), aim, open); g.arena.update(dt, t, world.off, camera.position, id => id === net.id ? g.me.root.position : g.birds.get(id)?.root.position, g.specks); g.poop.update(dt, camera.position); g.hats.update(dt, world, f.pos, g.targets.all); const labels = g.beasts.update(dt, t, world, camera, W, H, beast, beastFx), snack = g.snacks.it; if (g.snacks.update(dt, t, world.off, camera, W, H, f.mode === 'fly' ? f.pos : null, crumbs) && t - (snack.asked || -9) > 1) { snack.asked = t; net.send({ t: 'eat', id: snack.id }); } if (snack?.label) labels.push(snack.label); g.targets.update(camera, W, H, target, labels);
+  const ready = poopWait() === 0 && f.mode === 'fly', shot = ready ? predict(world, g.me.root.position, g.lob != null ? lobVelocity(f, g.lob) : dropVelocity(f)) : null, aim = g.lobAt = shot?.hit, beast = aim && !f.cage && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && !f.cage && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(ready && (!f.cage || g.lob != null), aim, open); g.arena.update(dt, t, world.off, camera.position, id => id === net.id ? g.me.root.position : typeof id === 'string' ? g.hazards.find(h => h.kind === 'rivals')?.parts[+id.slice(1)]?.pos : g.birds.get(id)?.root.position, g.specks); g.poop.update(dt, camera.position); g.hats.update(dt, world, f.pos, g.targets.all); const labels = g.beasts.update(dt, t, world, camera, W, H, beast, beastFx), snack = g.snacks.it; if (g.snacks.update(dt, t, world.off, camera, W, H, f.mode === 'fly' ? f.pos : null, crumbs) && t - (snack.asked || -9) > 1) { snack.asked = t; net.send({ t: 'eat', id: snack.id }); } if (snack?.label) labels.push(snack.label); g.targets.update(camera, W, H, target, labels);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - Math.min(1, cd / g.reload)); }
   hud(t); post.render(g.scene, camera);
   const filming = g.poop.film(poopCam, dt), label = $('poopCam'); label.classList.toggle('show', !!filming);

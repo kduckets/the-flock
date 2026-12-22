@@ -1,5 +1,5 @@
 // How 3D buildings look around the world, and which spots have a hand-made model instead. Shared by browser and server.
-export const CITY_ZOOM = 14, CITY_VERSION = 2; // raise the version when what is left out of the map changes
+export const CITY_ZOOM = 14, CITY_VERSION = 3; // raise the version when what is left out of the map changes
 /** Landmarks a plain block would ruin. `reach` = metres from the middle that count as hitting a wide one. `clear` = metres of map buildings to leave out around each. */
 export const MODELS = [
   { kind: 'liberty', lat: 40.68925, lon: -74.0445, clear: 75 },
@@ -22,10 +22,17 @@ export const MODELS = [
   { kind: 'needle', lat: 47.6205, lon: -122.34932, clear: 45, az: 0, landmark: /^Space Needle/ },
   { kind: 'cntower', lat: 43.64257, lon: -79.38708, clear: 45, az: 17, landmark: /^CN Tower/ },
   { kind: 'arch', reach: 100, lat: 38.62456, lon: -90.185, clear: 115, az: 17.6, landmark: /^Gateway Arch/ },
+  { kind: 'fenway', reach: 85, lat: 42.3465, lon: -71.0972, clear: 118, az: 180, landmark: /^Fenway Park$/ },
+  { kind: 'harrisons', lat: 42.68003, lon: -71.12442, clear: 17, az: 240 },
   { kind: 'obelisk', lat: 38.88948, lon: -77.03524, clear: 25, az: 0, landmark: /^Washington Monument/ },
   { kind: 'sagrada', reach: 48, lat: 41.4036, lon: 2.17436, clear: 62, az: 135, name: 'Sagrada Família', landmark: /Sagrada Fam|Expiatory Church of the Holy Family/ },
   { kind: 'basil', lat: 55.75251, lon: 37.62307, clear: 42, az: 60, landmark: /^(St\.|Saint) Basil/ },
   { kind: 'burj', reach: 45, lat: 25.1412, lon: 55.18555, clear: 70, az: 140, name: 'Burj Al Arab', landmark: /Burj Al Arab/ },
+];
+/** Places the encyclopedias missed, with their own fixed points. */
+export const LOCALS = [
+  { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 10000 },
+  { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 1000000 },
 ];
 /** How far a point is from a landmark; bridges are measured from the nearest point along them. */
 export const apart = (l, x, z) => { let dx = x - l.x, dz = z - l.z; if (l.half) { const s = Math.sin(l.az * Math.PI / 180), c = -Math.cos(l.az * Math.PI / 180), k = Math.max(-l.half, Math.min(l.half, dx * s + dz * c)); dx -= s * k; dz -= c * k; } return Math.hypot(dx, dz); };
