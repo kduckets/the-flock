@@ -4,7 +4,7 @@ services:
     name: the-flock
     runtime: node
     plan: free
-    region: oregon # or: ohio, virginia, frankfurt, singapore. Pick the one nearest your friends before the first deploy.
+    region: virginia # closest Render region to North Andover, MA. Others: ohio, oregon, frankfurt, singapore. Hard to change after the first deploy.
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
