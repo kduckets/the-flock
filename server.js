@@ -161,7 +161,8 @@ async function drop(flock, me, m) {
   let mult = 1, trick = null; const b = me.trick && TRICK_BONUS[me.trick.k];
   if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
   cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
-  const [h] = await Promise.all([targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), new Promise(r => setTimeout(r, time * 1000))]);
+  const round = scores.round(flock.name), [h] = await Promise.all([targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), new Promise(r => setTimeout(r, time * 1000))]);
+  if (scores.round(flock.name) !== round) return; // that flight is over
   const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
   const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: me.where || place.name };
   const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, ...e, mark: h.kind === 'landmark' ? h.key : undefined, by: owner?.name || me.bird.name });
@@ -185,7 +186,8 @@ function launch(f, me, m) {
 /** Where a stricken bird came down, and what that costs. */
 async function landed(f, me, m) {
   if (!(me.down > Date.now()) || !me.falling || !Number.isFinite(m.x) || !Number.isFinite(m.z) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 600) return; const by = me.falling; me.falling = null;
-  const h = await targets.hit(f.place, m.x, m.z, str(m.ground, 8), () => 1), { lost, total } = scores.lose(f.name, me.pid, me.bird, { what: h.what, kind: 'crash', by, base: h.pts, pts: h.pts, place: me.where || f.place.name });
+  const round = scores.round(f.name), h = await targets.hit(f.place, m.x, m.z, str(m.ground, 8), () => 1); if (scores.round(f.name) !== round) return;
+  const { lost, total } = scores.lose(f.name, me.pid, me.bird, { what: h.what, kind: 'crash', by, base: h.pts, pts: h.pts, place: me.where || f.place.name });
   cast(f, { t: 'crashed', id: me.id, what: h.what, kind: h.kind, by, worth: h.pts, lost, total });
 }
 
@@ -224,6 +226,7 @@ wss.on('connection', (ws, req) => {
           if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k) }; flock.route = cleanRoute(m.resume.route);
         }
         if (!flock.place || me.flying) return;
+        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) scores.newRound(flock.name); // first bird up starts a round; reconnecting does not
         me.bird = cleanBird(m.bird); me.flying = true; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, down: Math.max(0, (c.down || 0) - Date.now()) }));

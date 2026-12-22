@@ -97,3 +97,4 @@ dialog { border: 0; padding: 0; background: none; margin: auto; max-width: none;
 @media (max-width: 760px) { #alarm { top: 172px; } #warning.down { bottom: 290px; } }
 @media (max-height: 500px) { #alarm { top: 92px; padding: 6px 18px 8px; } #warning.down { bottom: 110px; } }
 @media (max-width: 440px) { .dock { max-width: calc(100vw - 12px); } .dock button { width: calc((100vw - 28px) / 7); min-width: 0; padding-inline: 0; font-size: 10.5px; } #warning.down { bottom: 262px; } }
+.log li.round { justify-content: center; border: 0; padding: 18px 10px 6px; font-weight: 800; }

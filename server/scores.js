@@ -16,13 +16,16 @@ export class Scores {
       try {
         let raw; if (this.redis) raw = await this.#ask(['GET', 'the-flock:scores']); else { try { raw = await fs.readFile(this.file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
         const old = raw ? JSON.parse(raw) : {}; // merge, in case someone scored while this was loading
-        for (const [name, f] of Object.entries(old)) { const now = this.flocks[name]; if (!now) { this.flocks[name] = f; continue; } for (const [id, p] of Object.entries(f.players)) { const q = now.players[id]; if (!q) now.players[id] = p; else { q.total += p.total; q.drops += p.drops; if (p.crashes) q.crashes = (q.crashes || 0) + p.crashes; if (p.best && p.best.pts > (q.best?.pts || 0)) q.best = p.best; } } now.claims = { ...now.claims, ...f.claims }; now.log = [...now.log, ...f.log].slice(0, LOG); }
+        for (const [name, f] of Object.entries(old)) { const now = this.flocks[name]; if (!now) { this.flocks[name] = f; continue; } if (now.round) { now.log = [...now.log, ...f.log].slice(0, LOG); continue; } now.round = f.round; for (const e of now.log) e.round = f.round; for (const [id, p] of Object.entries(f.players)) { const q = now.players[id]; if (!q) now.players[id] = p; else { q.total += p.total; q.drops += p.drops; if (p.crashes) q.crashes = (q.crashes || 0) + p.crashes; if (p.best && p.best.pts > (q.best?.pts || 0)) q.best = p.best; } } now.claims = { ...now.claims, ...f.claims }; now.log = [...now.log, ...f.log].slice(0, LOG); }
         for (const f of Object.values(this.flocks)) { f.claims ||= {}; for (const [pid, p] of Object.entries(f.players)) { for (const key of Object.keys(p.hits || {})) if (/^Q\d+$/.test(key)) f.claims[key] ||= { pid, name: p.name }; delete p.hits; } } // scores from before places could be claimed
         this.loaded = true; if (this.dirty) this.#later(); return;
       } catch (e) { console.warn('Scores could not be loaded, retrying:', e.message); await new Promise(r => setTimeout(r, wait).unref()); }
     }
   }
   #flock(name) { return this.flocks[name] ||= { players: {}, log: [], claims: {}, t: Date.now() }; }
+  /** A new flight: everyone is back on zero and every place is up for grabs. The splat log is kept. */
+  newRound(flock) { const f = this.#flock(flock); f.players = {}; f.claims = {}; f.round = f.t = Date.now(); this.dirty = true; this.#later(); }
+  round(flock) { return this.flocks[flock]?.round; }
   claims(flock) { return this.flocks[flock]?.claims || {}; }
   /** Whoever lands first owns the spot. Returns the earlier owner, or null if this player just claimed it. */
   claim(flock, pid, name, { key, spot }) {
@@ -38,7 +41,7 @@ export class Scores {
   add(flock, pid, bird, e) {
     const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }; f.t = Date.now();
     p.name = bird.name; p.species = bird.species; p.total += e.pts; p.drops++; if (e.pts > (p.best?.pts || 0)) p.best = { what: e.what, pts: e.pts };
-    f.log.unshift({ t: Date.now(), pid, name: bird.name, ...e }); f.log.length = Math.min(f.log.length, LOG);
+    f.log.unshift({ t: Date.now(), round: f.round, pid, name: bird.name, ...e }); f.log.length = Math.min(f.log.length, LOG);
     const ids = Object.keys(f.players); if (ids.length > PLAYERS) delete f.players[ids.sort((a, b) => f.players[a].total - f.players[b].total).find(i => i !== pid)];
     const names = Object.keys(this.flocks); if (names.length > FLOCKS) delete this.flocks[names.sort((a, b) => this.flocks[a].t - this.flocks[b].t)[0]];
     this.dirty = true; this.#later(); return p.total;
@@ -46,10 +49,10 @@ export class Scores {
   /** A crash costs whatever the ground it hit is worth, but never takes anyone below zero. Returns what was lost. */
   lose(flock, pid, bird, e) {
     const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }, lost = Math.min(p.total, e.pts); f.t = Date.now(); p.name = bird.name; p.species = bird.species; p.total -= lost; p.crashes = (p.crashes || 0) + 1;
-    f.log.unshift({ t: Date.now(), pid, name: bird.name, ...e, pts: -lost }); f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { lost, total: p.total };
+    f.log.unshift({ t: Date.now(), round: f.round, pid, name: bird.name, ...e, pts: -lost }); f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { lost, total: p.total };
   }
   total(flock, pid) { return this.flocks[flock]?.players[pid]?.total || 0; }
-  view(flock) { const f = this.flocks[flock]; return { players: Object.entries(f?.players || {}).map(([pid, { name, species, total, drops, best }]) => ({ pid, name, species, total, drops, best })).sort((a, b) => b.total - a.total).slice(0, 100), log: (f?.log || []).slice(0, 200) }; }
+  view(flock) { const f = this.flocks[flock]; return { round: f?.round, players: Object.entries(f?.players || {}).map(([pid, { name, species, total, drops, best }]) => ({ pid, name, species, total, drops, best })).sort((a, b) => b.total - a.total).slice(0, 100), log: (f?.log || []).slice(0, 200) }; }
   #later() { if (this.loaded) this.timer ||= setTimeout(() => { this.timer = null; this.save(); }, 1500); }
   async save() { // never writes before the old scores are safely in memory
     if (!this.loaded || !this.dirty) return; this.dirty = false; const body = JSON.stringify(this.flocks);
