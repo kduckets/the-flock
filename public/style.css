@@ -145,3 +145,8 @@ body:has(#battle.show) #help { opacity: 0; }
 body:has(#battle.show) #toast { top: 122px; }
 @media (max-width: 760px) { body:has(#battle.show) #toast { top: 258px; } }
 @media (max-height: 500px) { body:has(#battle.show) #toast { top: 84px; } }
+
+.picked { flex-wrap: wrap; } .picked .row { order: 1; } @media (min-width: 761px) { .picked > div:first-child { flex: 1; } #teamsRow { order: 2; padding-top: 12px; border-top: 1px solid rgb(12 34 66 / .12); } }
+@media (max-width: 760px) { .picked { flex-wrap: nowrap; } }
+#teamsRow { flex-basis: 100%; font-size: 15px; } #teamsRow[hidden] { display: none; } @media (max-width: 760px) { #teamsRow { flex-basis: auto; } }
+#teamsRow small { display: block; font-size: 13px; font-weight: 500; opacity: .75; }

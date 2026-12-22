@@ -125,10 +125,10 @@ $('design').onsubmit = async e => {
   if (wantMic) { try { await voice.enable(); } catch (e) { console.warn('mic', e.name, e.message); wantMic = false; toast(`${await voice.trouble(e)} You can still listen.`, 14000); } micState(); }
 };
 $('back').onclick = $('waitBack').onclick = () => { if (picking) return stopPicking(); ready = false; net.send({ t: 'unready' }); stage('design'); };
-$('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.send({ t: picking ? 'move' : 'place', place: globe.selected }); } };
+$('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.send({ t: picking ? 'move' : 'place', place: globe.selected, teams: $('teams').checked }); } };
 $('winPick').onclick = () => { // anyone past the goal opens the globe while their bird flies on with the flock
   if (!game || picking) return; picking = true; trickMenu(false); board.close(); if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); globe.selected = null; globe.custom.v = null; for (const q of globe.pins) q.el.classList.remove('on'); $('fly').disabled = true; $('pickName').textContent = 'Nowhere yet'; $('pickNote').textContent = 'Choose a spot on the globe';
-  $('chooseTitle').textContent = 'Where to next?'; $('chooseText').textContent = 'The whole flock goes with you, and everyone starts again on zero.'; $('back').textContent = 'Not yet'; stage('choose');
+  $('teamsRow').hidden = true; $('chooseTitle').textContent = 'Where to next?'; $('chooseText').textContent = 'The whole flock goes with you, and everyone starts again on zero.'; $('back').textContent = 'Not yet'; stage('choose');
 };
 $('winStay').onclick = () => { offer(false); net.send({ t: 'stay' }); toast('Staying here. Use Change location whenever you like.', 6000); };
 $('relocate').onclick = () => { $('relocate').blur(); offer(false); $('winPick').click(); };
@@ -151,7 +151,7 @@ function route() { // decide which lobby screen fits the state of the flock
   if (!ready) return stage('design');
   if (room.place) { $('waitTitle').textContent = room.place.name; $('waitText').textContent = moved ? `${moved}Everyone starts again on zero.` : 'Shaping the mountains and finding the wind…'; $('waitBack').style.display = 'none'; stage('wait'); return enter(); }
   $('waitBar').parentNode.style.display = 'none'; $('waitBack').style.display = '';
-  if (room.chooser === net.id) { if (globe.selected) $('fly').disabled = false; stage('choose'); }
+  if (room.chooser === net.id) { $('teamsRow').hidden = false; if (globe.selected) $('fly').disabled = false; stage('choose'); }
   else { $('waitTitle').textContent = `${room.chooserName || 'Someone'} is choosing where to fly`; $('waitText').textContent = 'They got here first. You take off together as soon as they decide.'; stage('wait'); }
 }
 function prepare(place, off) { // start loading as soon as the destination is known, even while people are still dressing
@@ -355,7 +355,7 @@ function readInput() {
 }
 function goBack() {
   const f = game.flyer; if (f.mode !== 'fly') return; f.idle = 0; if (f.cage) return toast('No way out until the battle is over', 2200);
-  if (f.orbit) { f.homing = false; f.auto = !f.auto; return toast(f.auto ? 'Circling the cage. Steer any time to take over.' : 'You have control', 3000); }
+  if (f.orbit) { f.homing = false; f.auto = true; return toast('Circling the cage. Steer any time to take over.', 3000); }
   if (f.homing) { f.homing = false; f.auto = false; return toast('You have control'); }
   if (!f.flock?.to) return toast(game.birds.size ? 'Your friends are on the ground. Try again in a moment.' : "You're flying solo, so there's no flock to go back to. Invite someone!");
   f.homing = f.auto = true; if (f.dist > 170) toast(`Flying you back to ${f.flock.label === 'Flock' ? 'the flock' : f.flock.label}. Steer any time to take over.`, 5000);
@@ -450,15 +450,16 @@ function struck(m) {
   if (m.blocked) { sound.chime([1175, 1568], 0.06); if (me || own) toast(own ? 'Your shield took it' : `${name(m.to)}'s shield took it`, 1800); return; }
   if (own && m.battle) g.flyer.slide = (Math.random() < 0.5 ? -1 : 1) * 55; // knocked aside
   if (m.truce && me) return toast(`${name(m.to)} is having a breather. Try again in a bit.`, 3500); if (!m.battle) return; const n = m.battle.sides.find(s => s.id === m.to).got;
+  if (m.out && m.battle.sides.length === 2) return; // the result says it all
   if (m.out) { sound.chime(own ? [523, 440, 349] : [784, 988, 1175], 0.08); toast(own ? "You're out! Fly where you like, or stay and watch." : me ? `You knocked out ${name(m.to)}!` : `${name(m.to)} is out`, own ? 5000 : 2600); if (own && g.flyer.cage) knockedOut(); return; }
   if (me) { sound.chime([659, 880], 0.1); toast(`You hit ${name(m.to)}. ${HITS - n} to go!`, 2400); } else if (own) toast(`${name(m.id)} hit you. ${HITS - n} more and you're out!`, 2600);
 }
 function battle({ battle: b, again }) {
   const g = game, f = g.flyer, me = b.sides.find(s => s.id === net.id), o = world.off; g.arena.set(b); for (const s of b.sides) { const q = g.birds.get(s.id); if (q) q.downUntil = 0; }
-  if (!me || me.out) { if (!again) { toast('A poop battle has started! Press To flock to go and watch.', 6000); sound.chime([392, 494, 587], 0.09); } return; }
+  if (!me || me.out) { if (!again) { toast(b.sides.length === 2 ? `${b.sides[0].name} and ${b.sides[1].name} are in a poop battle! Fling poop at either one to join in.` : 'A poop battle has started! Press To flock to go and watch.', 6000); sound.chime([392, 494, 587], 0.09); } return; }
   const left = b.at + READY - flockTime(), k = corner(b, net.id), fly = again && left < FACE ? 0.6 : Math.max(0.3, left - FACE); hold = null; g.rapid = 0; g.counted = null; f.orbit = null; board.close(); trickMenu(false); $('alarm').classList.remove('show');
   f.cageIn({ pos: new THREE.Vector3(b.x - o.x, b.y, b.z - o.z), r: b.r }, { pos: new THREE.Vector3(k.x - o.x, k.y, k.z - o.z), yaw: k.yaw }, fly, Math.max(0, left - fly)); g.reload = READY; g.poopAt = performance.now() + Math.max(0, left) * 1000;
-  if (!again) { alarm(`You're on the ${TEAMS[me.team].toLowerCase()} team!`, `${HITS} hits and you're out. Last team flying takes the points.`, Math.max(800, (left - 3) * 1000)); sound.chime([392, 392, 523, 659, 784], 0.11); }
+  if (!again) { const duo = b.sides.length === 2; alarm(duo ? `Poop battle with ${b.sides.find(s => s !== me).name}!` : `You're on the ${TEAMS[me.team].toLowerCase()} team!`, duo ? `First to land ${HITS} hits takes all the points.` : `${HITS} hits and you're out. Last team flying takes the points.`, Math.max(800, (left - 3) * 1000)); sound.chime([392, 392, 523, 659, 784], 0.11); }
 }
 function knockedOut() { const g = game; g.flyer.knockedOut(); hold = null; g.rapid = 0; g.reload = COOLDOWN; g.poopAt = performance.now(); }
 function grabbed(m) {
@@ -478,16 +479,16 @@ function battleOver(m) {
   const el = $('splat'), [a, p, y] = el.children, n = Math.abs(row?.got || 0); a.textContent = won ? (one ? `You beat ${other}!` : 'Your team won!') : one ? `${champ} beat you` : `${champ} won`; p.textContent = n ? `${won ? '+' : '−'}${fmt(n)}` : won ? 'They had no points to take' : 'You had nothing to lose'; y.textContent = n ? (won ? (one ? 'Every point they had is yours' : 'Your share of their points') : 'They took every point you had') : ''; el.className = won ? 'show big' : 'show loss'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 6500);
   sound.chime(won ? [523, 659, 784, 1046, 1318, 1568] : [440, 370, 311, 262], 0.11);
 }
-function lastOut(m) { const t = performance.now() / 1000; if (m.last) replay(m.last, 'was the last one out', 12000, [{ kind: 'bird', from: t - 1.3, to: t + 0.7, rate: 0.6, far: 8 }]); }
+function lastOut(m) { const t = performance.now() / 1000; if (m.last) replay(m.last, m.rows.length === 2 ? 'lost a poop battle' : 'was the last one out', 12000, [{ kind: 'bird', from: t - 1.3, to: t + 0.7, rate: 0.6, far: 8 }]); }
 /** One team's half of the score panel: every bird, and the lives it has left. */
 function teamPanel(e, b, team) {
-  const all = b.sides.filter(s => s.team === team), mine = all.some(s => s.id === net.id); e.className = TEAMS[team].toLowerCase(); e.firstElementChild.textContent = mine ? 'Your team' : `${TEAMS[team]} team`; const box = e.lastElementChild; box.textContent = '';
-  for (const s of all) { const q = document.createElement('em'), left = s.out ? 0 : HITS - s.got; q.className = `${s.out ? 'out' : ''} ${s.id === net.id ? 'me' : ''}`; q.setAttribute('aria-label', `${s.name}: ${left} of ${HITS} lives left`); for (let k = 0; k < HITS; k++) { const i = document.createElement('i'); if (k < left) i.className = 'on'; q.append(i); } if (all.length <= 3) { const n = document.createElement('small'); n.textContent = s.id === net.id ? 'You' : s.name; q.append(n); } box.append(q); }
+  const all = b.sides.filter(s => s.team === team), mine = all.some(s => s.id === net.id); e.className = TEAMS[team].toLowerCase(); e.firstElementChild.textContent = b.sides.length === 2 ? (mine ? 'You' : all[0].name) : mine ? 'Your team' : `${TEAMS[team]} team`; const box = e.lastElementChild; box.textContent = '';
+  for (const s of all) { const q = document.createElement('em'), left = s.out ? 0 : HITS - s.got; q.className = `${s.out ? 'out' : ''} ${s.id === net.id ? 'me' : ''}`; q.setAttribute('aria-label', `${s.name}: ${left} of ${HITS} lives left`); for (let k = 0; k < HITS; k++) { const i = document.createElement('i'); if (k < left) i.className = 'on'; q.append(i); } if (all.length <= 3 && b.sides.length > 2) { const n = document.createElement('small'); n.textContent = s.id === net.id ? 'You' : s.name; q.append(n); } box.append(q); }
 }
 /** Teams, lives and countdown for the match this bird is in, or one it is watching. */
 function battleHud(t) {
-  const g = game, f = g.flyer, o = world.off, b = g.arena.live[0], near = b && (f.cage || g.arena.side(net.id) || Math.hypot(b.x - o.x - f.pos.x, b.z - o.z - f.pos.z) < 700 + b.r), el = $('battle'), wait = b ? b.at + READY - t : 0; el.classList.toggle('show', !!near); document.body.classList.toggle('caged', !!f.cage);
-  if (!f.cage) f.orbit = b ? { pos: new THREE.Vector3(b.x - o.x, b.y, b.z - o.z), r: b.r } : null;
+  const g = game, f = g.flyer, o = world.off, live = g.arena.live, far = b => Math.hypot(b.x - o.x - f.pos.x, b.z - o.z - f.pos.z), b = g.arena.of(net.id) || live.find(b => b.sides.some(s => s.id === net.id)) || live.sort((p, q) => far(p) - far(q))[0], near = b && (f.cage || g.arena.side(net.id) || Math.hypot(b.x - o.x - f.pos.x, b.z - o.z - f.pos.z) < 700 + b.r), el = $('battle'), wait = b ? b.at + READY - t : 0; el.classList.toggle('show', !!near); document.body.classList.toggle('caged', !!f.cage);
+  if (!f.cage) f.orbit = b && (g.arena.side(net.id) || ![...g.birds.values()].some(q => !q.stale && !g.arena.of(q.id))) ? { pos: new THREE.Vector3(b.x - o.x, b.y, b.z - o.z), r: b.r } : null;
   if (near) { const mine = g.arena.side(net.id)?.team || 0, key = JSON.stringify([b.id, b.sides, mine]); if (el.key !== key) { el.key = key; teamPanel(el.children[0], b, mine); teamPanel(el.children[2], b, 1 - mine); roster(); } } else if (el.key) { el.key = null; roster(); }
   const n = near && wait > -0.9 && wait <= 3 ? (wait > 0 ? String(Math.ceil(wait)) : 'Go!') : '', c0 = $('count'); if (g.counted !== n) { g.counted = n; c0.textContent = n; c0.classList.remove('pop'); if (n) { void c0.offsetWidth; c0.classList.add('pop'); sound.chime(n === 'Go!' ? [784, 1046] : [523], 0.12); } }
   if (b && f.cage && f.mode === 'fly' && wait < 0) reachFor(b);

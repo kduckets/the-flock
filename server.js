@@ -229,7 +229,7 @@ function clearPlace(flock) {
 }
 /** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
 function move(flock, me, p) {
-  clearPlace(flock); flock.place = { ...p, start: Date.now() }; scores.newRound(flock.name); targets.landmarks(p);
+  const teams = !!flock.place?.teams; clearPlace(flock); flock.place = { ...p, start: Date.now(), teams }; scores.newRound(flock.name); targets.landmarks(p);
   for (const c of flock.clients.values()) { c.moving = c.flying || c.moving; c.flying = false; c.last = c.falling = c.trick = null; c.down = 0; }
   cast(flock, { t: 'moving', name: me.bird.name, id: me.id, place: flock.place }); pushLobby(flock);
 }
@@ -329,14 +329,14 @@ wss.on('connection', (ws, req) => {
       case 'place': {
         if (chooser(flock) !== me) return;
         const p = cleanPlace(m.place); if (!p) return;
-        flock.place = { ...p, start: Date.now() }; targets.landmarks(p);
+        flock.place = { ...p, start: Date.now(), teams: !!m.teams }; targets.landmarks(p); // teams: whole-flock cage matches instead of one on one
         return pushLobby(flock);
       }
       case 'join': {
         if (m.resume && m.hidden && !flock.place && chooser(flock)) return send(me, { t: 'ended' }); // a forgotten tab waking up must not take over someone's fresh start
         if (m.resume && !flock.place) { // server restarted or everyone dropped: carry on where we were
           const p = cleanPlace(m.resume);
-          if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k) }; flock.route = cleanRoute(m.resume.route);
+          if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k), teams: !!m.resume.teams }; flock.route = cleanRoute(m.resume.route);
         }
         if (!flock.place || me.flying) return;
         const { lat, lon, start } = m.resume || {}, old = m.resume ? lat !== flock.place.lat || lon !== flock.place.lon || Number.isFinite(start) && start !== flock.place.start : Number.isFinite(m.start) && m.start !== flock.place.start;

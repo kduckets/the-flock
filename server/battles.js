@@ -1,4 +1,4 @@
-// Poop battles: the whole flock in one cage, red against blue, until one team has nobody left. The server decides every hit, so everyone sees the same fight.
+// Poop battles: one on one, or (if whoever started the game chose it) the whole flock in one cage, red against blue, until one side has nobody left. The server decides every hit, so everyone sees the same fight.
 import crypto from 'node:crypto';
 import { HITS, READY, LIMIT, RELOAD, TRUCE, LEFT, GRAB, DODGE, DODGE_REST, DROP_HIT, SIGHT, reach, airtime, loft, room, RALLY, CAGE_GRAB, cageTime, HURT, PERKS, PERK_EVERY, PERK_MAX, PERK_REACH } from '../public/js/battlelist.js';
 import { GRAVITY } from '../public/js/scoring.js';
@@ -66,23 +66,23 @@ export class Battles {
     return false;
   }
   /** The other team, or anyone who was never in this match. Friendly fire and birds that are out do nothing. */
-  #counts(f, b, me, s) { const mine = b.sides.find(o => o.id === me.id); return this.clock(f) >= b.at + READY && (!mine || !mine.out && mine.team !== s.team); }
+  #counts(f, b, me, s) { const mine = b.sides.find(o => o.id === me.id); return this.clock(f) >= b.at + READY && (!mine ? !this.of(f, me) : !mine.out && mine.team !== s.team); }
   hit(f, me, to, via, floor) {
     const b = this.of(f, to), now = Date.now(), say = more => this.cast(f, { t: 'struck', id: me.id, to: to.id, via, ...more });
     if (b) {
       const s = this.side(f, to); if (!this.#counts(f, b, me, s) || now - (to.hurt || 0) < HURT * 1000) return say(); to.hurt = now; if (s.shield) { s.shield = false; return say({ blocked: true, battle: this.view(b) }); }
       if (++s.got >= HITS) { s.out = true; b.last = s.id; } say({ battle: this.view(b), out: s.out }); if (s.out) { this.ready(to); this.#check(f, b, 'hits'); } return;
     }
-    if (f.battles?.length || via !== 'fling') return say(); // one match at a time
-    if (to.truce > now || to.away || me.away) return say({ truce: true }); this.#start(f, me, to, floor); say(); this.cast(f, { t: 'battle', battle: this.view(f.battles[0]), by: me.id });
+    if (this.of(f, me) || f.place.teams && f.battles?.length || via !== 'fling') return say(); // team matches go one at a time
+    if (to.truce > now || to.away || me.away) return say({ truce: true }); this.#start(f, me, to, floor); say(); this.cast(f, { t: 'battle', battle: this.view(f.battles.at(-1)) });
   }
-  /** Everyone nearby is in it. Teams are drawn at random; with an odd number, the bird with the most points gets the spare teammate. */
+  /** One on one unless the flock plays in teams: then everyone nearby is in it. Teams are drawn at random; with an odd number, the bird with the most points gets the spare teammate. */
   #start(f, me, to, floor) {
-    const [, x, y, z] = to.last, all = [...f.clients.values()].filter(c => c === me || c === to || c.flying && !c.away && c.last && Math.hypot(c.last[1] - x, c.last[3] - z) < RALLY);
+    const [, x, y, z] = to.last, all = [...f.clients.values()].filter(c => c === me || c === to || f.place.teams && c.flying && !this.of(f, c) && !c.away && c.last && Math.hypot(c.last[1] - x, c.last[3] - z) < RALLY);
     for (let i = all.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [all[i], all[j]] = [all[j], all[i]]; }
     const pts = c => this.scores.total(f.name, c.pid), top = all.reduce((a, c) => pts(c) > pts(a) ? c : a), big = crypto.randomInt(2), rest = all.filter(c => c !== top), mates = Math.ceil(all.length / 2) - 1, r = room(all.length);
     const low = Number.isFinite(floor) ? Math.min(y + 700, floor + r + 6) : y, n = { id: crypto.randomInt(1e9), at: this.clock(f), x, y: Math.max(y, low), z, r, items: [], sides: [top, ...rest].map((c, i) => ({ id: c.id, pid: c.pid, name: c.bird.name, team: i <= mates ? big : 1 - big, got: 0, gone: 0 })) }; // the cage hangs clear of hills and rooftops
-    for (let i = 0; i < 1 + all.length / 2; i++) this.#add(n); f.battles = [n]; for (const c of all) { c.hurt = c.down = 0; this.ready(c); }
+    for (let i = 0; i < 1 + all.length / 2; i++) this.#add(n); (f.battles ||= []).push(n); for (const c of all) { c.hurt = c.down = 0; this.ready(c); }
   }
   /** Is it over? */
   #check(f, b, how) { const left = [0, 1].map(t => b.sides.filter(s => s.team === t && !s.out).length); if (!left[0] || !left[1]) this.finish(f, b, left[0] ? 0 : left[1] ? 1 : null, how); }
