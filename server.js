@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
+import { HAZARDS, FIRST, GAP, DOWN } from './public/js/hazardlist.js';
+import { groups } from './public/js/groups.js';
 import { toEarth } from './public/js/geo.js';
 import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
 
@@ -152,7 +154,7 @@ const pushLobby = f => cast(f, lobby(f));
 const cooldown = me => Math.max(0, COOLDOWN - (Date.now() - (lastDrop.get(me.pid) || 0)) / 1000);
 /** Someone let go. The server decides what it hit and what that is worth. */
 async function drop(flock, me, m) {
-  const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite); if (!me.flying || !me.last || !ok(m.from) || !ok(m.vel) || !ok(m.hit) || !Number.isFinite(m.time)) return;
+  const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite); if (!me.flying || me.down > Date.now() || !me.last || !ok(m.from) || !ok(m.vel) || !ok(m.hit) || !Number.isFinite(m.time)) return;
   const wait = cooldown(me); if (wait > 0.5) return send(me, { t: 'nopoop', wait });
   const [, x, y, z] = me.last; if (Math.hypot(m.from[0] - x, m.from[1] - y, m.from[2] - z) > 160 || Math.hypot(m.hit[0] - x, m.hit[2] - z) > 2500) return send(me, { t: 'nopoop', wait: 0 });
   const now = Date.now(), place = flock.place, time = Math.min(15, Math.max(0.1, m.time)); lastDrop.set(me.pid, now); if (lastDrop.size > 5000) lastDrop.delete(lastDrop.keys().next().value);
@@ -163,6 +165,28 @@ async function drop(flock, me, m) {
   const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
   const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: me.where || place.name };
   const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, ...e, mark: h.kind === 'landmark' ? h.key : undefined, by: owner?.name || me.bird.name });
+}
+
+/* Obstacles. The server decides when and what; one player's game works out where, since it knows the land and the route. */
+const every = Number(process.env.HAZARD_SECONDS) || 0, between = ([a, b]) => (every || a + Math.random() * (b - a)) * 1000, flockClock = f => (Date.now() - f.place.start) / 1000;
+setInterval(() => {
+  const now = Date.now(); for (const f of flocks.values()) {
+    const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.hazardAt = null; continue; }
+    f.hazardAt ||= now + between(FIRST); if (now < f.hazardAt) continue;
+    const g = groups(up.map(c => ({ c, x: c.last[1], z: c.last[3] }))).all[0], who = g[Math.floor(Math.random() * g.length)].c, kinds = Object.keys(HAZARDS).filter(k => k !== f.lastKind);
+    f.scout = { n: crypto.randomInt(1e9), id: who.id, kind: kinds[crypto.randomInt(kinds.length)], seed: 1 + crypto.randomInt(1e9) }; f.hazardAt = now + 6000; // ask someone else if this player does not answer
+    send(who, { t: 'scout', n: f.scout.n, kind: f.scout.kind });
+  }
+}, 1000);
+function launch(f, me, m) {
+  const s = f.scout, clock = f.place && flockClock(f); if (!s || s.n !== m.n || s.id !== me.id || !me.last || ![m.x, m.y, m.z, m.yaw, m.v, m.at].every(Number.isFinite) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 2000 || Math.abs(m.y) > 5000 || m.at < clock + 4 || m.at > clock + 16) return;
+  f.scout = null; f.lastKind = s.kind; f.hazardAt = Date.now() + between(GAP); f.hazard = { id: s.n, kind: s.kind, seed: s.seed, x: m.x, y: m.y, z: m.z, yaw: m.yaw, v: Math.min(120, Math.max(0, m.v)), at: m.at }; cast(f, { t: 'hazard', h: f.hazard });
+}
+/** Where a stricken bird came down, and what that costs. */
+async function landed(f, me, m) {
+  if (!(me.down > Date.now()) || !me.falling || !Number.isFinite(m.x) || !Number.isFinite(m.z) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 600) return; const by = me.falling; me.falling = null;
+  const h = await targets.hit(f.place, m.x, m.z, str(m.ground, 8), () => 1), { lost, total } = scores.lose(f.name, me.pid, me.bird, { what: h.what, kind: 'crash', by, base: h.pts, pts: h.pts, place: me.where || f.place.name });
+  cast(f, { t: 'crashed', id: me.id, what: h.what, kind: h.kind, by, worth: h.pts, lost, total });
 }
 
 wss.on('connection', (ws, req) => {
@@ -202,7 +226,7 @@ wss.on('connection', (ws, req) => {
         if (!flock.place || me.flying) return;
         me.bird = cleanBird(m.bird); me.flying = true; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
-        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last }));
+        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, down: Math.max(0, (c.down || 0) - Date.now()) }));
         send(me, { t: 'joined', place: flock.place, route: flock.route || null, birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
         Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted }, me);
@@ -218,6 +242,12 @@ wss.on('connection', (ws, req) => {
         if (!me.flying || !me.last || ![m.x, m.z, m.yaw].every(Number.isFinite) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 400 || Date.now() - (flock.routed || 0) < 2500) return;
         flock.routed = Date.now(); flock.route = { x: m.x, z: m.z, yaw: m.yaw, t: (Date.now() - flock.place.start) / 1000 }; return cast(flock, { t: 'route', route: flock.route });
       }
+      case 'hazard': return launch(flock, me, m);
+      case 'crash': { // each game decides whether its own bird was hit; the server checks that the obstacle was there
+        const h = flock.hazard, T = h && flockClock(flock) - h.at; if (!me.flying || !h || h.id !== m.id || me.down > Date.now() || T < -HAZARDS[h.kind].before - 1 || T > HAZARDS[h.kind].after + 1) return;
+        me.down = Date.now() + DOWN * 1000; me.falling = HAZARDS[h.kind].by; return cast(flock, { t: 'down', id: me.id, by: me.falling }, me);
+      }
+      case 'landed': return landed(flock, me, m).catch(e => console.warn('landed', e.message));
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) cast(flock, { t: 'call', id: me.id }, me); return;
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();

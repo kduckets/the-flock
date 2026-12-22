@@ -60,6 +60,16 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 - **No majority** (two birds apart, or two against two) means nobody is pulled back.
 - New arrivals join beside whoever is already flying.
 
+## Obstacles
+
+Every couple of minutes something crosses the flock's path: balloons, a helicopter, a plane, rival birds, a falling satellite or meteors. Everyone sees the same thing at the same moment.
+
+- Getting hit means a crash landing and 30 seconds on the ground, then the wind carries you back to the flock.
+- A crash costs what the spot you land on is worth, but never takes you below zero.
+- Birds on autopilot can be hit too. A tab in the background can't.
+
+Timing is in `public/js/hazardlist.js`; the paths and models are in `public/js/hazards.js`. `HAZARD_SECONDS=20 npm start` sends one every 20 seconds, for trying them out.
+
 ## How it fits together
 
 - `server.js`: static files, tile cache, flock state, voice introductions

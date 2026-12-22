@@ -59,6 +59,7 @@ export class Flyer {
   /** Where this bird belongs: with the geese if they are around, otherwise beside the group's leader. */
   station(t, slot) {
     const L = this.flock?.lead; if (this.flock?.geese ?? true) return { ...this.path.slot(slot, t), speed: FLOCK_SPEED };
+    if (!L && this.mode === 'return') return { pos: this.from.clone().setY(this.world.surface(this.from.x, this.from.z) + 75).addScaledVector(forward(this.fromYaw, 0), 60), dir: forward(this.fromYaw, 0), yaw: this.fromYaw, slotBank: 0, speed: FLOCK_SPEED }; // alone after a crash: straight back up
     if (!L) return { pos: this.pos.clone().addScaledVector(forward(this.yaw, 0), 20), dir: forward(this.yaw, 0), yaw: this.yaw, slotBank: 0, speed: FLOCK_SPEED }; // alone: just glide
     const row = 1 + (slot >> 1), side = slot % 2 ? 1 : -1, dir = forward(L.yaw, 0), pos = new THREE.Vector3(L.x, L.y, L.z).addScaledVector(dir, -(7 + row * 3.4)); pos.x += Math.cos(L.yaw) * side * row * 4.4; pos.z -= Math.sin(L.yaw) * side * row * 4.4; pos.y = Math.max(pos.y, this.world.surface(pos.x, pos.z) + 8);
     return { pos, dir, yaw: L.yaw, slotBank: 0, speed: clamp(L.speed || FLOCK_SPEED, 30, 150) };
@@ -68,6 +69,23 @@ export class Flyer {
   spawn(t, slot) { // glide in from behind the flock
     const s = this.station(t, slot); this.pos.copy(s.pos).addScaledVector(s.dir, -70); this.pos.y += 18; this.yaw = s.yaw; this.auto = true;
   }
+  /** Knocked out of the sky. The clock keeps running even if the tab is in the background. */
+  crash(seconds) {
+    this.bird.trick.stop(); this.combo = []; this.mode = 'down'; this.auto = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
+    this.vel.multiplyScalar(0.55); this.vel.y = Math.max(this.vel.y, 4); this.spinX = 7 + Math.random() * 4; this.spinZ = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4); this.tumble = 0; this.flap = 0.5; this.lift = 0;
+  }
+  get downFor() { return this.mode === 'down' ? Math.max(0, (this.upAt - performance.now()) / 1000) : 0; }
+  #down(dt) {
+    const h = this.world.surface(this.pos.x, this.pos.z), sea = this.world.hasSea && h <= 0;
+    if (!this.landed) {
+      this.vel.y -= 24 * dt; this.pos.addScaledVector(this.vel, dt); this.tumble += this.spinX * dt; this.roll += this.spinZ * dt; this.pitch = Math.sin(this.tumble) * 1.3; this.flap = 1; this.tuck = 0.3; this.speed = this.vel.length();
+      const g = this.world.surface(this.pos.x, this.pos.z); if (this.pos.y <= g + 0.4) { this.pos.y = g + 0.4; this.landed = true; this.speed = 0; this.vel.set(0, 0, 0); this.roll = wrapPi(this.roll); this.events.push('landed'); }
+    } else { // flat on its back, feet in the air
+      const k = ease(7, dt); this.pitch += (0.12 - this.pitch) * k; this.roll += (Math.PI * (this.roll < 0 ? -1 : 1) - this.roll) * k; this.flap = 0; this.tuck = 0; this.pos.y = h + (sea ? 0.35 + Math.sin(performance.now() / 700) * 0.15 : 0.45);
+      if (this.downFor <= 0) { this.roll = wrapPi(this.roll); this.#sweep(); }
+    }
+    this.low = this.pos.y - h; this.overSea = false;
+  }
   /** Start a trick, or queue it if one is under way so moves flow into each other. */
   doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly') return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
   #begin(kind) { this.bird.trick.start(kind); this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
@@ -75,14 +93,15 @@ export class Flyer {
   /** `flock` says who this bird is with: { size, stray, home, lead, geese, reachable }. */
   update(dt, t, input, slot, others, flock) {
     this.flock = flock; this.home = flock.home ? { pos: flock.home } : null; this.dist = flock.home ? this.pos.distanceTo(flock.home) : 0;
-    if (this.mode === 'return') this.#return(dt, t, slot);
+    this.safe = Math.max(0, (this.safe || 0) - dt);
+    if (this.mode === 'down') this.#down(dt); else if (this.mode === 'return') this.#return(dt, t, slot);
     else {
       const active = input.x || input.y || input.flap || input.dive;
       if (active) { this.auto = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray) this.auto = true; // alone, coasting is up to you
       if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       this.#leash(dt);
     }
-    this.#ground(dt);
+    if (this.mode !== 'down') this.#ground(dt);
     const b = this.bird; b.root.position.copy(this.pos); b.root.rotation.set(this.pitch, this.yaw, this.roll);
     const tr = b.trick; tr.apply(dt, b.root, this.yaw);
     if (!tr.kind) { if (tr.next) { const n = tr.next; tr.next = null; this.#begin(n); } else if (this.combo.length && (this.comboT -= dt) <= 0) this.combo = []; }
@@ -142,7 +161,7 @@ export class Flyer {
     this.vel.copy(this.pos).sub(prev).divideScalar(Math.max(dt, 1e-3)); const sp = this.vel.length(); this.speed = lerp(this.speed, Math.min(sp, 260), ease(6, dt));
     if (sp > 5) { const end = ss(u, 0.86, 1), yaw = Math.atan2(-this.vel.x, -this.vel.z), dy = wrapPi(yaw - this.yaw); this.yaw += dy * ease(5, dt); this.yaw += wrapPi(s.yaw - this.yaw) * end; this.pitch = lerp(this.pitch, clamp(this.vel.y / sp, -0.6, 0.6), ease(4, dt)); this.roll = lerp(this.roll, clamp(dy * 1.5, -0.9, 0.9), ease(4, dt)); }
     this.flap = 0.25; this.tuck = Math.sin(Math.PI * u) * 0.7;
-    if (u >= 1) { this.mode = 'fly'; this.auto = true; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(s.speed); this.speed = s.speed; this.events.push('home'); }
+    if (u >= 1) { this.mode = 'fly'; this.auto = !this.crashed || !!this.flock.lead || this.flock.geese; this.crashed = false; this.safe = 6; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(s.speed); this.speed = s.speed; this.events.push('home'); }
   }
   #ground(dt) {
     const h = this.world.surface(this.pos.x, this.pos.z), sea = this.world.hasSea && h <= 0; this.low = this.pos.y - h; this.overSea = sea;
@@ -154,7 +173,7 @@ export class ChaseCam {
   constructor(camera) { this.cam = camera; this.dir = new THREE.Vector3(0, 0, -1); this.zoom = 1; this.fov = 62; this.roll = 0; this.orbit = 0; this.shake = 0; this.bump = 0; this.up = 0; this.first = true; }
   update(dt, f, world, aspect) {
     const tr = f.bird.trick; this.wide = (this.wide || 1) + ((tr.move ? tr.move.wide || 1.1 : 1) - (this.wide || 1)) * ease(3.5, dt); (this.follow ||= new THREE.Vector3()).lerp(tr.offset, ease(11, dt));
-    const fwd = forward(f.yaw, f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; this.dir.lerp(fwd, k).normalize();
+    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; this.dir.lerp(fwd, k).normalize();
     const s = clamp((f.speed - 40) / 110, 0, 1), d = (6.6 + s * 3.2) * this.zoom * this.wide * f.bird.sp.size * (aspect < 0.8 ? 1.35 : 1);
     this.bump += (f.lift * 0.03 - this.bump) * ease(5, dt);
     const dir = this.dir.clone(); if (this.orbit) dir.applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.orbit);
@@ -162,7 +181,7 @@ export class ChaseCam {
     this.shake += ((f.speed > 105 ? (f.speed - 105) / 85 : 0) - this.shake) * ease(4, dt); const T = performance.now() / 1000;
     cam.position.x += Math.sin(T * 41) * 0.05 * this.shake; cam.position.y += Math.sin(T * 53 + 1) * 0.05 * this.shake;
     cam.position.y = Math.max(cam.position.y, world.surface(cam.position.x, cam.position.z) + 1.4);
-    this.roll += (f.roll * 0.34 - this.roll) * ease(3, dt); cam.up.set(0, 1, 0);
+    this.roll += ((f.mode === 'down' ? 0 : f.roll * 0.34) - this.roll) * ease(3, dt); cam.up.set(0, 1, 0);
     const o = this.follow; cam.position.y += o.y * 0.35; const near = Math.min(1, o.length() / 7) * 0.72; // the bigger the move, the more the camera watches the bird itself
     cam.lookAt(f.pos.clone().addScaledVector(dir, 14)
       .add({ x: 0, y: -1.0, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
