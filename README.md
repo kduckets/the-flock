@@ -34,7 +34,7 @@ W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E
 
 ## Points
 
-Drop one poop every 60 seconds. The server works out what is really at that spot on Earth and scores it.
+Drop one poop every 30 seconds. The server works out what is really at that spot on Earth and scores it.
 
 - **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
