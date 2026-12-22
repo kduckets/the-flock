@@ -6,6 +6,7 @@ export const REACH = 10;                       // land this close, in world unit
 // `what` finishes "You hit ...". `cry` is what it says about it.
 export const BEASTS = {
   bigfoot: { name: 'Bigfoot', what: 'Bigfoot', pts: 4000, note: 'Nobody will ever believe you', cry: 'Hrrngh!', roam: 13, pace: 0.2 },
+  troll: { name: 'Troll', what: 'a troll', pts: 4000, note: 'It smelled bad already', cry: 'Grubbah!', roam: 10, pace: 0.15 },
   yeti: { name: 'Yeti', what: 'a yeti', pts: 4500, note: 'Abominable aim. Well done', cry: 'Rrraugh!', roam: 12, pace: 0.2 },
   jackalope: { name: 'Jackalope', what: 'a jackalope', pts: 3500, note: 'Small, fast and now furious', cry: 'Eep!', roam: 15, pace: 0.3 },
   unicorn: { name: 'Unicorn', what: 'a unicorn', pts: 5000, note: 'Its horn did not help', cry: 'Neigh!', roam: 15, pace: 0.24 },
