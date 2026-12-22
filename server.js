@@ -156,8 +156,20 @@ async function near(flock, me, x, z) {
   }
   const where = Math.max(Math.abs(x), Math.abs(z)) < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`; if (flock.place !== place) return; me.where = where; send(me, { t: 'where', name: me.where });
 }
+const IDLE = (Number(process.env.IDLE_SECONDS) || 300) * 1000, EMPTY = 10000; // a tab left in the background this long does not count as playing; a game with nobody playing ends after EMPTY
+const asleep = c => !!c.hidden && Date.now() - c.hidden > IDLE;
+/** Nobody is left in this game: close it, so whoever comes next starts fresh. */
+function endGame(f) {
+  clearPlace(f); f.place = null; for (const c of f.clients.values()) if (c.flying || c.moving || c.ready) { c.flying = c.moving = false; c.ready = 0; send(c, { t: 'ended' }); } pushLobby(f);
+}
+setInterval(() => {
+  for (const f of flocks.values()) {
+    const busy = [...f.clients.values()].some(c => (c.flying || c.moving || c.ready) && !asleep(c)); if (busy || !f.place) f.emptyAt = null; else if (Date.now() - (f.emptyAt ||= Date.now()) > EMPTY) { f.emptyAt = null; endGame(f); }
+    const id = chooser(f)?.id; if (!f.place && f.asked !== id) { f.asked = id; pushLobby(f); } // whoever was choosing has wandered off
+  }
+}, 1000);
 // The first player to finish their bird chooses the destination; if they leave, the next one does.
-const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.ready).sort((a, b) => a.ready - b.ready)[0];
+const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.ready && !asleep(c)).sort((a, b) => a.ready - b.ready)[0];
 const lobby = f => ({
   t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null,
   flying: [...f.clients.values()].filter(c => c.flying).map(c => c.bird.name),
@@ -197,9 +209,13 @@ function reached(flock, me, total) {
   scores.setWinner(flock.name, { pid: me.pid, name: me.bird.name, ...won, all: [...all, me.pid].slice(-200) }); cast(flock, { t: 'won', id: me.id, name: me.bird.name, goal, first: !won });
 }
 const mayChoose = (flock, me) => { const won = scores.winner(flock.name); return me.flying && !!won && (won.all || [won.pid]).includes(me.pid); };
+/** Forget everything about the current game except who is here. */
+function clearPlace(flock) {
+  for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.battles = []; flock.dirty.clear();
+}
 /** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
 function move(flock, me, p) {
-  flock.place = { ...p, start: Date.now() }; for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.battles = []; flock.dirty.clear(); scores.newRound(flock.name); targets.landmarks(p);
+  clearPlace(flock); flock.place = { ...p, start: Date.now() }; scores.newRound(flock.name); targets.landmarks(p);
   for (const c of flock.clients.values()) { c.moving = c.flying || c.moving; c.flying = false; c.last = c.falling = c.trick = null; c.down = 0; }
   cast(flock, { t: 'moving', name: me.bird.name, id: me.id, place: flock.place }); pushLobby(flock);
 }
@@ -299,6 +315,7 @@ wss.on('connection', (ws, req) => {
         return pushLobby(flock);
       }
       case 'join': {
+        if (m.resume && m.hidden && !flock.place && chooser(flock)) return send(me, { t: 'ended' }); // a forgotten tab waking up must not take over someone's fresh start
         if (m.resume && !flock.place) { // server restarted or everyone dropped: carry on where we were
           const p = cleanPlace(m.resume);
           if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k) }; flock.route = cleanRoute(m.resume.route);
@@ -341,7 +358,7 @@ wss.on('connection', (ws, req) => {
         me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; battles.trick(me); cast(flock, { t: 'trick', id: me.id, k }, me); return; }
       case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
       case 'fling': return fling(flock, me, m).catch(e => console.warn('fling', e.message));
-      case 'away': me.away = !!m.on; return battles.gone(flock, me, me.away);
+      case 'away': me.away = !!m.on; me.hidden = m.hidden ? me.hidden || Date.now() : 0; return battles.gone(flock, me, me.away);
       case 'move': { const p = cleanPlace(m.place); if (p && mayChoose(flock, me)) move(flock, me, p); return; }
       case 'stay': if (mayChoose(flock, me)) { cast(flock, { t: 'stay', name: me.bird.name }, me); } return;
       case 'scores': return send(me, { t: 'scores', me: me.pid, goal, ...scores.view(flock.name) });

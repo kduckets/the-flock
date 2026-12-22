@@ -36,7 +36,7 @@ W/S rise and descend, A/D turn (or drag). Space poops (hold it to fling at a bir
 
 Hitting another player with a flung poop starts a caged battle: first to land 3 hits takes all of the other's points. Birds outside can join in. The rules are in `public/js/battlelist.js`.
 
-Drop one poop every 10 seconds. The server works out what is really at that spot on Earth and scores it.
+Drop one poop every 5 seconds. The server works out what is really at that spot on Earth and scores it.
 
 - **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
