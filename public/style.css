@@ -10,7 +10,7 @@ h1, h2, .where strong, #plate strong { font-family: Caprasimo, Georgia, serif; f
 a { color: inherit; }
 
 .brand { position: fixed; left: clamp(20px, 4vw, 56px); top: clamp(18px, 4vh, 44px); color: #fff; text-shadow: var(--shade); pointer-events: none; transition: opacity .5s; }
-.brand h1 { font-size: clamp(44px, 6.4vw, 92px); } .brand p { margin-top: 8px; font-size: 17px; font-weight: 600; max-width: 30ch; }
+.brand h1 { font-size: clamp(44px, 6.4vw, 92px); } .brand h1 small { display: block; font-size: .5em; line-height: 1.1; } .brand p { margin-top: 8px; font-size: 17px; font-weight: 600; max-width: 30ch; }
 [data-stage=fly] .brand, [data-stage=choose] .brand { opacity: 0; }
 
 /* design */
@@ -58,7 +58,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend, .field span { font-wei
 .touch { display: none; right: 20px; bottom: 138px; gap: 12px; } .touch button { width: 84px; height: 84px; border-radius: 50%; background: rgb(14 38 66 / .55); color: #fff; font-weight: 750; touch-action: none; } .touch button:active { background: rgb(255 255 255 / .35); }
 @media (pointer: coarse) { .touch { display: flex; } #help { display: none; } .credit { bottom: 92px; right: auto; left: 14px; text-align: left; max-width: 170px; font-size: 9px; } }
 @media (max-width: 760px) {
-  .panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; translate: none; max-height: 58dvh; } #plate { bottom: auto; top: 92px; } #plate em { font-size: 15px; } .brand p { display: none; }
+  .panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; translate: none; max-height: 58dvh; } #plate { bottom: auto; top: 112px; } #plate em { font-size: 15px; } .brand p { display: none; }
   .credit { left: 14px; right: 14px; bottom: 96px; max-width: none; text-align: left; font-size: 9px; }
   .grid { grid-template-columns: repeat(5, 1fr); } .dock { gap: 1px; padding: 5px; } .dock button { width: 58px; font-size: 11.5px; } .picked { flex-direction: column; align-items: stretch; padding: 16px; } .choose p { font-size: 15px; } .where { left: 16px; top: 14px; } .where strong { font-size: 23px; } #help { display: none; }
 }
