@@ -30,8 +30,10 @@ export class Arena {
   #empty(c) { for (const it of c.items.values()) this.scene.remove(it.g); for (const s of c.shields.values()) this.scene.remove(s); c.items.clear(); c.shields.clear(); }
   end(id) { const c = this.cages.get(id); if (c) c.over = true; return c?.b; }
   sync(list) { for (const id of this.cages.keys()) if (!list.some(b => b.id === id)) this.end(id); for (const b of list) this.set(b); }
-  /** The battle this bird is in. */
-  of(id) { for (const c of this.cages.values()) if (!c.over && c.b.sides.some(s => s.id === id)) return c.b; return null; }
+  /** The match this bird is still fighting in. */
+  of(id) { for (const c of this.cages.values()) if (!c.over && c.b.sides.some(s => s.id === id && !s.out)) return c.b; return null; }
+  /** This bird's place in the match going on, even if it is already out. */
+  side(id) { for (const c of this.cages.values()) if (!c.over) { const s = c.b.sides.find(s => s.id === id); if (s) return s; } return null; }
   get live() { return [...this.cages.values()].filter(c => !c.over).map(c => c.b); }
   throw(m) { const ball = new THREE.Mesh(this.ball, m.sure ? this.gold ||= new THREE.MeshBasicMaterial({ color: '#ffc02e' }) : this.white); ball.frustumCulled = false; this.scene.add(ball); this.shots.push({ ...m, ball, from: V(m.from), aim: V(m.aim), age: 0, last: V(m.from), v: new THREE.Vector3() }); }
   /** A shot found its bird, or did not. */
@@ -46,7 +48,7 @@ export class Arena {
     this.white.color.copy(AIR.uSunCol.value).multiplyScalar(0.3).add(AIR.uAmb.value).addScalar(0.12);
     for (const [id, c] of this.cages) {
       c.grow = clamp(c.grow + (c.over ? -dt / 0.8 : dt / 1.6), 0, 1); if (c.over && !c.grow) { this.#empty(c); this.scene.remove(c.m); c.m.material.dispose(); this.cages.delete(id); continue; }
-      const k = c.grow, e = 1 - (1 - k) ** 3; c.m.position.set(c.b.x - off.x, c.b.y + (c.over ? 1 - e : 0) * 30, c.b.z - off.z); c.m.scale.setScalar(ROOM * (0.55 + 0.45 * e)); c.m.rotation.y = c.b.at + t * 0.02;
+      const k = c.grow, e = 1 - (1 - k) ** 3; c.m.position.set(c.b.x - off.x, c.b.y + (c.over ? 1 - e : 0) * 30, c.b.z - off.z); c.m.scale.setScalar(c.b.r * (0.55 + 0.45 * e)); c.m.rotation.y = c.b.at + t * 0.02;
       c.m.material.color.set('#ffc65c').multiply(this.white.color).multiplyScalar(1.15).addScalar(0.06); c.m.material.opacity = 0.85 * e;
       for (const [k, it] of c.items) { const here = !c.over && c.b.items?.some(q => q.id === k); it.t = clamp(it.t + (here ? dt * 2 : -dt * 5), 0, 1); if (!here && !it.t) { this.scene.remove(it.g); c.items.delete(k); continue; } it.g.position.set(it.x - off.x, it.y + Math.sin(t * 1.3 + k % 7) * 1.5, it.z - off.z); it.g.scale.setScalar(Math.max(0.01, it.t * 1.25)); it.g.children[0].rotation.y = t * 1.2; it.g.halo.lookAt(cam); it.g.halo.material.uniforms.t.value = t * 1.5 % 6.2832; }
       for (const s of c.b.sides) { let m = c.shields.get(s.id); const on = s.shield && !c.over && where(s.id); if (on) { if (!m) { m = bubble(2.1); m.renderOrder = 6; this.scene.add(m); c.shields.set(s.id, m); } m.position.copy(on); m.scale.setScalar(loom(on.distanceTo(cam)) * (1 + Math.sin(t * 5) * 0.03)); } else if (m) { this.scene.remove(m); c.shields.delete(s.id); } }
@@ -71,6 +73,9 @@ export function sights(birds, from, camera, wide) {
     const w = Math.hypot(v.x, v.y) + d / 400; if (!best || w < best.w) best = { ...b, d, w, x: v.x, y: v.y };
   } return best;
 }
-/** Where a fighter starts: facing the other one across the cage. */
-export const corner = (b, side) => { const a = b.id % 628 / 100, s = side ? -1 : 1, r = ROOM * 0.62; return { x: b.x + Math.cos(a) * r * s, y: b.y, z: b.z + Math.sin(a) * r * s, yaw: Math.atan2(Math.cos(a) * s, Math.sin(a) * s) }; };
-export { READY, ROOM };
+/** Where a fighter starts: lined up with its team, facing the other one across the cage. */
+export function corner(b, id) {
+  const me = b.sides.find(s => s.id === id), team = b.sides.filter(s => s.team === me.team), n = team.length, wide = n > 4 ? Math.ceil(n / 2) : n, i = team.indexOf(me), row = Math.floor(i / wide), across = Math.min(wide, n - row * wide), side = (i % wide - (across - 1) / 2) * 17, a = b.id % 628 / 100, s = me.team ? -1 : 1, r = 62, cos = Math.cos(a), sin = Math.sin(a);
+  return { x: b.x + cos * r * s - sin * side, y: b.y + (n > wide ? 8 - row * 16 : 0), z: b.z + sin * r * s + cos * side, yaw: Math.atan2(cos * s, sin * s) };
+}
+export { READY };

@@ -2,6 +2,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { SPOT } from '../public/js/scoring.js';
+import { TEAMS } from '../public/js/battlelist.js';
 
 const LOG = 400, PLAYERS = 300, CLAIMS = 5000, FLOCKS = 300, HATS = 300;
 
@@ -58,11 +59,13 @@ export class Scores {
     const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }, lost = Math.min(p.total, e.pts); f.t = Date.now(); p.name = bird.name; p.species = bird.species; p.total -= lost; p.crashes = (p.crashes || 0) + 1;
     f.log.unshift({ t: Date.now(), round: f.round, pid, name: bird.name, ...e, pts: -lost }); f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { lost, total: p.total };
   }
-  /** The winner of a poop battle takes everything the loser has. Returns what changed hands. */
-  steal(flock, winner, loser, place, winBird, loseBird) {
-    const f = this.#flock(flock), side = (s, bird) => { const p = f.players[s.pid] ||= { total: 0, drops: 0, best: null }; p.name = bird?.name || s.name; if (bird) p.species = bird.species; return p; }, a = side(winner, winBird), b = side(loser, loseBird), pts = a === b ? 0 : b.total; b.total -= pts; a.total += pts; f.t = Date.now();
-    for (const [s, p, other, n] of [[loser, b, a, -pts], [winner, a, b, pts]]) f.log.unshift({ t: Date.now(), round: f.round, pid: s.pid, name: p.name, kind: 'battle', what: other.name, won: s === winner, base: pts, pts: n, place });
-    f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { pts, total: a.total };
+  /** The winning team shares out everything the losers had. Returns the pot, and what each player gained or lost. */
+  spoils(flock, won, lost, place) {
+    const f = this.#flock(flock), of = s => { const p = f.players[s.pid] ||= { total: 0, drops: 0, best: null }; p.name = s.bird?.name || s.name; if (s.bird) p.species = s.bird.species; return p; }, pids = l => [...new Map(l.map(s => [s.pid, s])).values()];
+    const W = pids(won).sort((a, b) => !!a.out - !!b.out), L = pids(lost).filter(s => !W.some(w => w.pid === s.pid)), gains = new Map(); let pot = 0; for (const s of L) { const p = of(s); pot += p.total; gains.set(s.pid, -p.total); p.total = 0; }
+    W.forEach((s, i) => { const n = Math.floor(pot / W.length) + (i < pot % W.length ? 1 : 0); of(s).total += n; gains.set(s.pid, n); }); // whoever is still flying gets any odd point
+    const against = l => l.length === 1 ? of(l[0]).name : `the ${TEAMS[l[0]?.team ?? 0].toLowerCase()} team`; for (const [l, other, win] of [[L, W, false], [W, L, true]]) if (other.length) for (const s of l) f.log.unshift({ t: Date.now(), round: f.round, pid: s.pid, name: of(s).name, kind: 'battle', what: against(other), won: win, base: Math.abs(gains.get(s.pid)), pts: gains.get(s.pid), place });
+    f.t = Date.now(); f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { pot, gains };
   }
   total(flock, pid) { return this.flocks[flock]?.players[pid]?.total || 0; }
   view(flock) { const f = this.flocks[flock]; return { round: f?.round, won: f?.won ? { name: f.won.name, pid: f.won.pid } : null, players: Object.entries(f?.players || {}).map(([pid, { name, species, total, drops, best }]) => ({ pid, name, species, total, drops, best })).sort((a, b) => b.total - a.total).slice(0, 100), log: (f?.log || []).slice(0, 200) }; }

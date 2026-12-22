@@ -82,7 +82,7 @@ export class Flyer {
     this.#glide(dt, t, slot, want, l, s); return true;
   }
   /** The map moved underneath. */
-  shift(d, world, path) { this.pos.sub(d); this.from?.sub(d); this.cage?.pos.sub(d); this.corner?.pos.sub(d); this.world = world; this.path = path; }
+  shift(d, world, path) { this.pos.sub(d); this.from?.sub(d); this.cage?.pos.sub(d); this.orbit?.pos.sub(d); this.corner?.pos.sub(d); this.world = world; this.path = path; }
   spawn(t, slot) { // glide in from behind the flock
     const s = this.station(t, slot); this.pos.copy(s.pos).addScaledVector(s.dir, -70); this.pos.y += 18; this.yaw = s.yaw; this.auto = true;
   }
@@ -116,7 +116,7 @@ export class Flyer {
     else {
       const active = input.x || input.y || input.flap || input.dive || input.slow;
       if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray && !this.cage) this.auto = true; // alone, coasting is up to you
-      if (this.bird.trick.move?.about) this.#about(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
+      if (this.bird.trick.move?.about) this.#about(dt); else if (this.auto && this.orbit) this.#circle(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       if (this.cage) this.#bars(dt); else this.#leash(dt);
     }
     if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
@@ -137,12 +137,23 @@ export class Flyer {
     this.pitch += (0 - this.pitch) * ease(5, dt); this.roll += (0 - this.roll) * ease(6, dt); this.flap += (0.7 * (1 - s) - this.flap) * ease(6, dt); this.tuck = this.lift = this.draft = this.g = 0;
   }
   /** Into a cage for a battle: swept to a corner, then free to fly inside it. `c` is { pos, r }, `at` { pos, yaw }. */
-  cageIn(c, at, seconds) { this.bird.trick.stop(); this.combo = []; this.rush = 0; Object.assign(this, { cage: c, corner: at, mode: seconds > 0.2 ? 'gather' : 'fly', auto: false, homing: false, crashed: false, gt: 0, gT: seconds, from: this.pos.clone(), fromYaw: this.yaw, warned: false, grace: GRACE }); if (seconds <= 0.2) { this.pos.copy(at.pos); this.yaw = at.yaw; } }
-  cageOut() { this.cage = null; if (this.mode === 'gather') this.mode = 'fly'; this.safe = Math.max(this.safe, 6); this.idle = 0; }
+  cageIn(c, at, seconds, hold = 0) { this.bird.trick.stop(); this.combo = []; this.rush = 0; Object.assign(this, { cage: c, corner: at, mode: seconds > 0.2 ? 'gather' : 'fly', auto: false, homing: false, crashed: false, gt: 0, gT: seconds, hold, since: performance.now(), from: this.pos.clone(), fromYaw: this.yaw, warned: false, grace: GRACE }); if (seconds <= 0.2) { this.pos.copy(at.pos); this.yaw = at.yaw; } }
+  /** Out of the match: lifted through the bars, then left circling the cage to watch. */
+  knockedOut() {
+    const { pos: c, r } = this.cage, n = this.pos.clone().sub(c).setY(0); if (n.lengthSq() < 1) n.set(1, 0, 0); n.normalize(); const pos = c.clone().addScaledVector(n, r + 55); pos.y += r * 0.12;
+    this.cageIn(null, { pos, yaw: Math.atan2(n.z, -n.x) }, 2.4); this.orbit = { pos: c.clone(), r }; this.safe = 6;
+  }
+  #circle(dt) {
+    const { pos: c, r } = this.orbit, n = this.pos.clone().sub(c), high = c.y + r * 0.12 - this.pos.y; n.y = 0; const l = n.length() || 1; n.divideScalar(l); const off = l - r - 55, v = 42 + clamp(Math.abs(off) * 0.4, 0, 110), pull = clamp(off / 70, -1, 1), want = new THREE.Vector3(-n.z, 0, n.x).multiplyScalar(Math.sqrt(1 - pull * pull * 0.96)).addScaledVector(n, -pull).multiplyScalar(v); want.y = clamp(high * 0.5, -25, 25);
+    this.vel.lerp(want, ease(1.8, dt)); this.pos.addScaledVector(this.vel, dt); this.speed = this.vel.length(); const dy = wrapPi(Math.atan2(-this.vel.x, -this.vel.z) - this.yaw), k = ease(3, dt); this.yaw += dy * k; this.pitch += (Math.asin(clamp(this.vel.y / Math.max(this.speed, 1), -0.9, 0.9)) - this.pitch) * k; this.roll += (clamp(-dy * 2.2, -0.5, 0.5) - 0.12 - this.roll) * k; this.flap = 0.35; this.tuck = this.lift = 0;
+  }
+  cageOut() { this.cage = null; this.hold = 0; if (this.mode === 'gather') this.mode = 'fly'; this.safe = Math.max(this.safe, 6); this.idle = 0; }
   #gather(dt) {
-    this.gt = Math.min(1, this.gt + dt / this.gT); const u = this.gt, k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone(); this.pos.lerpVectors(this.from, this.corner.pos, k); this.pos.y += Math.sin(Math.PI * k) * 12;
+    const age = (performance.now() - this.since) / 1000, wait = this.gT + this.hold - age; // by the clock, so a slow computer is never late to the line
+    if (this.gt >= 1 && wait > 0) { this.pos.copy(this.corner.pos); this.pos.y += Math.sin(wait * 3) * 0.4; this.vel.set(0, 0, 0); this.speed = 0; this.yaw = this.corner.yaw; this.pitch += (0.12 - this.pitch) * ease(5, dt); this.roll += -this.roll * ease(5, dt); this.flap = 0.9; this.tuck = this.lift = 0; return; } // hovering in line for the countdown
+    this.gt = Math.min(1, age / this.gT); const u = this.gt, k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone(); this.pos.lerpVectors(this.from, this.corner.pos, k); this.pos.y += Math.sin(Math.PI * k) * 12;
     this.vel.copy(this.pos).sub(prev).divideScalar(Math.max(dt, 1e-3)); this.speed = lerp(this.speed, FLOCK_SPEED, ease(4, dt)); this.yaw = this.fromYaw + wrapPi(this.corner.yaw - this.fromYaw) * k; this.pitch += -this.pitch * ease(5, dt); this.roll = Math.sin(Math.PI * k) * 0.5 * Math.sign(wrapPi(this.corner.yaw - this.fromYaw) || 1); this.flap = 0.8; this.tuck = this.lift = 0;
-    if (u >= 1) { this.mode = 'fly'; this.auto = false; this.idle = 0; this.speed = FLOCK_SPEED; this.vel.copy(forward(this.yaw, 0)).multiplyScalar(this.speed); }
+    if (u >= 1 && wait <= 0) { this.mode = 'fly'; this.auto = !this.cage && !!this.orbit; this.idle = 0; this.speed = FLOCK_SPEED; this.vel.copy(forward(this.yaw, 0)).multiplyScalar(this.speed); }
   }
   /** Glance off the inside of the cage. */
   #bars(dt) {
@@ -232,7 +243,7 @@ export class ChaseCam {
   constructor(camera) { this.cam = camera; this.dir = new THREE.Vector3(0, 0, -1); this.zoom = 1; this.fov = 62; this.roll = 0; this.orbit = 0; this.shake = 0; this.bump = 0; this.up = 0; this.first = true; }
   update(dt, f, world, aspect) {
     const tr = f.bird.trick; this.wide = (this.wide || 1) + ((tr.move ? tr.move.wide || 1.1 : 1) - (this.wide || 1)) * ease(3.5, dt); (this.follow ||= new THREE.Vector3()).lerp(tr.offset, ease(11, dt));
-    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.home) { const d = f.home.pos.clone().sub(f.pos), l = d.length(); fwd.lerp(d.divideScalar(l || 1), 0.55 * clamp((l - 18) / 30, 0, 1)).normalize(); } // in a battle it leans round to keep the rival in view
+    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.home && f.mode !== 'gather') { const d = f.home.pos.clone().sub(f.pos), l = d.length(); fwd.lerp(d.divideScalar(l || 1), 0.55 * clamp((l - 18) / 30, 0, 1)).normalize(); } else if (f.orbit && f.auto) fwd.lerp(f.orbit.pos.clone().sub(f.pos).normalize(), 0.88).normalize(); // in a battle it leans round to keep the rival in view; circling, it watches the cage
     this.dir.lerp(fwd, k).normalize();
     const s = clamp((f.speed - 40) / 110, 0, 1), d = (6.6 + s * 3.2) * this.zoom * this.wide * f.bird.sp.size * (aspect < 0.8 ? 1.35 : 1);
     this.bump += (f.lift * 0.03 - this.bump) * ease(5, dt);

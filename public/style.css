@@ -128,17 +128,20 @@ body:has(#alarm.show) #trickName { visibility: hidden; }
 @media (min-width: 761px) and (max-height: 500px) { body:has(#relocate.show) #toast { top: 122px; } }
 
 /* Poop battles */
-#battle { position: fixed; left: 50%; top: 22px; translate: -50% 0; display: none; align-items: center; gap: 22px; padding: 10px 24px 12px; border-radius: 22px; background: rgb(14 38 66 / .72); color: #fff; pointer-events: none; text-shadow: none; max-width: 92vw; } #battle.show { display: flex; }
+#battle { position: fixed; width: max-content; left: 50%; top: 22px; translate: -50% 0; display: none; align-items: center; gap: 22px; padding: 10px 24px 12px; border-radius: 22px; background: rgb(14 38 66 / .72); color: #fff; pointer-events: none; text-shadow: none; max-width: 92vw; } #battle.show { display: flex; }
 #battle div { min-width: 92px; text-align: right; } #battle div:last-child { text-align: left; } #battle strong { display: block; font-weight: 750; font-size: 17px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #battle b { font: 400 26px/1 Caprasimo, serif; color: var(--sun); min-width: 46px; text-align: center; }
-#battle span { display: inline-flex; gap: 6px; margin-top: 6px; } #battle i { width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .55); } #battle i.on { background: #fff; box-shadow: none; animation: pip .4s; } @keyframes pip { 40% { scale: 1.7; } }
+#battle span { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 6px; justify-content: flex-end; max-width: 300px; } #battle div:last-child span { justify-content: flex-start; } #battle em { font-style: normal; text-align: center; line-height: 1; white-space: nowrap; } #battle em small { display: block; margin: 5px auto 0; line-height: 1.2; font-size: 13px; font-weight: 650; text-align: center; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #battle em.me small { font-weight: 800; } #battle em.out { opacity: .45; } #battle em.out small { text-decoration: line-through; }
+#battle i { display: inline-block; margin: 0 2px; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--team); } #battle i.on { background: var(--team); } .red { --team: #ff6a57; --pill: #cf2f22; } .blue { --team: #62b4ff; --pill: #1766c4; } #battle strong { color: var(--team); }
+.tag.red span, .tag.blue span, #roster span.on { background: var(--pill); color: #fff; padding: 1px 10px 2px; border-radius: 99px; text-shadow: none; } .tag.red span, .tag.blue span { translate: -50% calc(-100% - 6px); } .tag.out { opacity: .6; } .tag.out span { text-decoration: line-through; }
+#count { position: fixed; left: 0; right: 0; top: 60vh; text-align: center; font: 400 clamp(90px, 20vh, 170px)/1 Caprasimo, serif; color: #fff; text-shadow: 0 4px 30px rgb(0 25 60 / .55); pointer-events: none; } #count.pop { animation: count .95s ease-out both; } @keyframes count { 0% { opacity: 0; scale: 1.5; } 18% { opacity: 1; scale: 1; } 75% { opacity: 1; } 100% { opacity: 0; scale: .92; } } @media (prefers-reduced-motion: reduce) { #count.pop { animation: none; } }
 #lock { position: fixed; left: 0; top: 0; display: none; pointer-events: none; color: #fff; z-index: 2; } #lock.show { display: block; } #lock i { position: absolute; width: 74px; height: 74px; margin: -37px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--c, 0) * 360deg), rgb(255 255 255 / .28) 0); -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%); mask: radial-gradient(closest-side, transparent 86%, #000 88%); } #lock.on { color: var(--sun); } #lock.on i { filter: drop-shadow(0 0 6px rgb(255 200 69 / .8)); } #lock.free i { width: 46px; height: 46px; margin: -23px; } #lock span { position: absolute; top: 42px; translate: -50% 0; font-weight: 750; font-size: 15px; white-space: nowrap; text-shadow: var(--shade); }
 #tPoop, #poop { touch-action: none; -webkit-touch-callout: none; }
 .caged #marks, .caged #rebird, .caged #relocate { visibility: hidden; } #marks { transition: none; }
-body:has(#battle.show) #alarm { top: 112px; }
-@media (max-width: 760px) { body:has(#battle.show) #alarm { top: 292px; } #battle { top: 204px; gap: 12px; padding: 8px 16px 10px; } #battle div { min-width: 70px; } #battle strong { font-size: 15px; max-width: 110px; } }
+body:has(#battle.show) #alarm { top: 122px; }
+@media (max-width: 760px) { body:has(#battle.show) #alarm { top: 292px; } body:has(#battle.show) #roster { display: none; } #battle { top: 152px; gap: 12px; padding: 8px 16px 10px; } #battle div { min-width: 70px; } #battle strong { font-size: 15px; max-width: none; } #battle span { max-width: 34vw; gap: 4px 9px; } #battle div { flex: none; } #battle i { width: 9px; height: 9px; } #count { top: 60vh; } }
 @media (max-height: 500px) { #battle { top: 8px; padding: 6px 16px 8px; } body:has(#battle.show) #alarm { top: 84px; } }
 body:has(#battle.show) #help { opacity: 0; }
 
-body.caged #toast { top: 112px; }
-@media (max-width: 760px) { body.caged #toast { top: 286px; } }
-@media (max-height: 500px) { body.caged #toast { top: 74px; } }
+body:has(#battle.show) #toast { top: 122px; }
+@media (max-width: 760px) { body:has(#battle.show) #toast { top: 258px; } }
+@media (max-height: 500px) { body:has(#battle.show) #toast { top: 84px; } }

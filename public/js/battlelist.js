@@ -1,8 +1,12 @@
 // Poop battles: the rules, shared by browser and server. Tune them here.
-export const HITS = 3;               // hits on one bird that end it
-export const ROOM = 150;             // radius of the cage
-export const READY = 3.4;            // seconds from the challenge until the first shot is allowed
-export const LIMIT = 180;            // seconds before it is called off with no winner
+export const HITS = 3;               // hits before a bird is out
+export const ROOM = 150;             // radius of the cage for two birds
+export const room = birds => Math.min(330, ROOM + (birds - 2) * 14); // and for more
+export const RALLY = 2500;           // everyone this close is swept into the cage
+export const TEAMS = ['Red', 'Blue'];
+export const READY = 6;              // seconds from the challenge until the first shot is allowed...
+export const FACE = 3.2;             // ...the last of them spent lined up, facing the other team
+export const LIMIT = 240;            // seconds before the team with more birds left is given the match
 export const RELOAD = 1.4;           // seconds between shots inside the cage
 export const TRUCE = 20;             // seconds afterwards when neither bird can be dragged into another
 export const LEFT = 8;               // seconds a fighter may be gone (tab hidden, connection lost) before giving up the fight

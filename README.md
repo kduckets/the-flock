@@ -34,7 +34,7 @@ W/S rise and descend, A/D turn (or drag). Space poops (hold it to fling at a bir
 
 ## Points
 
-Hitting another player with a flung poop starts a caged battle: first to land 3 hits takes all of the other's points. In the cage, tap to fling and hold for a big one; let go of the controls to swing round towards your rival. A beef, heavy (rapid fire), a shield and a golden egg (a shot that can't be dodged) float in now and then. Birds outside can join in. The rules are in `public/js/battlelist.js`.
+Hitting another player with a flung poop starts a battle. Everyone nearby is swept into a cage that grows with the flock and split at random into red and blue teams (with an odd number, the bird with the most points gets the extra teammate). The teams line up facing each other for a 3-2-1, then it's three hits and you're out, with no friendly fire. Birds that are out can fly free or circle the cage and watch. The last team flying shares out the losers' points. Tap to fling and hold for a big one; let go of the controls to swing round towards the nearest opponent. A beef, heavy (rapid fire), a shield and a golden egg (a shot that can't be dodged) float in now and then. The rules are in `public/js/battlelist.js`.
 
 Drop one poop every 5 seconds. The server works out what is really at that spot on Earth and scores it.
 
