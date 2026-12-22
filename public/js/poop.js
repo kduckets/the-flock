@@ -28,7 +28,7 @@ export class Droppings {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.ring.renderOrder = 9; this.ring.frustumCulled = false; this.ring.visible = false; scene.add(this.ring);
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), this.ring.material); this.ring.add(this.dot); this.dot.renderOrder = 9;
   }
-  #normal(x, z) { const w = this.world, e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
+  #normal(x, z) { const w = this.world; if (w.surface(x, z) > w.land(x, z) + 1) return new THREE.Vector3(0, 1, 0); const e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
   drop(from, vel, hit, time, mine = false, big = false) { const m = new THREE.Mesh(this.geo, this.white); m.frustumCulled = false; this.scene.add(m); this.air.push({ m, from: from.clone(), vel: vel.clone(), hit: hit.clone(), time, t: 0 }); if (mine) this.watch = { m, hit: hit.clone(), dir: vel.clone().setY(0).normalize(), left: time + (big ? 2.6 : 1.9), big, cam: null }; }
   /** Chase the player's own drop down to the ground. Returns false once there is nothing to see. */
   film(cam, dt) {

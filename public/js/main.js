@@ -14,6 +14,7 @@ import { ScoreBoard, why } from './scores.js';
 import { COOLDOWN } from './scoring.js';
 import { groups, middle, leader, LINK } from './groups.js';
 import { TILE } from './geo.js';
+import { City } from './city.js';
 import { Hazard, Stars } from './hazards.js';
 import { DOWN, LEAD } from './hazardlist.js';
 import { Beasts, findSpot } from './beasts.js';
@@ -184,6 +185,7 @@ function begin(m) {
   const me = new Bird(look); scene.add(me.root); const flyer = new Flyer(world, path, me), cam = new ChaseCam(camera);
   game = { n: m.n, route: m.route, scene, path, terrain, clouds, streaks, specks, me, flyer, cam, place: m.place, birds: new Map(), wild: [], ribbons: new Ribbons(scene), stars: new Stars(scene), hazards: [], start: performance.now(), sent: 0 };
   game.poop = new Droppings(scene, world, specks, sound); game.targets = new Landmarks(scene, world, $('marks')); game.beasts = new Beasts(scene, $('marks')); game.beasts.set(m.beasts); game.snacks = new Snacks(scene, $('marks')); game.snacks.set(m.snack); game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total);
+  if (!params.has('flat')) game.city = new City(scene, world, m.place, touch, () => { game.built = performance.now(); });
   for (let i = 0; i < 9; i++) { const b = new Bird({ species: 'goose', plumage: 'natural', hat: 'none' }); b.root.scale.setScalar(0.9 + 0.12 * Math.sin(i * 9)); b.phase = i * 1.7; scene.add(b.root); game.wild.push(b); }
   for (const b of m.birds) { addBird(b); voice.call(b.id); }
   for (const b of game.birds.values()) moveRemote(b, 0.016); flyer.flock = company(); if (flyer.flock.size === 1 && !flyer.flock.stray && flyer.flock.other) flyer.flock = { ...flyer.flock, lead: flyer.flock.other, geese: near2(game.path.at(flockTime()).pos, flyer.flock.other) }; // land beside your friends, wherever they are
@@ -229,7 +231,7 @@ function travel(co) {
 function moveMap(w) {
   const g = game, old = world, d = new THREE.Vector3(w.off.x - old.off.x, 0, w.off.z - old.off.z), before = g.terrain; world = w;
   g.terrain = new Terrain(renderer, w, w); g.scene.remove(before.group); g.scene.add(g.terrain.group); g.path = new FlockPath(w, g.route); g.flyer.shift(d, w, g.path); g.me.root.position.sub(d); g.clouds.shift(d.x, d.z, cloudBase(w));
-  for (const b of g.birds.values()) { b.base?.sub(d); b.root.position.sub(d); b.ribbons.shift(d); } g.ribbons.shift(d); g.specks.shift(d); g.poop.shift(d, w); g.targets.shift(w); camera.position.sub(d);
+  for (const b of g.birds.values()) { b.base?.sub(d); b.root.position.sub(d); b.ribbons.shift(d); } g.ribbons.shift(d); g.specks.shift(d); g.poop.shift(d, w); g.city?.use(w); g.built = 1; g.targets.shift(w); camera.position.sub(d);
   before.dispose(); old.dispose(); if (!touch) w.sharpen();
 }
 
@@ -391,6 +393,7 @@ function flyFrame(dt, now) {
   const g = game, t = flockTime(), f = g.flyer; AIR.uTime.value = t % 20000;
   setTime(((t / DAY_SECONDS) + 0.035 + (params.has('time') ? Number(params.get('time')) : 0)) % 1, g.place.lat); light(g.scene); voice.meters();
   const others = []; for (const b of g.birds.values()) { moveRemote(b, dt); if (b.root.visible) others.push(b.root.position); }
+  if (g.city) { g.city.update(f.pos, now); if (g.built && now - g.built > 700) { g.built = 0; g.path.clear(world.roof); g.targets.redraw(); } g.path.settle(dt); }
   g.wild.forEach((b, i) => {
     const s = g.path.slot(i, t, true); b.root.position.copy(s.pos); b.root.rotation.set(s.pitch, s.yaw, s.slotBank); b.animate(dt, { flap: clamp(0.45 + Math.sin(t * 0.45 + i * 1.3) * 0.55, 0.05, 0.85), bank: s.slotBank, pitch: s.pitch }); others.push(b.root.position);
   });
@@ -425,7 +428,7 @@ function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now; renderer.info.reset();
   if (game) { camera.clearViewOffset(); flyFrame(dt, now); } else lobbyFrame(dt, now);
   // Trade resolution for smoothness on slower machines.
-  if (!document.hidden && raw < 0.5) { slow += raw; if (++frames === 90) { const fps = frames / slow; if (fps < 42 && quality > 0.7) { quality = Math.max(0.7, quality * 0.84); resize(); } frames = slow = 0; } }
+  if (!document.hidden && raw < 0.5) { slow += raw; if (++frames === 90) { const fps = frames / slow; if (game?.city?.loading) {} else if (fps < 42 && game?.city?.ease()) {} else if (fps < 42 && quality > 0.7) { quality = Math.max(0.7, quality * 0.84); resize(); } frames = slow = 0; } }
 }
 dress(true); resize(); stage('design'); requestAnimationFrame(frame);
 setInterval(() => { if (document.hidden && game) flyHidden(); }, 200); // stay with the flock while the tab is in the background

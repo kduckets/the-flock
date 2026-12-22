@@ -23,10 +23,16 @@ export class FlockPath {
     let h = P.map(p => { let m = 0; for (let k = -3; k <= 3; k++) for (let j = -3; j <= 3; j++) m = Math.max(m, world.surface(p.x + k * 32, p.z + j * 32)); return m; });
     h = h.map((_, i) => { let m = 0; for (let k = -9; k <= 9; k++) m = Math.max(m, h[(i + k + N) % N]); return m; });
     for (let r = 0; r < 4; r++) h = h.map((_, i) => { let s = 0; for (let k = -9; k <= 9; k++) s += h[(i + k + N) % N]; return s / 19; });
-    P.forEach((p, i) => { p.y = h[i] + 62; });
+    P.forEach((p, i) => { p.y = h[i] + 62; }); this.low = P.map(p => p.y); this.goal = this.low.slice();
     this.cum = [0]; for (let i = 0; i < N; i++) this.cum.push(this.cum[i] + Math.hypot(P[(i + 1) % N].x - P[i].x, P[(i + 1) % N].z - P[i].z));
     this.len = this.cum[N]; this.midAlt = h.reduce((a, b) => a + b) / N + 62; this.top = Math.max(...h);
   }
+  /** Buildings have appeared: plan to pass over them. */
+  clear(roof) {
+    const N = this.N; let h = this.pts.map(p => { let m = -1e9; for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) m = Math.max(m, roof(p.x + k * 9, p.z + j * 9)); return m + 26; }).map((v, i) => Math.max(v, this.low[i]));
+    h = h.map((_, i) => { let m = 0; for (let k = -5; k <= 5; k++) m = Math.max(m, h[(i + k + N) % N]); return m; }); for (let r = 0; r < 3; r++) h = h.map((_, i) => { let s = 0; for (let k = -4; k <= 4; k++) s += h[(i + k + N) % N]; return s / 9; }); this.goal = h;
+  }
+  settle(dt) { const k = ease(1.2, dt); for (let i = 0; i < this.N; i++) this.pts[i].y += (this.goal[i] - this.pts[i].y) * k; }
   point(d, out = new THREE.Vector3()) {
     d = ((d % this.len) + this.len) % this.len; let lo = 0, hi = this.N;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.cum[m] <= d) lo = m; else hi = m; }
@@ -78,7 +84,7 @@ export class Flyer {
   #down(dt) {
     const h = this.world.surface(this.pos.x, this.pos.z), sea = this.world.hasSea && h <= 0;
     if (!this.landed) {
-      this.vel.y -= 24 * dt; this.pos.addScaledVector(this.vel, dt); this.tumble += this.spinX * dt; this.roll += this.spinZ * dt; this.pitch = Math.sin(this.tumble) * 1.3; this.flap = 1; this.tuck = 0.3; this.speed = this.vel.length();
+      this.vel.y -= 24 * dt; this.pos.addScaledVector(this.vel, dt); const old = this.pos.clone().addScaledVector(this.vel, -dt); if (this.world.surface(this.pos.x, this.pos.z) > this.pos.y + 4 && this.world.surface(old.x, old.z) <= old.y + 4) { this.pos.addScaledVector(this.vel, -dt); this.vel.x *= -0.35; this.vel.z *= -0.35; } // bounce off walls this.tumble += this.spinX * dt; this.roll += this.spinZ * dt; this.pitch = Math.sin(this.tumble) * 1.3; this.flap = 1; this.tuck = 0.3; this.speed = this.vel.length();
       const g = this.world.surface(this.pos.x, this.pos.z); if (this.pos.y <= g + 0.4) { this.pos.y = g + 0.4; this.landed = true; this.speed = 0; this.vel.set(0, 0, 0); this.roll = wrapPi(this.roll); this.events.push('landed'); }
     } else { // flat on its back, feet in the air
       const k = ease(7, dt); this.pitch += (0.12 - this.pitch) * k; this.roll += (Math.PI * (this.roll < 0 ? -1 : 1) - this.roll) * k; this.flap = 0; this.tuck = 0; this.pos.y = h + (sea ? 0.35 + Math.sin(performance.now() / 700) * 0.15 : 0.45);
@@ -101,6 +107,7 @@ export class Flyer {
       if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       this.#leash(dt);
     }
+    if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
     if (this.mode !== 'down') this.#ground(dt);
     const b = this.bird; b.root.position.copy(this.pos); b.root.rotation.set(this.pitch, this.yaw, this.roll);
     const tr = b.trick; tr.apply(dt, b.root, this.yaw);
@@ -116,8 +123,9 @@ export class Flyer {
     this.yaw += Math.sin(this.roll) * 1.28 * Math.pow(50 / Math.max(v, 30), 0.3) * dt;
     let tp = inp.y * 0.95; if (inp.dive) tp = Math.min(tp, 0) * 0.3 - 1.02; else if (!inp.y) tp = inp.flap ? 0.16 : -0.015;
     if (v < 27 && tp > 0.2) tp = lerp(0.1, tp, clamp((v - 20) / 7, 0, 1)); // stalls soften instead of dropping you
-    const ahead = this.pos.clone().addScaledVector(forward(this.yaw, 0), v * 0.55), rise = this.world.surface(ahead.x, ahead.z) + 5 - (this.pos.y + Math.sin(this.pitch) * v * 0.55);
+    const ahead = this.pos.clone().addScaledVector(forward(this.yaw, 0), v * 0.55), rise = this.world.land(ahead.x, ahead.z) + 5 - (this.pos.y + Math.sin(this.pitch) * v * 0.55);
     if (rise > 0) tp = Math.max(tp, Math.min(1.1, rise / (v * 0.4)));
+    if (this.hop > 4) tp = Math.max(tp, Math.min(0.95, Math.atan2(this.hop, v)));
     const ceil = this.world.top + 720; if (this.pos.y > ceil) tp = Math.min(tp, -0.1 - (this.pos.y - ceil) / 300);
     const old = this.pitch; this.pitch += (tp - this.pitch) * ease(inp.dive ? 2.9 : 2.5, dt); this.g = (this.pitch - old) / Math.max(dt, 1e-3) * v / 60;
 
@@ -157,15 +165,20 @@ export class Flyer {
   #return(dt, t, n) { // a gust lifts the bird over whatever is in the way and sets it down in formation
     const T = 4.2 + Math.min(3, this.far / 9000); this.rt = Math.min(1, this.rt + dt / T); const u = this.rt, s = this.station(t, n), k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone();
     const a = this.from.clone().addScaledVector(this.fromVel, Math.min(u * T, 1.2) * (1 - u)); this.pos.copy(a).lerp(s.pos, k); this.pos.y += Math.sin(Math.PI * k) * (40 + Math.min(this.dist, 4000) * 0.05);
-    const floor = this.world.surface(this.pos.x, this.pos.z) + 14; if (this.pos.y < floor) this.pos.y = floor;
+    const floor = this.world.surface(this.pos.x, this.pos.z) + 14; this.over = (this.over || 0) + (Math.max(0, floor - this.pos.y) - (this.over || 0)) * ease(7, dt); this.pos.y += this.over;
     this.vel.copy(this.pos).sub(prev).divideScalar(Math.max(dt, 1e-3)); const sp = this.vel.length(); this.speed = lerp(this.speed, Math.min(sp, 260), ease(6, dt));
     if (sp > 5) { const end = ss(u, 0.86, 1), yaw = Math.atan2(-this.vel.x, -this.vel.z), dy = wrapPi(yaw - this.yaw); this.yaw += dy * ease(5, dt); this.yaw += wrapPi(s.yaw - this.yaw) * end; this.pitch = lerp(this.pitch, clamp(this.vel.y / sp, -0.6, 0.6), ease(4, dt)); this.roll = lerp(this.roll, clamp(dy * 1.5, -0.9, 0.9), ease(4, dt)); }
     this.flap = 0.25; this.tuck = Math.sin(Math.PI * u) * 0.7;
     if (u >= 1) { this.mode = 'fly'; this.auto = !this.crashed || !!this.flock.lead || this.flock.geese; this.crashed = false; this.safe = 6; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(s.speed); this.speed = s.speed; this.events.push('home'); }
   }
+  /** Air pushes up in front of buildings, so birds sweep over rooftops instead of hitting walls. Streets are left alone. */
+  #rise(dt) {
+    let need = 0; const w = this.world; if (w.roof) { const v = Math.max(20, Math.hypot(this.vel.x, this.vel.z)), dx = this.vel.x / v, dz = this.vel.z / v; for (let s = 2; s < v * 1.25; s += 2.5) { const h = w.roof(this.pos.x + dx * s, this.pos.z + dz * s) + 4 - this.pos.y; if (h > 0) need = Math.max(need, h / Math.max(s - 2, 2) * v - Math.max(0, this.vel.y)); } }
+    this.hop = (this.hop || 0) + (Math.min(need, 130) - (this.hop || 0)) * ease(need > this.hop ? 9 : 4, dt); if (this.hop > 0.1) this.pos.y += this.hop * dt;
+  }
   #ground(dt) {
     const h = this.world.surface(this.pos.x, this.pos.z), sea = this.world.hasSea && h <= 0; this.low = this.pos.y - h; this.overSea = sea;
-    const min = sea ? 1.1 : 2.4; if (this.low < min) { this.pos.y = h + min; if (this.pitch < 0.05) { this.pitch = lerp(this.pitch, 0.12, ease(12, dt)); } this.speed = Math.max(24, this.speed - (sea ? 6 : 22) * dt); this.low = min; }
+    const min = sea ? 1.1 : 2.4; if (this.low < min) { const wall = h - this.world.land(this.pos.x, this.pos.z) > 1 && h + min - this.pos.y > 1.5; this.pos.y = wall ? Math.min(h + min, this.pos.y + 150 * dt) : h + min; if (wall) { this.pitch = lerp(this.pitch, 0.9, ease(6, dt)); this.low = min; return; } if (this.pitch < 0.05) { this.pitch = lerp(this.pitch, 0.12, ease(12, dt)); } this.speed = Math.max(24, this.speed - (sea ? 6 : 22) * dt); this.low = min; }
   }
 }
 
@@ -180,10 +193,13 @@ export class ChaseCam {
     const cam = this.cam; cam.position.copy(f.pos).addScaledVector(dir, -d); cam.position.y += (1.75 - s * 0.4) * this.zoom - this.bump;
     this.shake += ((f.speed > 105 ? (f.speed - 105) / 85 : 0) - this.shake) * ease(4, dt); const T = performance.now() / 1000;
     cam.position.x += Math.sin(T * 41) * 0.05 * this.shake; cam.position.y += Math.sin(T * 53 + 1) * 0.05 * this.shake;
-    cam.position.y = Math.max(cam.position.y, world.surface(cam.position.x, cam.position.z) + 1.4);
+    cam.position.y = Math.max(cam.position.y, world.land(cam.position.x, cam.position.z) + 1.4);
+    if (world.roof && f.mode === 'down' && f.landed) { // narrow streets: look down from above instead
+      const a = f.pos, b = cam.position; let shut = false; for (let i = 1; i <= 6; i++) if (world.roof(lerp(a.x, b.x, i / 5), lerp(a.z, b.z, i / 5)) > a.y + 1.5) shut = true; this.above = (this.above || 0) + ((shut ? 1 : 0) - (this.above || 0)) * ease(6, dt); b.lerp({ x: lerp(a.x, b.x, 0.12), y: a.y + 10, z: lerp(a.z, b.z, 0.12) }, this.above); }
+    else if (world.roof) { this.above = 0; let k = 1; const a = f.pos, b = cam.position; for (let i = 2; i <= 10; i++) { const u = i / 10; if (world.roof(lerp(a.x, b.x, u), lerp(a.z, b.z, u)) > lerp(a.y, b.y, u) - 0.5) { k = Math.max(0.3, (i - 1.5) / 10); break; } } this.pull = (this.pull ?? 1) + (k - (this.pull ?? 1)) * ease(k < (this.pull ?? 1) ? 16 : 2.5, dt); b.lerpVectors(a, b.clone(), this.pull); if (this.pull < 0.98) b.y += (1 - this.pull) * 1.2; } // come in closer rather than through a wall
     this.roll += ((f.mode === 'down' ? 0 : f.roll * 0.34) - this.roll) * ease(3, dt); cam.up.set(0, 1, 0);
     const o = this.follow; cam.position.y += o.y * 0.35; const near = Math.min(1, o.length() / 7) * 0.72; // the bigger the move, the more the camera watches the bird itself
-    cam.lookAt(f.pos.clone().addScaledVector(dir, 14)
+    cam.lookAt(f.pos.clone().addScaledVector(dir, 14 * (1 - (this.above || 0)))
       .add({ x: 0, y: -1.0, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
     const fov = 60 + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }

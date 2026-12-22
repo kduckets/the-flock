@@ -41,6 +41,7 @@ Drop one poop every 10 seconds. The server works out what is really at that spot
 - **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random.
 - **Creatures**, from Bigfoot to the Kraken, turn up nearby every minute or so and wander about: 3,500 to 9,000. So does a man called Clyde. They run off after the first hit, or after four minutes.
 - **North Shore roast beef 3-ways** float by every few minutes. The first bird to fly into one eats it for 3,000. Timing is in `public/js/snacklist.js`; `SNACK_SECONDS=10 npm start` serves them fast.
+- **Buildings** are real OpenStreetMap footprints everywhere, with real heights where the map knows them and sensible guesses where it does not. A few landmarks are hand-made in `public/js/monuments.js`. Local colours and roofs are in `public/js/citylist.js`; add `?flat` to the address to compare without.
 - **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
 - **First come, first served:** each spot pays out once per round, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 

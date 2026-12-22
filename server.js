@@ -11,6 +11,8 @@ import { HAZARDS, FIRST, GAP, DOWN } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { groups } from './public/js/groups.js';
+import { City } from './server/city.js';
+import { CITY_ZOOM } from './public/js/citylist.js';
 import { toEarth } from './public/js/geo.js';
 import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
 
@@ -20,6 +22,7 @@ const MAX_BIRDS = Number(process.env.MAX_BIRDS) || 16;
 const CACHE = process.env.TILE_CACHE || path.join(ROOT, 'cache');
 
 const targets = new Targets({ bundled: path.join(ROOT, 'data/landmarks'), cache: CACHE });
+const city = new City(targets, CACHE);
 const scores = new Scores(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const lastDrop = new Map(); // player -> time, kept outside connections so reconnecting does not reset it
 
@@ -103,13 +106,19 @@ async function serveTile(m, res) {
   } catch { end(res, 502, 'Map tile unavailable'); }
 }
 
+async function serveCity(x, y, res) {
+  const n = 2 ** CITY_ZOOM; if (x >= n || y >= n) return end(res, 404, 'No such tile');
+  try { const b = await city.get(x, y); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'gzip', 'Cache-Control': 'public, max-age=604800' }); res.end(b); } catch { end(res, 502, 'Buildings unavailable'); }
+}
+
 const server = http.createServer((req, res) => {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return end(res, 400, 'Bad request'); }
   if (req.method !== 'GET') return end(res, 405, 'Method not allowed');
   if (pathname === '/healthz') return end(res, 200, 'ok');
   const m = /^\/tiles\/(height|photo)\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})$/.exec(pathname);
-  (m ? serveTile(m, res) : serveStatic(pathname, res)).catch(() => res.headersSent || end(res, 500, 'Error'));
+  const c = /^\/tiles\/city\/(\d{1,5})\/(\d{1,5})$/.exec(pathname);
+  (c ? serveCity(+c[1], +c[2], res) : m ? serveTile(m, res) : serveStatic(pathname, res)).catch(() => res.headersSent || end(res, 500, 'Error'));
 });
 
 /* --------------------------------------------------------------- flocks */

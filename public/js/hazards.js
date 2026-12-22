@@ -75,7 +75,7 @@ export class Hazard {
   update(T, dt, clock, off, world, fx) {
     if (trail.t) trail.t.value = clock % 100; const a = V(), b = V();
     for (const p of this.parts) {
-      p.at(T, a); p.at(T + 0.05, b); p.pos.set(a.x - off.x, a.y, a.z - off.z); p.dir.copy(b).sub(a).normalize(); const floor = world.surface(p.pos.x, p.pos.z);
+      p.at(T, a); p.at(T + 0.05, b); p.pos.set(a.x - off.x, a.y, a.z - off.z); p.dir.copy(b).sub(a).normalize(); const floor = world.land(p.pos.x, p.pos.z);
       if (p.falls && !p.gone && p.pos.y < floor) { p.gone = true; p.mesh.visible = false; if (T > -this.info.before + 0.5) fx.boom(p.pos.clone().setY(floor), p.size || 3); }
       if (!p.falls && p.pos.y < floor + 24) p.pos.y = floor + 24;
       const m = p.mesh; m.position.copy(p.pos); if (p.grow) m.scale.setScalar(clamp((T + this.info.before) / p.grow, 0.01, 1) * clamp((this.info.after - T) / p.grow, 0.01, 1));

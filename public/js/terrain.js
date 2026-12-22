@@ -74,6 +74,7 @@ export class Terrain {
           float strata = texture2D(uNoise, vec2(vP.y / 38.0, (vP.x + vP.z) / 900.0)).b;
           float rock = smoothstep(0.16, 0.42, slope), snow = smoothstep(0.42, 0.66, lum) * (1.0 - rock * .4) * (1.0 - smoothstep(.16, .38, chroma));
           float det = mix((n1.g - .5) * .55 + (n3.g - .5) * .5 * near, (strata - .5) * .5 + (n1.b - .5) * .45 + (n3.b - .5) * .55 * near, rock) + ((n4.b - .5) * .5 + (n5.g - .5) * .55 * near);
+          alb *= mix(1.0, .6, smoothstep(.5, .95, dot(alb, vec3(.3, .55, .15))) * (1.0 - snow)); // pale sand should not glare
           alb *= 1.0 + det * (0.25 + 0.75 * midd) * (1.0 - snow * .8) + (n2.r - .5) * .3 * (1.0 - snow);
           float wood = s.a * (1.0 - rock);
           alb *= mix(1.0, 0.62 + 0.55 * n1.b, wood * 0.75);
@@ -104,10 +105,13 @@ export class Terrain {
     this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.box = new THREE.Box3();
   }
 
-  #trees(place) {
-    const conifer = Math.abs(place.lat) > 36, n = 210, sp = 7.5, parts = [];
+  #trees(place) { // round trees are costly, so only the closest get the full shape
+    if (Math.abs(place.lat) > 36) return this.#wood(place, 210, 0, 1e5, 0); this.#wood(place, 48, 0, 150, 1); this.#wood(place, 210, 150, 1e5, 0);
+  }
+  #wood(place, n, from, to, fine) {
+    const conifer = Math.abs(place.lat) > 36, sp = 7.5, span = 210, parts = [];
     if (conifer) for (const [r, h, y] of [[0.34, 0.6, 0.34], [0.25, 0.52, 0.72]]) parts.push(new THREE.ConeGeometry(r, h, 6, 1, true).translate(0, y, 0));
-    else { for (const [r, x, y, z] of [[0.36, 0, 0.42, 0], [0.27, 0.27, 0.3, 0.1], [0.25, -0.2, 0.32, 0.2], [0.24, -0.08, 0.3, -0.27]]) parts.push(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.8, 1).translate(x, y, z)); }
+    else for (const [r, x, y, z] of fine ? [[0.36, 0, 0.42, 0], [0.27, 0.27, 0.3, 0.1], [0.25, -0.2, 0.32, 0.2], [0.24, -0.08, 0.3, -0.27]] : [[0.4, 0, 0.42, 0], [0.33, 0.2, 0.32, 0.12]]) { const b = new THREE.IcosahedronGeometry(r, fine); if (!fine) b.attributes.normal.array.set(b.attributes.position.array.map(v => v / r)); parts.push(b.scale(1, 0.8, 1).translate(x, y, z)); }
     const pos = [], nor = [];
     for (let p of parts) { if (p.index) p = p.toNonIndexed(); pos.push(...p.attributes.position.array); nor.push(...p.attributes.normal.array); }
     const g = new THREE.InstancedBufferGeometry();
@@ -122,8 +126,9 @@ export class Terrain {
         void main() {
           vec2 id = floor((cameraPosition.xz + uOff) / ${sp}) + aCell, hid = mod(id, 1024.); float r1 = h21(hid), r2 = h21(hid + 91.7), r3 = h21(hid + 17.3);
           vec2 w = (id + vec2(r1, r2)) * ${sp} - uOff; vec2 uv = w / INNER + 0.5; float d = length(w - cameraPosition.xz);
+          if (d < ${from.toFixed(1)} || d >= ${to.toFixed(1)}) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float wood = textureLod(uS0, uv, 0.0).a;
-          float sc = step(r3, wood * 1.15 - 0.12) * smoothstep(${(n * sp / 2).toFixed(1)}, ${(n * sp / 2 * 0.72).toFixed(1)}, d) * step(max(abs(w.x), abs(w.y)), INNER * .45);
+          float sc = step(r3, wood * 1.15 - 0.12) * smoothstep(${(span * sp / 2).toFixed(1)}, ${(span * sp / 2 * 0.72).toFixed(1)}, d) * step(max(abs(w.x), abs(w.y)), INNER * .45);
           if (sc <= 0.0) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float size = mix(3.4, 6.6, r1 * r1 + .2 * r2) * sc, a = r2 * 6.28; mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));
           vec3 p = position * size; p.xz = R * p.xz; vN = normal; vN.xz = R * vN.xz; vY = position.y;
@@ -141,7 +146,7 @@ export class Terrain {
           gl_FragColor = vec4(haze(col, rel), 1.0);
         }`,
     });
-    this.trees = new THREE.Mesh(g, mat); this.trees.frustumCulled = false; this.group.add(this.trees);
+    const t = new THREE.Mesh(g, mat); t.frustumCulled = false; this.group.add(t); (this.trees ||= []).push(t);
   }
 
   #sea(place) {

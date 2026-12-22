@@ -4,12 +4,13 @@ import path from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
+import { MODELS } from '../public/js/citylist.js';
 import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
 const YES = /statue|sculpture|monument|building|skyscraper|tower|bridge|church|cathedral|basilica|chapel|mosque|temple|synagogue|abbey|monastery|museum|castle|fort|palace|stadium|arena|ballpark|lighthouse|windmill|volcano|mountain|summit|peak|butte|canyon|island|lake|glacier|waterfall|fjord|beach|cave|park|zoo|garden|aquarium|amusement|airport|aerodrome|railway station|metro station|dam|ruins|archaeological|square|hotel|library|opera|theat|shipwreck|observatory|trail|aerial tram|cable car|pier|market|lodge|cabin|landform|plateau|valley|tree|roller coaster|ferris|fountain|gate|arch|tunnel|house|villa|mansion|racetrack|circuit|museum ship|studio|power station|prison|rock formation|viewpoint/i;
 const NO = /\b(city|town|village|borough|municipality|settlement|unincorporated|census|commune|parish|county|province|region|district of|quarter|neighbou?rhood|locality|diocese|archdiocese|company|business|network|television|radio|battle|conflict|protest|riot|eruption|earthquake|attack|disaster|crash|event|tournament|language|team|club|genre|destroyed|former|demolished|school|university|college|hospital|mountain range|river|road|street|cemetery|biosphere|national park|sea)\b/i;
-const SOMBRE = /memorial|holocaust|genocide|massacre|concentration camp|9\/11|september 11|world trade center|victims|cemetery|graveyard|burial|hiroshima|auschwitz/i; // not a joke to be made
+const SOMBRE = /\boperation\b|\boperação\b|\braid\b|\bcrimes?\b|shootout|shooting|killing|murder|assassinat|bombing|terror|hostage|lynching|execution|slave|internment|crash of|disaster|famine|tomb of the unknown|memorial|holocaust|genocide|massacre|concentration camp|9\/11|september 11|world trade center|victims|cemetery|graveyard|burial|hiroshima|auschwitz/i; // not a joke to be made
 const BIG = /mountain|volcano|summit|peak|canyon|island|lake|glacier|park|airport|aerodrome|beach|plateau|valley|fjord/i;
 
 const HOME = 5000, CELL = 6000; // the area around the starting point, and the squares beyond it
@@ -18,7 +19,7 @@ export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {
     if (byId.has(id) || /^Q\d+$/.test(name) || !YES.test(types) || NO.test(types) || SOMBRE.test(name + ' ' + types)) continue;
-    const { x, z } = toWorld(place, lat, lon); if (Math.max(Math.abs(x), Math.abs(z)) > 5000) continue;
+    const model = MODELS.find(m => m.landmark?.test(name)), { x, z } = toWorld(place, model?.lat ?? lat, model?.lon ?? lon); if (Math.max(Math.abs(x), Math.abs(z)) > 5000) continue;
     byId.set(id, { id, name, x, z, links, type: types.split('|')[0], big: BIG.test(types) });
   }
   const all = [...byId.values()].sort((a, b) => b.links - a.links), count = {}; for (const l of all) count[l.type] = (count[l.type] || 0) + 1;
@@ -72,6 +73,7 @@ export class Targets {
     }
     return job;
   }
+  tile(x, y) { return this.#tile(x, y); }
   #tile(x, y, z = 14) {
     const key = z + '/' + x + '/' + y; let job = this.tiles.get(key);
     if (!job) {
@@ -81,7 +83,7 @@ export class Targets {
         if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(`map tile ${r.status}`);
         const b = new Uint8Array(await r.arrayBuffer()); return b.length ? new VectorTile(new PbfReader(b)) : null;
       })(); job.catch(() => this.tiles.delete(key));
-      this.tiles.set(key, job); if (this.tiles.size > 40) this.tiles.delete(this.tiles.keys().next().value);
+      this.tiles.set(key, job); if (this.tiles.size > 80) this.tiles.delete(this.tiles.keys().next().value);
     }
     return job;
   }
