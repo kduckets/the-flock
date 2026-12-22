@@ -11,6 +11,7 @@ import { HAZARDS, FIRST, GAP, DOWN, RIVALS, VEER, veerTo } from './public/js/haz
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { Battles } from './server/battles.js';
+import { PLACES } from './public/js/places.js';
 import { RELOAD, SIGHT, reach, airtime, loft } from './public/js/battlelist.js';
 import { groups } from './public/js/groups.js';
 import { City } from './server/city.js';
@@ -154,7 +155,9 @@ async function near(flock, me, x, z) {
     const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key);
     targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
   }
-  const where = Math.max(Math.abs(x), Math.abs(z)) < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`; if (flock.place !== place) return; me.where = where; send(me, { t: 'where', name: me.where });
+  const turn = me.whereN = (me.whereN || 0) + 1, away = Math.max(Math.abs(x), Math.abs(z)), home = PLACES.find(p => p.name === place.name)?.town ? 250 : 1500; // a town's name only holds inside its borders; a scenic spot's reaches further
+  let where = place.name; if (away >= home) { let town, failed = false; try { town = await targets.inside(place, x, z); } catch { failed = true; } if (failed && me.where) return; where = town || (away < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`); }
+  if (flock.place !== place || me.whereN !== turn) return; me.where = where; send(me, { t: 'where', name: me.where });
 }
 const IDLE = (Number(process.env.IDLE_SECONDS) || 300) * 1000, EMPTY = 10000; // a tab left in the background this long does not count as playing; a game with nobody playing ends after EMPTY
 const asleep = c => !!c.hidden && Date.now() - c.hidden > IDLE;

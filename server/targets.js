@@ -54,10 +54,17 @@ export class Targets {
     const c = toEarth(place, i * CELL, j * CELL); if (Math.abs(c.lat) > 84) return []; const half = CELL / 2;
     return (await this.landmarks({ ...c, z: place.z ?? mapZoom(place.lat) })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= half).map(l => ({ ...l, x: l.x + i * CELL, z: l.z + j * CELL })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) > HOME);
   }
-  /** The nearest town, for naming wherever someone has flown to. */
+  /** The town whose borders this point is really inside, or null. One lookup a second at most, as the map service asks. */
+  async inside(place, x, z) {
+    const { lat, lon } = toEarth(place, x, z), key = Math.round(lat * 250) + ',' + Math.round(lon * 250); this.borders ||= new Map(); if (this.borders.has(key)) return this.borders.get(key);
+    const now = Date.now(), at = Math.max(now, (this.nextAsk || 0)); if (at - now > 4000) throw new Error('Too many lookups'); this.nextAsk = at + 1100; if (at > now) await new Promise(r => setTimeout(r, at - now));
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=10&format=json&accept-language=en`, { headers: UA, signal: AbortSignal.timeout(4000) }); if (!r.ok) throw new Error(`Borders ${r.status}`);
+    const a = (await r.json()).address || {}, name = a.city || a.town || a.village || null; if (this.borders.size > 3000) this.borders.delete(this.borders.keys().next().value); this.borders.set(key, name && String(name).slice(0, 48)); return this.borders.get(key);
+  }
+  /** The nearest town, for when there is no border to go by. */
   async town(place, x, z) {
     const { mx, my, k } = toMerc(place, x, z), n = 2 ** 9, tx = Math.floor(mx * n), ty = Math.floor(my * n), l = (await this.#tile(((tx % n) + n) % n, ty, 9))?.layers.place; if (!l) return null; const units = 1 / (n * k * l.extent); let best = null;
-    for (let i = 0; i < l.length; i++) { const f = l.feature(i), w = { city: 3, town: 1.6, village: 1 }[f.properties.class], name = f.properties['name:en'] || f.properties['name:latin'] || f.properties.name; if (!w || !name) continue; const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - (mx * n - tx) * l.extent, g.y - (my * n - ty) * l.extent) * units; if (d / w < 2600 && (!best || d / w < best.d)) best = { d: d / w, name: String(name).slice(0, 48) }; }
+    for (let i = 0; i < l.length; i++) { const f = l.feature(i), w = { city: 1.3, town: 1.1, village: 1 }[f.properties.class], name = f.properties['name:en'] || f.properties['name:latin'] || f.properties.name; if (!w || !name) continue; const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - (mx * n - tx) * l.extent, g.y - (my * n - ty) * l.extent) * units; if (d / w < 2600 && (!best || d / w < best.d)) best = { d: d / w, name: String(name).slice(0, 48) }; }
     return best?.name || null;
   }
   /** Landmarks around a destination. Popular places ship with the game; the rest are looked up once. */
