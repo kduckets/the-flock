@@ -117,11 +117,11 @@ export class Terrain {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
-        attribute vec2 aCell; varying vec3 vP, vN, vC; varying float vY; ${WORLD_GLSL}
+        attribute vec2 aCell; uniform vec2 uOff; varying vec3 vP, vN, vC; varying float vY; ${WORLD_GLSL}
         float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         void main() {
-          vec2 id = floor(cameraPosition.xz / ${sp}) + aCell; float r1 = h21(id), r2 = h21(id + 91.7), r3 = h21(id + 17.3);
-          vec2 w = (id + vec2(r1, r2)) * ${sp}; vec2 uv = w / INNER + 0.5; float d = length(w - cameraPosition.xz);
+          vec2 id = floor((cameraPosition.xz + uOff) / ${sp}) + aCell, hid = mod(id, 1024.); float r1 = h21(hid), r2 = h21(hid + 91.7), r3 = h21(hid + 17.3);
+          vec2 w = (id + vec2(r1, r2)) * ${sp} - uOff; vec2 uv = w / INNER + 0.5; float d = length(w - cameraPosition.xz);
           float wood = textureLod(uS0, uv, 0.0).a;
           float sc = step(r3, wood * 1.15 - 0.12) * smoothstep(${(n * sp / 2).toFixed(1)}, ${(n * sp / 2 * 0.72).toFixed(1)}, d) * step(max(abs(w.x), abs(w.y)), INNER * .45);
           if (sc <= 0.0) { gl_Position = vec4(2., 2., 2., 1.); return; }
@@ -185,6 +185,7 @@ export class Terrain {
     } else if (out.length < MAX * 3) out.push(x, z, size);
   }
 
+  dispose() { this.litRT.dispose(); this.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.litScene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
   aim(camera) { // choose which ground to draw for this view
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pv);
     const list = []; this.#select(-OUTER / 2, -OUTER / 2, OUTER, camera.position, list);

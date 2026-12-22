@@ -37,6 +37,7 @@ export class Droppings {
     if (!w.cam) w.cam = want.clone(); else w.cam.add(want.sub(w.cam).multiplyScalar(1 - Math.exp(-dt * 14))); w.cam.y = Math.max(w.cam.y, this.world.surface(w.cam.x, w.cam.z) + 2.5);
     cam.position.copy(w.cam); cam.up.set(0, 1, 0); cam.lookAt(at.clone().lerp(w.hit, down ? 1 : 0.12)); cam.updateMatrixWorld(); return true;
   }
+  shift(d, world) { this.world = world; for (const p of this.air) { p.from.sub(d); p.hit.sub(d); } for (const s of this.marks) s.m.position.sub(d); if (this.watch) { this.watch.hit.sub(d); this.watch.cam?.sub(d); } }
   aim(show, spot, gold) {
     this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 6.5 + Math.sin(performance.now() / 110) * 0.7 : 4.5);
     this.ring.material.color.set(gold ? '#ffc845' : '#ffffff').multiplyScalar(gold ? 1.6 : 1.1); this.ring.material.opacity = gold ? 0.95 : 0.5;
@@ -62,8 +63,12 @@ export class Droppings {
 /** Beams of light over every famous place, with its name and what it is worth. */
 export class Landmarks {
   constructor(scene, world, layer) { Object.assign(this, { scene, world, layer }); this.list = []; this.els = Array.from({ length: 7 }, () => { const e = document.createElement('div'); e.className = 'mark'; e.innerHTML = '<div><strong></strong><span></span></div>'; e.style.display = 'none'; layer.append(e); return e; }); this.v = new THREE.Vector3(); }
-  set(list) {
-    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); } this.list = list.map(l => ({ ...l, y: this.world.surface(l.x, l.z) })); const N = list.length; if (!N) return;
+  /** Landmarks arrive in the flock's own coordinates, area by area; show the ones on the current map. */
+  add(list) { this.all ||= new Map(); for (const l of list) this.all.set(l.id, l); this.redraw(); }
+  shift(world) { this.world = world; this.redraw(); }
+  redraw() { const o = this.world.off; this.#set([...(this.all?.values() || [])].map(l => ({ ...l, x: l.x - o.x, z: l.z - o.z })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) < 12000)); }
+  #set(list) {
+    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; } for (const e of this.els) e.k = null; this.list = list.map(l => ({ ...l, y: this.world.surface(l.x, l.z) })); const N = list.length; if (!N) return;
     const g = new THREE.InstancedBufferGeometry(), b = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0); g.index = b.index; g.setAttribute('position', b.attributes.position); const a = new Float32Array(N * 4), c = new Float32Array(N * 4), col = new THREE.Color();
     this.list.forEach((l, i) => { a.set([l.x, l.y - 3, l.z, 60 + Math.min(120, Math.sqrt(l.pts) * 1.3)], i * 4); col.set(l.pts >= 2000 ? '#ffc22e' : l.pts >= 450 ? '#ff7d54' : '#dff1ff'); if (l.by) col.multiplyScalar(0.25); c.set([col.r, col.g, col.b, l.pts >= 2000 ? 2.4 : l.pts >= 450 ? 1.7 : 1.1], i * 4); });
     g.setAttribute('aPos', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aCol', new THREE.InstancedBufferAttribute(c, 4));
@@ -72,7 +77,7 @@ export class Landmarks {
       fragmentShader: 'varying vec3 vC; varying float vA, vY; uniform float uTime; void main(){ float a = pow(max(1. - vY, 0.), 1.6) * vA * (.42 + .1 * sin(uTime * 2.5 - vY * 14.)); gl_FragColor = vec4(vC * a, a); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.scene.add(this.mesh);
   }
   /** Someone scored this one: dim its beam and show whose it is. */
-  claim(id, by) { const l = this.list.find(l => l.id === id); if (!l || l.by) return; l.by = by; const a = this.mesh.geometry.attributes.aCol, i = this.list.indexOf(l); a.setXYZ(i, a.getX(i) * 0.25, a.getY(i) * 0.25, a.getZ(i) * 0.25); a.needsUpdate = true; for (const e of this.els) e.k = null; }
+  claim(id, by) { const full = this.all?.get(id); if (full) full.by ||= by; const l = this.list.find(l => l.id === id); if (!l || l.by) return; l.by = by; const a = this.mesh.geometry.attributes.aCol, i = this.list.indexOf(l); a.setXYZ(i, a.getX(i) * 0.25, a.getY(i) * 0.25, a.getZ(i) * 0.25); a.needsUpdate = true; for (const e of this.els) e.k = null; }
   over(x, z) { return this.list.find(l => Math.hypot(l.x - x, l.z - z) < l.r); }
   update(cam, W, H, target) {
     const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > 2600) continue; this.v.set(l.x, l.y + 14, l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * (l.by ? 30 : 90) / (d + 160) }); }

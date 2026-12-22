@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { toWorld, toMerc, metres } from '../public/js/geo.js';
+import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
 import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
@@ -11,6 +11,8 @@ const YES = /statue|sculpture|monument|building|skyscraper|tower|bridge|church|c
 const NO = /\b(city|town|village|borough|municipality|settlement|unincorporated|census|commune|parish|county|province|region|district of|quarter|neighbou?rhood|locality|diocese|archdiocese|company|business|network|television|radio|battle|conflict|protest|riot|eruption|earthquake|attack|disaster|crash|event|tournament|language|team|club|genre|destroyed|former|demolished|school|university|college|hospital|mountain range|river|road|street|cemetery|biosphere|national park|sea)\b/i;
 const SOMBRE = /memorial|holocaust|genocide|massacre|concentration camp|9\/11|september 11|world trade center|victims|cemetery|graveyard|burial|hiroshima|auschwitz/i; // not a joke to be made
 const BIG = /mountain|volcano|summit|peak|canyon|island|lake|glacier|park|airport|aerodrome|beach|plateau|valley|fjord/i;
+
+const HOME = 5000, CELL = 6000; // the area around the starting point, and the squares beyond it
 
 export function pickLandmarks(place, rows) {
   const byId = new Map();
@@ -38,27 +40,44 @@ async function askWikidata(place, km, min) {
 
 export class Targets {
   constructor({ bundled, cache }) { this.bundled = bundled; this.cache = cache; this.areas = new Map(); this.tiles = new Map(); }
+  /** The squares of map whose landmarks matter within `r` of a point. Around the start that is just the home area. */
+  squares(x, z, r = 0) {
+    const out = new Map(); for (const a of [x - r, x + r]) for (const b of [z - r, z + r]) { const home = Math.max(Math.abs(a), Math.abs(b)) <= HOME, i = home ? 0 : Math.round(a / CELL), j = home ? 0 : Math.round(b / CELL); out.set(i + ',' + j, [i, j]); }
+    return [...out.values()];
+  }
+  /** Landmarks in one square, in the flock's coordinates. */
+  async square(place, [i, j]) {
+    if (!i && !j) return this.landmarks(place);
+    const c = toEarth(place, i * CELL, j * CELL); if (Math.abs(c.lat) > 84) return []; const half = CELL / 2;
+    return (await this.landmarks({ ...c, z: place.z ?? mapZoom(place.lat) })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= half).map(l => ({ ...l, x: l.x + i * CELL, z: l.z + j * CELL })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) > HOME);
+  }
+  /** The nearest town, for naming wherever someone has flown to. */
+  async town(place, x, z) {
+    const { mx, my, k } = toMerc(place, x, z), n = 2 ** 9, tx = Math.floor(mx * n), ty = Math.floor(my * n), l = (await this.#tile(((tx % n) + n) % n, ty, 9))?.layers.place; if (!l) return null; const units = 1 / (n * k * l.extent); let best = null;
+    for (let i = 0; i < l.length; i++) { const f = l.feature(i), w = { city: 3, town: 1.6, village: 1 }[f.properties.class], name = f.properties['name:en'] || f.properties['name:latin'] || f.properties.name; if (!w || !name) continue; const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - (mx * n - tx) * l.extent, g.y - (my * n - ty) * l.extent) * units; if (d / w < 2600 && (!best || d / w < best.d)) best = { d: d / w, name: String(name).slice(0, 48) }; }
+    return best?.name || null;
+  }
   /** Landmarks around a destination. Popular places ship with the game; the rest are looked up once. */
   landmarks(place) {
-    const key = `${place.lat.toFixed(2)}_${place.lon.toFixed(2)}`; let job = this.areas.get(key);
+    const file = `${place.lat.toFixed(2)}_${place.lon.toFixed(2)}`, key = `${place.lat.toFixed(4)}_${place.lon.toFixed(4)}_${place.z ?? ''}`; let job = this.areas.get(key);
     if (!job) {
       job = (async () => {
-        for (const dir of [this.bundled, path.join(this.cache, 'landmarks')]) { try { return pickLandmarks(place, JSON.parse(await fs.readFile(path.join(dir, key + '.json'), 'utf8'))); } catch {} }
-        const km = Math.min(45, 5000 * metres(place.lat) / 1000 * 1.1); let rows;
-        try { rows = await askWikidata(place, km.toFixed(1), 3); } catch { rows = await askWikidata(place, km.toFixed(1), 20); }
-        const dir = path.join(this.cache, 'landmarks'); await fs.mkdir(dir, { recursive: true }); await fs.writeFile(path.join(dir, key + '.json'), JSON.stringify(rows)).catch(() => {});
+        for (const dir of [this.bundled, path.join(this.cache, 'landmarks')]) { try { return pickLandmarks(place, JSON.parse(await fs.readFile(path.join(dir, file + '.json'), 'utf8'))); } catch {} }
+        const km = Math.min(45, 5000 * metres(place.lat, place.z) / 1000 * 1.1);
+        const rows = await (this.line = (this.line || Promise.resolve()).catch(() => {}).then(() => askWikidata(place, km.toFixed(1), 3).catch(() => askWikidata(place, km.toFixed(1), 20)))); // one question at a time
+        const dir = path.join(this.cache, 'landmarks'); await fs.mkdir(dir, { recursive: true }); await fs.writeFile(path.join(dir, file + '.json'), JSON.stringify(rows)).catch(() => {});
         return pickLandmarks(place, rows);
       })().catch(e => { console.warn('landmarks', e.message); this.areas.delete(key); return []; });
-      this.areas.set(key, job); if (this.areas.size > 60) this.areas.delete(this.areas.keys().next().value);
+      this.areas.set(key, job); if (this.areas.size > 300) this.areas.delete(this.areas.keys().next().value);
     }
     return job;
   }
-  #tile(x, y) {
-    const key = x + '/' + y; let job = this.tiles.get(key);
+  #tile(x, y, z = 14) {
+    const key = z + '/' + x + '/' + y; let job = this.tiles.get(key);
     if (!job) {
       job = (async () => {
         this.src ||= fetch('https://tiles.openfreemap.org/planet', { headers: UA, signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(j => j.tiles[0]).catch(e => { this.src = null; throw e; });
-        const r = await fetch((await this.src).replace('{z}', 14).replace('{x}', x).replace('{y}', y), { headers: UA, signal: AbortSignal.timeout(6000) });
+        const r = await fetch((await this.src).replace('{z}', z).replace('{x}', x).replace('{y}', y), { headers: UA, signal: AbortSignal.timeout(6000) });
         if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(`map tile ${r.status}`);
         const b = new Uint8Array(await r.arrayBuffer()); return b.length ? new VectorTile(new PbfReader(b)) : null;
       })(); job.catch(() => this.tiles.delete(key));
@@ -69,7 +88,7 @@ export class Targets {
 
   /** What does (x, z) hit? `ground` is the surface the player's game saw. */
   async hit(place, x, z, ground, random = Math.random) {
-    const near = (await Promise.race([this.landmarks(place), new Promise(r => setTimeout(r, 3000, []))])).map(l => ({ l, d: Math.hypot(l.x - x, l.z - z) })).filter(h => h.d < h.l.r).sort((a, b) => b.l.pts / (1 + b.d / 40) - a.l.pts / (1 + a.d / 40))[0];
+    const near = (await Promise.race([this.square(place, this.squares(x, z)[0]), new Promise(r => setTimeout(r, 3000, []))])).map(l => ({ l, d: Math.hypot(l.x - x, l.z - z) })).filter(h => h.d < h.l.r).sort((a, b) => b.l.pts / (1 + b.d / 40) - a.l.pts / (1 + a.d / 40))[0];
     if (near) return { key: near.l.id, what: near.l.name, kind: 'landmark', pts: near.l.pts, unique: near.l.unique, type: near.l.type };
     let found = null, floor = GROUND[ground] ? ground : 'land', town = false;
     try { ({ found, floor, town } = await this.#ordinary(place, x, z, floor)); } catch (e) { console.warn('ordinary', e.message); }
@@ -91,7 +110,7 @@ export class Targets {
       for (let i = 0; i < l.length; i++) {
         const f = l.feature(i), p = f.properties, kind = layer === 'poi' ? (THINGS[p.subclass] ? p.subclass : THINGS[p.class] ? p.class : null) : layer; if (!kind) continue;
         const name = String(p['name:latin'] || p.name || '').slice(0, 60); if (SOMBRE.test(name)) continue; kinds[kind] = (kinds[kind] || 0) + 1;
-        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < R) list.push({ kind, name, d: d / scale(l), at: `${Math.round((tx + g.x / l.extent) * 4096)},${Math.round((ty + g.y / l.extent) * 4096)}` });
+        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < R) list.push({ kind, name, d: d / scale(l), at: `${Math.round((((tx % n) + n) % n + g.x / l.extent) * 4096)},${Math.round((ty + g.y / l.extent) * 4096)}` });
       }
       if (layer === 'poi' && l.length > 60) town = true;
     }

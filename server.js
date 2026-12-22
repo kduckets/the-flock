@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
+import { toEarth } from './public/js/geo.js';
 import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -129,6 +130,17 @@ const cleanPlace = p => {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 80 || Math.abs(lon) > 180) return null;
   return { name: str(p.name, 48) || 'Somewhere on Earth', lat, lon };
 };
+// The map scale and the geese's route are chosen once and shared, so every player's world lines up.
+const cleanScale = k => Number.isFinite(k) && k > 0.01 && k < 3 ? k : undefined;
+const cleanRoute = r => r && ['x', 'z', 'yaw', 't'].every(k => Number.isFinite(r[k]) && Math.abs(r[k]) < 1e8) ? { x: r.x, z: r.z, yaw: r.yaw, t: r.t } : null;
+/** Landmarks and a place name for wherever this player has got to. */
+async function near(flock, me, x, z) {
+  const place = flock.place; for (const s of targets.squares(x, z, 1500)) {
+    const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key);
+    targets.square(place, s).then(l => { if (!l.length) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
+  }
+  me.where = Math.max(Math.abs(x), Math.abs(z)) < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`; send(me, { t: 'where', name: me.where });
+}
 // The first player to finish their bird chooses the destination; if they leave, the next one does.
 const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.ready).sort((a, b) => a.ready - b.ready)[0];
 const lobby = f => ({
@@ -149,7 +161,7 @@ async function drop(flock, me, m) {
   cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
   const [h] = await Promise.all([targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), new Promise(r => setTimeout(r, time * 1000))]);
   const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
-  const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: place.name };
+  const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: me.where || place.name };
   const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, ...e, mark: h.kind === 'landmark' ? h.key : undefined, by: owner?.name || me.bird.name });
 }
 
@@ -185,20 +197,26 @@ wss.on('connection', (ws, req) => {
       case 'join': {
         if (m.resume && !flock.place) { // server restarted or everyone dropped: carry on where we were
           const p = cleanPlace(m.resume);
-          if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now() };
+          if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k) }; flock.route = cleanRoute(m.resume.route);
         }
         if (!flock.place || me.flying) return;
-        me.bird = cleanBird(m.bird); me.flying = true;
+        me.bird = cleanBird(m.bird); me.flying = true; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
-        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, bird: c.bird, muted: c.muted, s: c.last }));
-        send(me, { t: 'joined', place: flock.place, birds, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
+        const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last }));
+        send(me, { t: 'joined', place: flock.place, route: flock.route || null, birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
         Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
-        cast(flock, { t: 'bird', id: me.id, bird: me.bird, muted: me.muted }, me);
+        cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted }, me);
         return pushLobby(flock);
       }
       case 's': { // [time, x,y,z, yaw,pitch,roll, speed, flap, tuck]
         if (!me.flying || !Array.isArray(m.s) || m.s.length !== 10 || !m.s.every(Number.isFinite)) return;
         me.last = m.s; flock.dirty.set(me.id, m.s); return;
+      }
+      case 'at': return send(me, { t: 'at', at: [...flock.clients.values()].filter(c => c.flying && c.last).map(c => ({ id: c.id, x: c.last[1], z: c.last[3] })) }); // where to load the map before joining
+      case 'near': if (me.flying && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.abs(toEarth(flock.place, m.x, m.z).lat) < 85 && Date.now() - (me.asked || 0) > 1500) { me.asked = Date.now(); near(flock, me, m.x, m.z).catch(() => {}); } return;
+      case 'route': { // the geese come to whoever is flying in formation without them
+        if (!me.flying || !me.last || ![m.x, m.z, m.yaw].every(Number.isFinite) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 400 || Date.now() - (flock.routed || 0) < 2500) return;
+        flock.routed = Date.now(); flock.route = { x: m.x, z: m.z, yaw: m.yaw, t: (Date.now() - flock.place.start) / 1000 }; return cast(flock, { t: 'route', route: flock.route });
       }
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) cast(flock, { t: 'call', id: me.id }, me); return;

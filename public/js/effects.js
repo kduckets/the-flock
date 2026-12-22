@@ -32,6 +32,7 @@ export class Ribbons {
       } P.needsUpdate = A.needsUpdate = true; tr.m.visible = tr.pts.some(x => x.a > 0.01);
     });
   }
+  shift(d) { for (const t of this.trails) for (const q of t.pts) q.p.sub(d); }
   dispose() { for (const t of this.trails) { this.scene.remove(t.m); t.m.geometry.dispose(); } }
 }
 
@@ -59,6 +60,7 @@ export class Specks { // spray and loose feathers
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6;
   }
   add(pos, vel, spread, size, life, count, grav = 14) { for (let i = 0; i < count; i++) { const q = this.p[this.k = (this.k + 1) % this.n], R = () => (Math.random() - 0.5) * 2; q.x.copy(pos).add({ x: R() * 0.5, y: 0, z: R() * 0.5 }); q.v.copy(vel).add({ x: R() * spread, y: Math.random() * spread, z: R() * spread }); q.s = size * (0.5 + Math.random()); q.life = q.max = life * (0.6 + Math.random() * 0.6); q.g = grav; } }
+  shift(d) { for (const q of this.p) q.x.sub(d); }
   update(dt) { const P = this.mesh.geometry.attributes.position, D = this.mesh.geometry.attributes.d; this.p.forEach((q, i) => { if (q.life > 0) { q.life -= dt; q.v.y -= q.g * dt; q.x.addScaledVector(q.v, dt); P.setXYZ(i, q.x.x, q.x.y, q.x.z); D.setXY(i, q.s * (1 + (1 - q.life / q.max) * 1.6), Math.max(0, q.life / q.max) * 0.55); } else D.setXY(i, 0, 0); }); P.needsUpdate = D.needsUpdate = true; }
 }
 

@@ -53,12 +53,21 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Save scores in Upstash |
 | `DATA_DIR` | Or save the file somewhere permanent, such as a paid Render disk |
 
+## Flying together
+
+- **Alone**, there is no limit. New land loads as you travel, and F calls the wild geese to wherever you are.
+- **Together**, the biggest group is the flock. Anyone who ends up more than about 850 m from everyone in it is warned, then carried back after 10 seconds.
+- **No majority** (two birds apart, or two against two) means nobody is pulled back.
+- New arrivals join beside whoever is already flying.
+
 ## How it fits together
 
 - `server.js`: static files, tile cache, flock state, voice introductions
 - `public/js/world.js`, `terrain.js`, `sky.js`: landscape from real elevation and satellite data, light, clouds, sea
 - `public/js/species.js`, `bird.js`, `hats.js`: the birds. Add a species by adding an entry to `species.js`
-- `public/js/flight.js`: flight feel, flock route, and the return distances (`WARN`, `HARD`, `GRACE`)
+- `public/js/flight.js`: flight feel, the geese's route, and the return distances (`WARN`, `HARD`, `GRACE`)
+- `public/js/groups.js`: who counts as the flock
+- `public/js/mapdata.js`, `mapworker.js`: builds each stretch of land in the background
 - `public/js/tricks.js`: aerobatics. Each trick is a short entry describing its rotation and path
 - `public/js/poop.js`, `scoring.js`, `scores.js`: drops, rules, leaderboard
 - `server/targets.js`, `server/scores.js`: what was hit, and saved scores

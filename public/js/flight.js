@@ -10,12 +10,16 @@ export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.
 
 export const FLOCK_SPEED = 46, WARN = 850, HARD = 1350, GRACE = 10;
 
-/** A figure-of-eight over the landscape. Everyone derives the same position from the shared clock. */
+/** A figure-of-eight over the landscape, flown by the wild geese. Everyone derives the same position from the shared clock.
+ *  `route` moves it: { x, z, yaw, t } is where, which way and when (seconds) it sets off, in the flock's own coordinates. */
 export class FlockPath {
-  constructor(world) {
+  constructor(world, route = null) {
+    this.from = route ? 0 : -700; this.t0 = route ? route.t : 0;
     const N = this.N = 900, P = this.pts = [];
     for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; P.push(new THREE.Vector3(3200 * Math.sin(a) + 260 * Math.sin(3 * a + 1), 0, 2200 * Math.sin(2 * a) + 300 * Math.sin(a * 5))); }
     const off = P[0].clone(); for (const p of P) p.sub(off).setY(0); // pass right over the chosen spot
+    if (route) { const a = P[1].clone().sub(P[N - 1]), q = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, route.yaw - Math.atan2(-a.x, -a.z)); for (const p of P) { p.applyQuaternion(q); p.x += route.x; p.z += route.z; } }
+    for (const p of P) { p.x -= world.off.x; p.z -= world.off.z; }
     let h = P.map(p => { let m = 0; for (let k = -3; k <= 3; k++) for (let j = -3; j <= 3; j++) m = Math.max(m, world.surface(p.x + k * 32, p.z + j * 32)); return m; });
     h = h.map((_, i) => { let m = 0; for (let k = -9; k <= 9; k++) m = Math.max(m, h[(i + k + N) % N]); return m; });
     for (let r = 0; r < 4; r++) h = h.map((_, i) => { let s = 0; for (let k = -9; k <= 9; k++) s += h[(i + k + N) % N]; return s / 19; });
@@ -33,7 +37,7 @@ export class FlockPath {
   }
   /** t = seconds since the flock set off. */
   at(t) {
-    const d = t * FLOCK_SPEED - 700, pos = this.point(d), a = this.point(d + 12).sub(this.point(d - 12)).normalize(), b = this.point(d + 70).sub(this.point(d + 46)).normalize();
+    const d = (t - this.t0) * FLOCK_SPEED + this.from, pos = this.point(d), a = this.point(d + 12).sub(this.point(d - 12)).normalize(), b = this.point(d + 70).sub(this.point(d + 46)).normalize();
     const yaw = Math.atan2(-a.x, -a.z);
     return { pos, dir: a, yaw, bank: clamp(wrapPi(Math.atan2(-b.x, -b.z) - yaw) * 2.6, -0.7, 0.7), pitch: Math.asin(clamp(a.y, -1, 1)) };
   }
@@ -52,19 +56,29 @@ export class Flyer {
     this.yaw = this.pitch = this.roll = 0; this.speed = FLOCK_SPEED; this.auto = true; this.idle = 0; this.flap = 0.5; this.tuck = 0; this.lift = 0;
     this.combo = []; this.comboT = 0; this.mode = 'fly'; this.grace = GRACE; this.dist = 0; this.draft = 0; this.g = 0; this.events = [];
   }
+  /** Where this bird belongs: with the geese if they are around, otherwise beside the group's leader. */
+  station(t, slot) {
+    const L = this.flock?.lead; if (this.flock?.geese ?? true) return { ...this.path.slot(slot, t), speed: FLOCK_SPEED };
+    if (!L) return { pos: this.pos.clone().addScaledVector(forward(this.yaw, 0), 20), dir: forward(this.yaw, 0), yaw: this.yaw, slotBank: 0, speed: FLOCK_SPEED }; // alone: just glide
+    const row = 1 + (slot >> 1), side = slot % 2 ? 1 : -1, dir = forward(L.yaw, 0), pos = new THREE.Vector3(L.x, L.y, L.z).addScaledVector(dir, -(7 + row * 3.4)); pos.x += Math.cos(L.yaw) * side * row * 4.4; pos.z -= Math.sin(L.yaw) * side * row * 4.4; pos.y = Math.max(pos.y, this.world.surface(pos.x, pos.z) + 8);
+    return { pos, dir, yaw: L.yaw, slotBank: 0, speed: clamp(L.speed || FLOCK_SPEED, 30, 150) };
+  }
+  /** The map moved underneath. */
+  shift(d, world, path) { this.pos.sub(d); this.from?.sub(d); this.world = world; this.path = path; }
   spawn(t, slot) { // glide in from behind the flock
-    const s = this.path.slot(slot, t); this.pos.copy(s.pos).addScaledVector(s.dir, -70); this.pos.y += 18; this.yaw = s.yaw; this.auto = true;
+    const s = this.station(t, slot); this.pos.copy(s.pos).addScaledVector(s.dir, -70); this.pos.y += 18; this.yaw = s.yaw; this.auto = true;
   }
   /** Start a trick, or queue it if one is under way so moves flow into each other. */
   doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly') return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
   #begin(kind) { this.bird.trick.start(kind); this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
 
-  update(dt, t, input, slot, others) {
-    const home = this.path.at(t); this.home = home; this.dist = this.pos.distanceTo(home.pos);
+  /** `flock` says who this bird is with: { size, stray, home, lead, geese, reachable }. */
+  update(dt, t, input, slot, others, flock) {
+    this.flock = flock; this.home = flock.home ? { pos: flock.home } : null; this.dist = flock.home ? this.pos.distanceTo(flock.home) : 0;
     if (this.mode === 'return') this.#return(dt, t, slot);
     else {
       const active = input.x || input.y || input.flap || input.dive;
-      if (active) { this.auto = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > 14 && this.dist < WARN) this.auto = true;
+      if (active) { this.auto = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray) this.auto = true; // alone, coasting is up to you
       if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       this.#leash(dt);
     }
@@ -85,7 +99,7 @@ export class Flyer {
     if (v < 27 && tp > 0.2) tp = lerp(0.1, tp, clamp((v - 20) / 7, 0, 1)); // stalls soften instead of dropping you
     const ahead = this.pos.clone().addScaledVector(forward(this.yaw, 0), v * 0.55), rise = this.world.surface(ahead.x, ahead.z) + 5 - (this.pos.y + Math.sin(this.pitch) * v * 0.55);
     if (rise > 0) tp = Math.max(tp, Math.min(1.1, rise / (v * 0.4)));
-    const ceil = this.path.top + 720; if (this.pos.y > ceil) tp = Math.min(tp, -0.1 - (this.pos.y - ceil) / 300);
+    const ceil = this.world.top + 720; if (this.pos.y > ceil) tp = Math.min(tp, -0.1 - (this.pos.y - ceil) / 300);
     const old = this.pitch; this.pitch += (tp - this.pitch) * ease(inp.dive ? 2.9 : 2.5, dt); this.g = (this.pitch - old) / Math.max(dt, 1e-3) * v / 60;
 
     this.draft = 0; const f = forward(this.yaw, this.pitch);
@@ -106,8 +120,8 @@ export class Flyer {
   }
 
   #formation(dt, t, n) {
-    const s = this.path.slot(n, t), d = s.pos.clone().sub(this.pos), l = d.length();
-    const want = s.dir.clone().multiplyScalar(FLOCK_SPEED).add(d.multiplyScalar(Math.min(0.75, 75 / Math.max(l, 1)))); this.vel.lerp(want, ease(2.2, dt)); this.pos.addScaledVector(this.vel, dt);
+    const s = this.station(t, n), d = s.pos.clone().sub(this.pos), l = d.length();
+    const want = s.dir.clone().multiplyScalar(s.speed).add(d.multiplyScalar(Math.min(0.75, 75 / Math.max(l, 1)))); this.vel.lerp(want, ease(2.2, dt)); this.pos.addScaledVector(this.vel, dt);
     this.speed = this.vel.length(); const yaw = Math.atan2(-this.vel.x, -this.vel.z), dy = wrapPi(yaw - this.yaw), k = ease(3, dt); this.yaw += dy * k;
     this.pitch += (Math.asin(clamp(this.vel.y / Math.max(this.speed, 1), -0.9, 0.9)) - this.pitch) * k;
     this.roll += (clamp(l < 30 ? s.slotBank + dy : dy * 2.2, -1, 1) - this.roll) * ease(2.2, dt);
@@ -115,19 +129,20 @@ export class Flyer {
   }
 
   #leash(dt) {
-    if (this.dist > HARD) return this.#sweep();
-    if (this.dist > WARN) { if (!this.warned) this.events.push('warn'); this.warned = true; if (!this.auto && (this.grace -= dt) <= 0) this.#sweep(); }
-    else if (this.dist < WARN - 60) { this.warned = false; this.grace = Math.min(GRACE, this.grace + dt * 2); }
+    if (this.flock.stray) { // the majority is elsewhere
+      if (!this.warned) this.events.push('warn'); this.warned = true; this.grace = Math.max(0, this.grace - dt);
+      if ((this.grace <= 0 || this.dist > HARD && this.dist < HARD * 2) && this.flock.reachable) this.#sweep();
+    } else { this.warned = false; this.grace = Math.min(GRACE, this.grace + dt * 2); }
   }
-  #sweep() { this.bird.trick.stop(); this.combo = []; this.mode = 'return'; this.rt = 0; this.from = this.pos.clone(); this.fromYaw = this.yaw; this.fromVel = this.vel.clone(); this.events.push('return'); }
+  #sweep() { this.bird.trick.stop(); this.combo = []; this.mode = 'return'; this.rt = 0; this.far = this.dist; this.from = this.pos.clone(); this.fromYaw = this.yaw; this.fromVel = this.vel.clone(); this.events.push('return'); }
   #return(dt, t, n) { // a gust lifts the bird over whatever is in the way and sets it down in formation
-    const T = 4.2; this.rt = Math.min(1, this.rt + dt / T); const u = this.rt, s = this.path.slot(n, t), k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone();
-    const a = this.from.clone().addScaledVector(this.fromVel, Math.min(u * T, 1.2) * (1 - u)); this.pos.copy(a).lerp(s.pos, k); this.pos.y += Math.sin(Math.PI * k) * (40 + this.dist * 0.05);
+    const T = 4.2 + Math.min(3, this.far / 9000); this.rt = Math.min(1, this.rt + dt / T); const u = this.rt, s = this.station(t, n), k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone();
+    const a = this.from.clone().addScaledVector(this.fromVel, Math.min(u * T, 1.2) * (1 - u)); this.pos.copy(a).lerp(s.pos, k); this.pos.y += Math.sin(Math.PI * k) * (40 + Math.min(this.dist, 4000) * 0.05);
     const floor = this.world.surface(this.pos.x, this.pos.z) + 14; if (this.pos.y < floor) this.pos.y = floor;
     this.vel.copy(this.pos).sub(prev).divideScalar(Math.max(dt, 1e-3)); const sp = this.vel.length(); this.speed = lerp(this.speed, Math.min(sp, 260), ease(6, dt));
     if (sp > 5) { const end = ss(u, 0.86, 1), yaw = Math.atan2(-this.vel.x, -this.vel.z), dy = wrapPi(yaw - this.yaw); this.yaw += dy * ease(5, dt); this.yaw += wrapPi(s.yaw - this.yaw) * end; this.pitch = lerp(this.pitch, clamp(this.vel.y / sp, -0.6, 0.6), ease(4, dt)); this.roll = lerp(this.roll, clamp(dy * 1.5, -0.9, 0.9), ease(4, dt)); }
     this.flap = 0.25; this.tuck = Math.sin(Math.PI * u) * 0.7;
-    if (u >= 1) { this.mode = 'fly'; this.auto = true; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(FLOCK_SPEED); this.speed = FLOCK_SPEED; this.events.push('home'); }
+    if (u >= 1) { this.mode = 'fly'; this.auto = true; this.warned = false; this.grace = GRACE; this.vel.copy(s.dir).multiplyScalar(s.speed); this.speed = s.speed; this.events.push('home'); }
   }
   #ground(dt) {
     const h = this.world.surface(this.pos.x, this.pos.z), sea = this.world.hasSea && h <= 0; this.low = this.pos.y - h; this.overSea = sea;

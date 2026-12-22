@@ -1,0 +1,7 @@
+import { buildMap, sharpPhoto } from './mapdata.js';
+onmessage = async ({ data: { id, job, args } }) => {
+  try {
+    const r = job === 'map' ? await buildMap(args, () => postMessage({ id, tick: 1 })) : await sharpPhoto(args);
+    postMessage({ id, r }, job === 'map' ? [r.a.out.buffer, r.a.surf.buffer, r.a.snow.buffer, r.b.out.buffer, r.b.surf.buffer, r.p0, r.p1] : [r]);
+  } catch (e) { postMessage({ id, err: e.message }); }
+};
