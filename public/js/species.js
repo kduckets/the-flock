@@ -109,11 +109,11 @@ export const PLUMAGES = [
 export const HATS = [
   ['none', 'No hat'], ['santa', 'Santa hat'], ['tophat', 'Top hat'], ['party', 'Party hat'], ['wizard', 'Wizard hat'], ['cowboy', 'Cowboy hat'],
   ['beanie', 'Bobble hat'], ['crown', 'Crown'], ['aviator', 'Flying goggles'], ['propeller', 'Propeller cap'], ['pirate', 'Pirate hat'],
-  ['chef', 'Chef hat'], ['viking', 'Viking helmet'], ['flowers', 'Flower crown'], ['grad', 'Mortarboard'], ['halo', 'Halo'], ['headset', 'Headset'],
+  ['chef', 'Chef hat'], ['viking', 'Viking helmet'], ['flowers', 'Flower crown'], ['grad', 'Mortarboard'], ['halo', 'Halo'], ['headset', 'Headset'], ['potter', 'Harry Potter glasses'],
   ['redsox', 'Red Sox cap'], ['bruins', 'Bruins hat'], ['bowtie', 'Bowtie'], ['lobster', 'Lobster'], ['poop', 'Poop'], ['duck', 'Rubber duck'],
   ['plunger', 'Plunger'], ['cone', 'Traffic cone'], ['hotdog', 'Hot dog'], ['egg', 'Fried egg'], ['banana', 'Banana peel'], ['jester', 'Jester hat'], ['sombrero', 'Sombrero'],
 ].map(([id, name]) => ({ id, name }));
-export const ONE_COLOR = ['none', 'crown', 'chef', 'halo', 'redsox', 'bruins', 'lobster', 'poop', 'duck', 'cone', 'hotdog', 'egg', 'banana']; // these ignore the hat colour
+export const ONE_COLOR = ['none', 'potter', 'crown', 'chef', 'halo', 'redsox', 'bruins', 'lobster', 'poop', 'duck', 'cone', 'hotdog', 'egg', 'banana']; // these ignore the hat colour
 export const HAT_COLORS = ['#e4572e', '#f4b62c', '#2a9d74', '#2f6fd6', '#7d4cc2', '#ef7fa8', '#f7f3ea', '#26262e'];
 
 /** Calls a player can give their bird. `voice` is what audio.js plays; the first keeps whatever the species really sounds like. */

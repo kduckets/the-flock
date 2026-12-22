@@ -227,7 +227,7 @@ export class Bird {
       const glint = new THREE.Mesh(eyeGeo, Bird.glint ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.6, 1.6) })); glint.scale.setScalar(er * 0.28);
       glint.position.copy(at).addScaledVector(dir.clone().normalize(), er * 0.72).add(new THREE.Vector3(0, er * 0.42, -er * 0.25)); head.add(glint);
     }
-    const bare = ['none', 'halo', 'aviator', 'bowtie', 'headset'].includes(look.hat), blob = (x, y, z, rx, ry, rz, hex) => { const o = new THREE.Mesh(eyeGeo, flatMat(hex, 0.55)); o.position.set(x * H, y * H, z * H); o.scale.set(rx * H, ry * H, rz * H); head.add(o); };
+    const bare = ['none', 'halo', 'aviator', 'bowtie', 'headset', 'potter'].includes(look.hat), blob = (x, y, z, rx, ry, rz, hex) => { const o = new THREE.Mesh(eyeGeo, flatMat(hex, 0.55)); o.position.set(x * H, y * H, z * H); o.scale.set(rx * H, ry * H, rz * H); head.add(o); };
     if (sp.comb && bare) for (const [z, y, r] of [[-0.62, 0.86, 0.26], [-0.28, 1.1, 0.33], [0.1, 1.14, 0.34], [0.48, 1.0, 0.3], [0.78, 0.72, 0.26]]) blob(0, y, z, 0.1, r * 1.25, r * 0.78, sp.comb);
     if (sp.wattle) for (const s of [1, -1]) blob(s * 0.2, -1.02, -0.62, 0.15, 0.42, 0.24, sp.wattle);
     if (sp.snood) blob(0.2, -0.32, -1.18, 0.09, 0.4, 0.1, sp.snood);
@@ -242,7 +242,7 @@ export class Bird {
       const leg = new THREE.Mesh(Bird.legGeo ||= new THREE.CylinderGeometry(0.014, 0.012, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), legM); leg.scale.z = ll; leg.position.set(s * 0.075, y0 * (sp.longLegs ? 0.55 : 1), 0.26 * sp.body[0]); leg.rotation.x = sp.longLegs ? 0.02 : -0.12;
       const foot = new THREE.Mesh(Bird.footGeo ||= new THREE.ConeGeometry(0.055, 0.15, 5).rotateX(-Math.PI / 2).scale(1, 0.28, 1), legM); foot.position.copy(leg.position).add(new THREE.Vector3(0, sp.longLegs ? -0.02 : 0.02, ll + 0.05)); this.body.add(leg, foot);
     }
-    if (look.hat && look.hat !== 'none') { this.hat = buildHat(look.hat, look.hatColor); this.hat.scale.setScalar(H); this.hat.position.set(0, H * 0.62, H * 0.12); this.hat.rotation.x = 0.12; head.add(this.hat); }
+    if (look.hat && look.hat !== 'none') { this.hat = buildHat(look.hat, look.hatColor, sp.flatFace ? { x: 0.42, y: 0.14, z: -0.70 } : { x: 0.80, y: 0.24, z: -0.46 }); this.hat.scale.setScalar(H); if (look.hat !== 'potter') { this.hat.position.set(0, H * 0.62, H * 0.12); this.hat.rotation.x = 0.12; } head.add(this.hat); }
     const on = this.crowned; this.crowned = false; this.crown = null; this.wearCrown(on);
   }
   /** The bird in the lead wears a crown, over any hat. */

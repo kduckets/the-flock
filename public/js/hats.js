@@ -27,6 +27,7 @@ function letterB(s, grow, at) {
 const curve = pts => new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
 const pipe = (pts, r, n = 24) => new THREE.TubeGeometry(curve(pts), n, r, 10);
 
+let GLASS;
 const HAT = {
   redsox(g) {
     const navy = mat('#0c2340', 0.85), red = '#c8102e', up = y => 0.98 * Math.sqrt(Math.max(0, 1 - (y / 0.86) ** 2)); g.add(mesh(new THREE.SphereGeometry(0.98, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.88, 1), navy), mesh(ball(0.09).scale(1, 0.6, 1), mat(red), 0, 0.88, 0));
@@ -138,13 +139,19 @@ const HAT = {
     for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(s * 1.06, Y - 0.05, 0); const disc = (r, h, x, m) => e.add(mesh(new THREE.CylinderGeometry(r, r, h, 32).rotateZ(Math.PI / 2), m, s * x, 0, 0)); e.add(mesh(new THREE.TorusGeometry(0.33, 0.13, 12, 32).rotateY(Math.PI / 2), P)); disc(0.44, 0.16, 0.16, K); disc(0.34, 0.05, 0.26, C); disc(0.12, 0.05, 0.29, S); g.add(e); }
     g.add(mesh(pipe([[1.24, -0.68, -0.2], [1.28, -0.95, -0.6], [1.08, -1.14, -1.1], [0.66, -1.18, -1.45]], 0.04, 30), K), mesh(ball(0.15).scale(1.25, 1, 1), P, 0.6, -1.18, -1.48), mesh(ball(0.07), C, 1.25, -0.72, -0.26));
   },
+  potter(g, c, eye = { x: 0.76, y: 0.23, z: -0.44 }) { // round wire rims, one round each eye wherever this bird keeps them, and tape on the bridge
+    const K = mat('#17171b', 0.35, 0.3), W = 0.042, R = 0.4, glass = GLASS ||= new THREE.MeshStandardMaterial({ color: '#dff1ff', transparent: true, opacity: 0.2, roughness: 0.05, depthWrite: false }), front = new THREE.Vector3(0, 0, -1), n = new THREE.Vector3(eye.x, eye.y * 0.6, eye.z).normalize(), at = new THREE.Vector3(eye.x, eye.y, eye.z).normalize().multiplyScalar(1.13), look = n.clone().lerp(front, 0.22).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), look), rim = a => new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, 0).applyQuaternion(q).add(at), pts = Array.from({ length: 48 }, (_, i) => rim(i / 48 * Math.PI * 2)), inner = pts.reduce((a, p) => p.x - p.y * 0.35 < a.x - a.y * 0.35 ? p : a), outer = pts.reduce((a, p) => p.z + p.y * 0.3 > a.z + a.y * 0.3 ? p : a);
+    for (const s of [1, -1]) { const e = new THREE.Group(), o = mesh(new THREE.TorusGeometry(R, W, 10, 44), K), l = mesh(new THREE.CircleGeometry(R, 32), glass); e.position.set(at.x * s, at.y, at.z); e.quaternion.set(q.x, q.y * s, q.z * s, q.w); e.add(o, l); g.add(e, mesh(pipe([[outer.x * s, outer.y, outer.z], [Math.max(1.04, outer.x) * s, outer.y + 0.02, outer.z + 0.35], [0.98 * s, outer.y - 0.04, 0.55], [0.86 * s, outer.y - 0.3, 0.82]], W * 0.85), K)); }
+    const z = Math.min(inner.z - 0.06, -1.1), y = inner.y + 0.12; g.add(mesh(pipe([[inner.x, inner.y, inner.z], [inner.x * 0.5, y, z + 0.02], [0, y + 0.03, z], [-inner.x * 0.5, y, z + 0.02], [-inner.x, inner.y, inner.z]], W), K), mesh(new THREE.CylinderGeometry(W * 1.7, W * 1.7, 0.17, 14).rotateZ(Math.PI / 2), mat('#f4efe2', 0.9), 0, y + 0.03, z));
+  },
   halo(g) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.3, 0.35) }), o = mesh(torus(0.8, 0.075, 0.95), m); o.rotation.x = -0.12; g.add(o); },
 };
-export function buildHat(id, color) { const g = new THREE.Group(); HAT[id]?.(g, color); return g; }
+export function buildHat(id, color, eye) { const g = new THREE.Group(); HAT[id]?.(g, color, eye); return g; }
 
 /** The leader's crown. Returns it placed on a bare head, or perched on top of `hat` (any hat built above). */
 export function crownOn(hat, id) {
-  const g = new THREE.Group(); HAT.crown(g); if (!hat || ['bowtie', 'halo', 'aviator', 'headset'].includes(id)) { g.position.y = id === 'headset' ? 0.42 : id === 'aviator' ? 0.16 : 0; return g; }
+  const g = new THREE.Group(); HAT.crown(g); if (!hat || ['bowtie', 'halo', 'aviator', 'headset', 'potter'].includes(id)) { g.position.y = id === 'headset' ? 0.42 : id === 'aviator' ? 0.16 : 0; return g; }
   const v = new THREE.Vector3(), pts = [], k = 0.78, inv = new THREE.Matrix4(); hat.updateMatrixWorld(true); inv.copy(hat.matrixWorld).invert();
   hat.traverse(o => { const p = o.geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) pts.push(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv).clone()); });
   const top = Math.max(...pts.map(p => p.y)), tip = pts.filter(p => p.y > top - 0.22), c = tip.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(tip.length); let y = top - 0.6; // slide it down until the hat is as wide as the crown
