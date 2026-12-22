@@ -31,6 +31,8 @@ export class Droppings {
   }
   #normal(x, z, y = -1e9) { const w = this.world; if (Math.max(y, w.surface(x, z)) > w.land(x, z) + 1) return new THREE.Vector3(0, 1, 0); const e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
   drop(from, vel, hit, time, mine = false, big = false) { const m = new THREE.Mesh(this.geo, this.white); m.frustumCulled = false; this.scene.add(m); this.air.push({ m, from: from.clone(), vel: vel.clone(), hit: hit.clone(), time, t: 0 }); if (mine) this.watch = { m, hit: hit.clone(), dir: vel.clone().setY(0).normalize(), left: time + (big ? 2.6 : 1.9), big, cam: null }; }
+  /** This player's latest one hit a bird instead of the ground. */
+  lose(id) { const i = this.air.findLastIndex(p => p.id === id); if (i < 0) return; const [p] = this.air.splice(i, 1); this.scene.remove(p.m); if (this.watch?.m === p.m) this.watch = null; }
   /** Chase the player's own drop down to the ground. Returns false once there is nothing to see. */
   film(cam, dt) {
     const w = this.watch; if (!w) return false; if ((w.left -= dt) <= 0) { this.watch = null; return false; }

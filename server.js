@@ -10,6 +10,8 @@ import { Scores } from './server/scores.js';
 import { HAZARDS, FIRST, GAP, DOWN } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
+import { Battles } from './server/battles.js';
+import { RELOAD } from './public/js/battlelist.js';
 import { groups } from './public/js/groups.js';
 import { City } from './server/city.js';
 import { CITY_ZOOM } from './public/js/citylist.js';
@@ -162,7 +164,14 @@ const lobby = f => ({
 });
 const pushLobby = f => cast(f, lobby(f));
 
-const cooldown = me => Math.max(0, COOLDOWN - (Date.now() - (lastDrop.get(me.pid) || 0)) / 1000);
+const cooldown = me => Math.max(0, (battles.of(me.flock, me) ? RELOAD : COOLDOWN) - (Date.now() - (lastDrop.get(me.pid) || 0)) / 1000);
+const battles = new Battles({ cast: (f, m) => cast(f, m), clock: f => flockClock(f), won: (f, c, total) => reached(f, c, total), ready: c => lastDrop.delete(c.pid), get scores() { return scores; } });
+setInterval(() => { for (const f of flocks.values()) if (f.battles?.length) battles.tick(f); }, 500);
+/** Thrown at another bird. */
+async function fling(flock, me, m) {
+  if (!me.flying || me.down > Date.now()) return; const wait = cooldown(me); if (wait > 0.5) return send(me, { t: 'nopoop', wait });
+  if (await battles.fling(flock, me, m)) lastDrop.set(me.pid, Date.now()); else send(me, { t: 'nopoop', wait: 0 });
+}
 /** Someone let go. The server decides what it hit and what that is worth. */
 async function drop(flock, me, m) {
   const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite); if (!me.flying || me.down > Date.now() || !me.last || !ok(m.from) || !ok(m.vel) || !ok(m.hit) || !Number.isFinite(m.time)) return;
@@ -172,7 +181,8 @@ async function drop(flock, me, m) {
   let mult = 1, trick = null; const b = me.trick && TRICK_BONUS[me.trick.k];
   if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
   cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
-  const round = scores.round(flock.name), [found] = await Promise.all([targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), new Promise(r => setTimeout(r, time * 1000))]);
+  const fighting = !!battles.of(flock, me), round = scores.round(flock.name), [found, bird] = await Promise.all([fighting ? null : targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), battles.fall(flock, me, m.from, m.vel, time)]);
+  if (bird || fighting) return; // hit a fighter on the way down, or came from one: only the fight counts
   if (scores.round(flock.name) !== round) return; // that flight is over
   const h = strike(flock, m.hit[0], m.hit[2]) || found;
   const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
@@ -189,7 +199,7 @@ function reached(flock, me, total) {
 const mayChoose = (flock, me) => { const won = scores.winner(flock.name); return me.flying && !!won && (won.all || [won.pid]).includes(me.pid); };
 /** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
 function move(flock, me, p) {
-  flock.place = { ...p, start: Date.now() }; for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.dirty.clear(); scores.newRound(flock.name); targets.landmarks(p);
+  flock.place = { ...p, start: Date.now() }; for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.battles = []; flock.dirty.clear(); scores.newRound(flock.name); targets.landmarks(p);
   for (const c of flock.clients.values()) { c.moving = c.flying || c.moving; c.flying = false; c.last = c.falling = c.trick = null; c.down = 0; }
   cast(flock, { t: 'moving', name: me.bird.name, id: me.id, place: flock.place }); pushLobby(flock);
 }
@@ -264,7 +274,7 @@ wss.on('connection', (ws, req) => {
   const name = (slug(q.get('flock')) || 'main').toLowerCase();
   let flock = flocks.get(name);
   if (!flock) flocks.set(name, flock = { name, clients: new Map(), place: null, dirty: new Map() });
-  const me = { id: crypto.randomBytes(4).toString('hex'), ws, bird: null, ready: 0, flying: false, muted: true, alive: true, budget: 600 };
+  const me = { id: crypto.randomBytes(4).toString('hex'), ws, bird: null, ready: 0, flying: false, muted: true, alive: true, budget: 600, flock };
   if (flock.clients.size >= MAX_BIRDS) { send(me, { t: 'full', max: MAX_BIRDS }); return ws.close(); }
   flock.clients.set(me.id, me);
   send(me, { t: 'hello', id: me.id, ice: ICE, now: Date.now(), flock: name });
@@ -296,11 +306,11 @@ wss.on('connection', (ws, req) => {
         if (!flock.place || me.flying) return;
         const { lat, lon, start } = m.resume || {}, old = m.resume ? lat !== flock.place.lat || lon !== flock.place.lon || Number.isFinite(start) && start !== flock.place.start : Number.isFinite(m.start) && m.start !== flock.place.start;
         if (old) { send(me, { t: 'moving', place: flock.place }); return send(me, lobby(flock)); } // the flock moved on while they were away or loading
-        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.beasts = []; flock.beastAt = null; flock.snack = null; flock.snackAt = null; } // first bird up starts a round; reconnecting does not
+        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.battles = []; flock.beasts = []; flock.beastAt = null; flock.snack = null; flock.snackAt = null; } // first bird up starts a round; reconnecting does not
         me.bird = cleanBird(m.bird); me.flying = true; me.moving = false; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
-        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, offer: mayChoose(flock, me) || undefined });
+        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, battles: battles.list(flock), offer: mayChoose(flock, me) || undefined }); battles.back(flock, me);
         const here = flock.place; Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { if (!me.flying || flock.place !== here) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
@@ -320,7 +330,7 @@ wss.on('connection', (ws, req) => {
       case 'snackspot': return serve(flock, me, m);
       case 'eat': return eat(flock, me, m);
       case 'crash': { // each game decides whether its own bird was hit; the server checks that the obstacle was there
-        const h = flock.hazard, T = h && flockClock(flock) - h.at; if (!me.flying || !h || h.id !== m.id || me.down > Date.now() || T < -HAZARDS[h.kind].before - 1 || T > HAZARDS[h.kind].after + 1) return;
+        const h = flock.hazard, T = h && flockClock(flock) - h.at; if (!me.flying || !h || h.id !== m.id || me.down > Date.now() || battles.of(flock, me) || T < -HAZARDS[h.kind].before - 1 || T > HAZARDS[h.kind].after + 1) return;
         me.down = Date.now() + DOWN * 1000; me.falling = HAZARDS[h.kind].by; return cast(flock, { t: 'down', id: me.id, by: me.falling }, me);
       }
       case 'landed': return landed(flock, me, m).catch(e => console.warn('landed', e.message));
@@ -328,8 +338,10 @@ wss.on('connection', (ws, req) => {
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) cast(flock, { t: 'call', id: me.id }, me); return;
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();
-        me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; cast(flock, { t: 'trick', id: me.id, k }, me); return; }
+        me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; battles.trick(me); cast(flock, { t: 'trick', id: me.id, k }, me); return; }
       case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
+      case 'fling': return fling(flock, me, m).catch(e => console.warn('fling', e.message));
+      case 'away': me.away = !!m.on; return battles.gone(flock, me, me.away);
       case 'move': { const p = cleanPlace(m.place); if (p && mayChoose(flock, me)) move(flock, me, p); return; }
       case 'stay': if (mayChoose(flock, me)) { cast(flock, { t: 'stay', name: me.bird.name }, me); } return;
       case 'scores': return send(me, { t: 'scores', me: me.pid, goal, ...scores.view(flock.name) });
@@ -337,7 +349,7 @@ wss.on('connection', (ws, req) => {
     }
   });
   ws.on('close', () => {
-    flock.clients.delete(me.id); flock.dirty.delete(me.id);
+    battles.gone(flock, me, true); flock.clients.delete(me.id); flock.dirty.delete(me.id);
     if (me.flying || me.moving) cast(flock, { t: 'gone', id: me.id });
     if (!flock.clients.size) flocks.delete(flock.name); else pushLobby(flock);
   });

@@ -55,6 +55,12 @@ export class Scores {
     const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }, lost = Math.min(p.total, e.pts); f.t = Date.now(); p.name = bird.name; p.species = bird.species; p.total -= lost; p.crashes = (p.crashes || 0) + 1;
     f.log.unshift({ t: Date.now(), round: f.round, pid, name: bird.name, ...e, pts: -lost }); f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { lost, total: p.total };
   }
+  /** The winner of a poop battle takes everything the loser has. Returns what changed hands. */
+  steal(flock, winner, loser, place, winBird, loseBird) {
+    const f = this.#flock(flock), side = (s, bird) => { const p = f.players[s.pid] ||= { total: 0, drops: 0, best: null }; p.name = bird?.name || s.name; if (bird) p.species = bird.species; return p; }, a = side(winner, winBird), b = side(loser, loseBird), pts = a === b ? 0 : b.total; b.total -= pts; a.total += pts; f.t = Date.now();
+    for (const [s, p, other, n] of [[loser, b, a, -pts], [winner, a, b, pts]]) f.log.unshift({ t: Date.now(), round: f.round, pid: s.pid, name: p.name, kind: 'battle', what: other.name, won: s === winner, base: pts, pts: n, place });
+    f.log.length = Math.min(f.log.length, LOG); this.dirty = true; this.#later(); return { pts, total: a.total };
+  }
   total(flock, pid) { return this.flocks[flock]?.players[pid]?.total || 0; }
   view(flock) { const f = this.flocks[flock]; return { round: f?.round, won: f?.won ? { name: f.won.name, pid: f.won.pid } : null, players: Object.entries(f?.players || {}).map(([pid, { name, species, total, drops, best }]) => ({ pid, name, species, total, drops, best })).sort((a, b) => b.total - a.total).slice(0, 100), log: (f?.log || []).slice(0, 200) }; }
   #later() { if (this.loaded) this.timer ||= setTimeout(() => { this.timer = null; this.save(); }, 1500); }

@@ -30,9 +30,11 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 7 do the other tricks (7 is a U-turn) (T lists them), F flies you back to the flock, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
+W/S rise and descend, A/D turn (or drag). Space poops (hold it to fling at a bird in view), R flaps, Shift dives, Q/E barrel roll, 1 to 7 do the other tricks (7 is a U-turn) (T lists them), F flies you back to the flock, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
 
 ## Points
+
+Hitting another player with a flung poop starts a caged battle: first to land 3 hits takes all of the other's points. Birds outside can join in. The rules are in `public/js/battlelist.js`.
 
 Drop one poop every 10 seconds. The server works out what is really at that spot on Earth and scores it.
 
@@ -91,6 +93,7 @@ Creatures are in `public/js/beastlist.js` (points, timing, words) and `public/js
 - `public/js/groups.js`: who counts as the flock
 - `public/js/mapdata.js`, `mapworker.js`: builds each stretch of land in the background
 - `public/js/tricks.js`: aerobatics. Each trick is a short entry describing its rotation and path
+- `public/js/battle.js`, `battlelist.js`, `server/battles.js`: poop battles (cage, rules, refereeing)
 - `public/js/poop.js`, `scoring.js`, `scores.js`: drops, rules, leaderboard
 - `server/targets.js`, `server/scores.js`: what was hit, and saved scores
 - `public/js/voice.js`: peer-to-peer voice
