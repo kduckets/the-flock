@@ -15,7 +15,7 @@ const BIG = /mountain|volcano|summit|peak|canyon|island|lake|glacier|park|airpor
 
 const HOME = 5000, CELL = 6000; // the area around the starting point, and the squares beyond it
 
-const locals = place => LOCALS.map(({ id, name, type, pts, lat, lon }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, r: landmarkReach(pts) }; });
+const locals = place => LOCALS.map(({ id, name, type, pts, lat, lon, big }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, r: landmarkReach(pts, big) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {
