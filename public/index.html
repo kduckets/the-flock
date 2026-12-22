@@ -53,18 +53,18 @@
 <section id="wait" class="wait"><h2 id="waitTitle"></h2><p id="waitText"></p><div class="bar"><i id="waitBar"></i></div><button type="button" id="waitBack" class="quiet">Change my bird</button></section>
 
 <div id="hud">
-  <div class="where"><strong id="placeName"></strong><span id="stats"></span><button id="score" title="Leaderboard and splat log (L)">0 points</button><button id="rebird" title="Change your bird (B)">Change bird</button></div>
+  <div class="where"><strong id="placeName"></strong><span id="stats"></span><button id="score" title="Leaderboard and splat log (L)">0 points</button><button id="rebird" title="Change your bird (B)">Change bird</button><button id="relocate" title="Move the whole flock somewhere new">Change location</button></div>
   <div id="splat" role="status"><strong></strong><b></b><span></span></div>
   <ul id="roster" aria-label="Birds in the flock"></ul>
   <div id="warning" role="alert"><strong></strong><span></span><div class="bar"><i></i></div></div>
   <div id="toast" role="status"></div>
   <div id="homeArrow"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><span></span></div>
-  <div id="win" role="dialog" aria-labelledby="winTitle"><strong id="winTitle"></strong><span>Choose where the flock flies next, or stay and play on.</span><div class="row"><button type="button" id="winStay" class="quiet">Stay here</button><button type="button" id="winPick" class="go">Choose a place</button></div></div>
+  <div id="win" role="dialog" aria-labelledby="winTitle"><strong id="winTitle"></strong><span>Choose where the flock flies next, or stay. You can change location later too.</span><div class="row"><button type="button" id="winStay" class="quiet">Stay here</button><button type="button" id="winPick" class="go">Choose a place</button></div></div>
   <div id="poopCam" aria-hidden="true">Poop Cam</div>
   <div id="flockCam" aria-hidden="true"><strong>Flock Cam</strong><span></span></div>
   <div id="danger" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z"/></svg><i></i><span></span></div>
   <div id="alarm" role="alert"><strong></strong><span></span></div>
-  <div id="help"><kbd>Space</kbd> poop <b></b><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to steer <b></b><kbd>R</kbd> flap <b></b><kbd>Shift</kbd> dive <b></b><kbd>1</kbd> to <kbd>6</kbd> tricks <b></b><kbd>F</kbd> back to the flock</div>
+  <div id="help"><kbd>Space</kbd> poop <b></b><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to steer <b></b><kbd>R</kbd> flap <b></b><kbd>Shift</kbd> dive <b></b><kbd>1</kbd> to <kbd>7</kbd> tricks <b></b><kbd>F</kbd> back to the flock</div>
   <div id="trickName" aria-hidden="true"><strong></strong><span></span></div>
   <div id="trickMenu" aria-label="Tricks"></div>
   <svg id="compass" viewBox="-50 -52 100 102" role="img" aria-label="Compass"><title>Which way you're flying. The gold dot is the flock, and the purple one is the nearest creature. A red one is a sandwich.</title><circle class="dial" r="48"/><g id="rose"><path class="ticks" d="M11.6 -43.5L10.7 -40.1M22.5 -39.0L20.7 -35.9M31.8 -31.8L29.3 -29.3M39.0 -22.5L35.9 -20.8M43.5 -11.6L40.1 -10.7M43.5 11.6L40.1 10.7M39.0 22.5L35.9 20.7M31.8 31.8L29.3 29.3M22.5 39.0L20.7 35.9M11.6 43.5L10.7 40.1M-11.6 43.5L-10.7 40.1M-22.5 39.0L-20.8 35.9M-31.8 31.8L-29.3 29.3M-39.0 22.5L-35.9 20.8M-43.5 11.6L-40.1 10.7M-43.5 -11.6L-40.1 -10.7M-39.0 -22.5L-35.9 -20.8M-31.8 -31.8L-29.3 -29.3M-22.5 -39.0L-20.8 -35.9M-11.6 -43.5L-10.7 -40.1"/><g transform="translate(0.0 -35.0)"><text class="north" data-dir>N</text></g><g transform="translate(35.0 -0.0)"><text data-dir>E</text></g><g transform="translate(0.0 35.0)"><text data-dir>S</text></g><g transform="translate(-35.0 0.0)"><text data-dir>W</text></g><g id="beastDot"><circle cy="-45" r="4.5"/></g><g id="snackDot"><circle cy="-45" r="4.5"/></g><g id="flockDot"><circle cy="-45" r="4.5"/></g></g><path class="needle" d="M0 -40l-5.500 -11h11z"/><text id="facing" y="1">N</text><text id="degrees" y="15">0°</text></svg>

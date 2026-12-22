@@ -1,7 +1,7 @@
 // Creatures that turn up on the map, and Clyde. Shared by browser and server.
 export const FIRST = [20, 40], GAP = [50, 95]; // seconds before the first sighting, then between them
 export const STAY = 240, MOST = 3;             // how long one stays, and how many at once in one area
-export const REACH = 17;                       // land this close, in world units, and it counts
+export const REACH = 10;                       // land this close, in world units, and it counts
 
 // `what` finishes "You hit ...". `cry` is what it says about it.
 export const BEASTS = {

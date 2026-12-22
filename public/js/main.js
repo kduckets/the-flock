@@ -121,11 +121,13 @@ $('design').onsubmit = async e => {
 };
 $('back').onclick = $('waitBack').onclick = () => { if (picking) return stopPicking(); ready = false; net.send({ t: 'unready' }); stage('design'); };
 $('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.send({ t: picking ? 'move' : 'place', place: globe.selected }); } };
-$('winPick').onclick = () => { // the first to the goal opens the globe while their bird flies on with the flock
-  if (!game) return; picking = true; if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); globe.selected = null; globe.custom.v = null; for (const q of globe.pins) q.el.classList.remove('on'); $('fly').disabled = true; $('pickName').textContent = 'Nowhere yet'; $('pickNote').textContent = 'Choose a spot on the globe';
+$('winPick').onclick = () => { // anyone past the goal opens the globe while their bird flies on with the flock
+  if (!game || picking) return; picking = true; trickMenu(false); board.close(); if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); globe.selected = null; globe.custom.v = null; for (const q of globe.pins) q.el.classList.remove('on'); $('fly').disabled = true; $('pickName').textContent = 'Nowhere yet'; $('pickNote').textContent = 'Choose a spot on the globe';
   $('chooseTitle').textContent = 'Where to next?'; $('chooseText').textContent = 'The whole flock goes with you, and everyone starts again on zero.'; $('back').textContent = 'Not yet'; stage('choose');
 };
-$('winStay').onclick = () => { offer(false); net.send({ t: 'stay' }); toast('Staying here. Play on!'); };
+$('winStay').onclick = () => { offer(false); net.send({ t: 'stay' }); toast('Staying here. Use Change location whenever you like.', 6000); };
+$('relocate').onclick = () => { $('relocate').blur(); offer(false); $('winPick').click(); };
+const mayMove = on => $('relocate').classList.toggle('show', on);
 /** Back to the bird builder without leaving the flock: the bird glides on in formation and everyone sees the new look. */
 $('rebird').onclick = () => {
   if (!game || picking) return; picking = 'dress'; if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
@@ -194,7 +196,7 @@ function onMessage(m) {
     else if (m.t === 'down') { const b = game.birds.get(m.id); if (b) { b.downUntil = performance.now() + DOWN * 1000; b.trick.stop(); game.replay.fell(m.id, performance.now() / 1000); feathers(b.root.position); sound.bonk(hear(b.root.position).vol * 0.5); sound.call(voiceOf(b.look), 0.4); } }
     else if (m.t === 'crashed') crashed(m);
     else if (m.t === 'marks') game.targets.add(m.list);
-    else if (m.t === 'won') { board.refresh(); if (m.id === net.id) { $('winTitle').textContent = `You got to ${fmt(m.goal)} first!`; offer(true, 5200); setTimeout(() => sound.chime([523, 659, 784, 1046, 784, 1046, 1318], 0.1), 900); } else setTimeout(() => { toast(`${m.name} got to ${fmt(m.goal)} first, and can choose where we fly next`, 7000); sound.chime([523, 659, 784, 1046], 0.09); }, 4600); }
+    else if (m.t === 'won') { board.refresh(); if (m.id === net.id) { mayMove(true); $('winTitle').textContent = `You got to ${fmt(m.goal)}${m.first ? ' first' : ''}!`; offer(true, 5200); setTimeout(() => sound.chime([523, 659, 784, 1046, 784, 1046, 1318], 0.1), 900); } else setTimeout(() => { toast(`${m.name} got to ${fmt(m.goal)}${m.first ? ' first' : ''}, and can choose where we fly next`, 7000); sound.chime([523, 659, 784, 1046], 0.09); }, 4600); }
     else if (m.t === 'stay') toast(`${m.name} is happy here. Play on!`, 5000);
     else if (m.t === 'scores') board.data(m);
     else if (m.t === 'rtc') voice.receive(m.from, m.d);
@@ -206,13 +208,13 @@ function onMessage(m) {
 /** The flock is off somewhere new. Put this sky away; the lobby message that follows loads the next one. Voices stay connected. */
 function endFlight(m) {
   moved = m.id === net.id ? 'Good choice. ' : m.name ? `${m.name} picked the next stop. ` : 'The flock has moved on. '; joining = false; const g = game; if (!g) return;
-  if (picking === 'dress') undress(); offer(false); picking = false; board.close(); $('flockCam').classList.remove('show'); $('poopCam').classList.remove('show'); trickMenu(false); keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); $('back').textContent = 'Back'; for (const id of ['warning', 'alarm', 'toast', 'splat']) $(id).classList.remove('show', 'down');
+  if (picking === 'dress') undress(); offer(false); mayMove(false); picking = false; board.close(); $('flockCam').classList.remove('show'); $('poopCam').classList.remove('show'); trickMenu(false); keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); $('back').textContent = 'Back'; for (const id of ['warning', 'alarm', 'toast', 'splat']) $(id).classList.remove('show', 'down');
   for (const b of g.birds.values()) { b.ribbons.dispose(); b.el.remove(); } for (const h of g.hazards.splice(0)) h.dispose(); g.city?.dispose(); g.ribbons.dispose(); g.snacks.clear(); game = null; $('marks').textContent = ''; $('roster').textContent = '';
   g.scene.remove(g.terrain.group); g.terrain.dispose(); world?.dispose(); g.scene.traverse(o => { if (o !== sunLamp && o !== skyLamp) o.geometry?.dispose(); }); world = null; loadKey = ''; ready = true; stage('wait');
 }
 
 function begin(m) {
-  if (game) { game.place = m.place; game.n = m.n; game.asked = null; if (m.route) { game.route = m.route; game.path = game.flyer.path = new FlockPath(world, m.route); } game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); game.beasts.set(m.beasts); game.snacks.set(m.snack); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); if (m.offer) { $('winTitle').textContent = `You got to ${fmt(m.goal)} first!`; offer(true); } return; } // reconnected
+  if (game) { game.place = m.place; game.n = m.n; game.asked = null; if (m.route) { game.route = m.route; game.path = game.flyer.path = new FlockPath(world, m.route); } game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); game.beasts.set(m.beasts); game.snacks.set(m.snack); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); mayMove(!!m.offer); return; } // reconnected
   const scene = new THREE.Scene(), path = new FlockPath(world, m.route), terrain = new Terrain(renderer, world, world), clouds = new Clouds(cloudBase(world), { seed: 11, spread: 190 });
   scene.add(makeSky(), terrain.group, clouds.mesh); const specks = new Specks(); scene.add(specks.mesh);
   const me = new Bird(look); scene.add(me.root); const flyer = new Flyer(world, path, me), cam = new ChaseCam(camera);
@@ -223,7 +225,7 @@ function begin(m) {
   fit();
   for (const b of game.birds.values()) moveRemote(b, 0.016); flyer.flock = company(); if (flyer.flock.size === 1 && !flyer.flock.stray && flyer.flock.other) flyer.flock = { ...flyer.flock, lead: flyer.flock.other, onRoute: near2(game.path.at(flockTime()).pos, flyer.flock.other) }; // land beside your friends, wherever they are
   flyer.spawn(flockTime(), mySlot()); $('placeName').textContent = m.place.name; stage('fly'); micState(); roster(); sound.chime([440, 587, 740, 880], 0.08);
-  const alone = !m.birds.length; toast(moved ? `Welcome to ${m.place.name}. A new round starts now.` : alone ? "You're flying solo. Go anywhere you like." : 'You joined the flock', 5000); moved = null; if (m.offer) { $('winTitle').textContent = `You got to ${fmt(m.goal)} first!`; offer(true, 1500); }
+  const alone = !m.birds.length; toast(moved ? `Welcome to ${m.place.name}. A new round starts now.` : alone ? "You're flying solo. Go anywhere you like." : 'You joined the flock', 5000); moved = null; mayMove(!!m.offer);
   if (!touch) world.sharpen(); lobby.remove(turntable);
 }
 const flockTime = () => (net.now() - game.place.start) / 1000;
@@ -280,8 +282,9 @@ function moveRemote(b, dt) {
   const DELAY = 160, now = net.now() - game.place.start, at = now - DELAY, q = b.buf; while (q.length > 2 && q[1][0] <= at) q.shift(); if (!q.length) return; if (now - q[q.length - 1][0] > 5000) b.stale = true; else b.stale = false;
   const A = q[0], B = q[1] || A, t = B === A ? 0 : clamp((at - A[0]) / Math.max(B[0] - A[0], 1), 0, 1), p = new THREE.Vector3(lerp(A[1], B[1], t) - world.off.x, lerp(A[2], B[2], t), lerp(A[3], B[3], t) - world.off.z);
   const yaw = A[4] + wrapPi(B[4] - A[4]) * t, pitch = lerp(A[5], B[5], t), roll = A[6] + wrapPi(B[6] - A[6]) * t; b.speed = lerp(A[7], B[7], t); b.yaw = yaw;
-  const extra = clamp((at - A[0]) - (B[0] - A[0]) * t, 0, 700) + DELAY, v = b.speed * extra / 1000; p.x -= Math.sin(yaw) * Math.cos(pitch) * v; p.y += Math.sin(pitch) * v; p.z -= Math.cos(yaw) * Math.cos(pitch) * v;
-  if (!b.base || b.base.distanceTo(p) > 60) { b.base = p.clone(); b.root.visible = true; } else { const est = b.base.clone().addScaledVector(new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)), b.speed * dt); b.base.copy(est.lerp(p, 1 - Math.exp(-dt * 9))); }
+  const extra = clamp((at - A[0]) - (B[0] - A[0]) * t, 0, 700) + DELAY, v = b.speed * extra / 1000; p.x -= Math.sin(yaw) * Math.cos(pitch) * v; p.y += Math.sin(pitch) * v; p.z -= Math.cos(yaw) * Math.cos(pitch) * v; const going = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(b.speed);
+  if (b.trick.move?.about && B !== A) { p.x += Math.sin(yaw) * Math.cos(pitch) * v; p.y -= Math.sin(pitch) * v; p.z += Math.cos(yaw) * Math.cos(pitch) * v; going.set(B[1] - A[1], B[2] - A[2], B[3] - A[3]).multiplyScalar(1000 / Math.max(B[0] - A[0], 20)).clampLength(0, 200); p.addScaledVector(going, extra / 1000); } // a U-turn flies one way while its heading swings to the other
+  if (!b.base || b.base.distanceTo(p) > 60) { b.base = p.clone(); b.root.visible = true; } else { const est = b.base.clone().addScaledVector(going, dt); b.base.copy(est.lerp(p, 1 - Math.exp(-dt * 9))); }
   b.root.position.copy(b.base); b.root.rotation.set(pitch, yaw, roll); b.trick.apply(dt, b.root, yaw); b.call = Math.max(0, b.call - dt * 2.4); const lvl = b.muted ? 0 : voice.peers.get(b.id)?.level || 0; b.level = lvl;
   b.animate(dt, { flap: B[8], tuck: B[9], mouth: Math.max(lvl * 1.3, Math.sin(Math.min(1, b.call) * Math.PI)), bank: clamp(roll, -1, 1), pitch }); b.ribbons.update(b, clamp((b.speed - 58) / 60, 0, 0.55) + Math.max(0, Math.abs(roll) - 0.7) * 0.4 + b.trick.power * 0.8, camera.position, dt);
 }
@@ -294,7 +297,7 @@ addEventListener('keydown', e => {
   if (picking && e.code === 'Escape') return stopPicking(); if (!game || picking || (board.open && e.code !== 'KeyL') || typing() || e.metaKey || e.ctrlKey || e.altKey) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); }
   if (e.repeat) return; keys.add(e.code); const f = game.flyer, now = performance.now(), side = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'backflip', ArrowUp: 'backflip', KeyS: 'frontflip', ArrowDown: 'frontflip' }[e.code];
   if (side) { if (now - (lastTap[side] || 0) < 230) f.doTrick(side); lastTap[side] = now; }
-  if (/^Digit[1-6]$/.test(e.code)) f.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5]));
+  if (/^Digit[1-7]$/.test(e.code)) f.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5]));
   ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: poop, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => trickMenu(false), KeyF: goBack, KeyB: () => $('rebird').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); stick.on = false; });
@@ -417,7 +420,7 @@ const crumbs = p => { game.specks.add(p, new THREE.Vector3(0, 4, 0), 4, 0.18, 1.
 function ate(m) {
   const mine = m.id === net.id, b = mine ? game.me : game.birds.get(m.id); if (b && !mine) b.pts = m.total; replaySnack(m); game.snacks.eaten(m.snack, b?.root); board.refresh(); const v = mine ? 0.5 : b ? hear(b.root.position).vol * 0.5 : 0; for (const [i, d] of [0, 130, 260].entries()) setTimeout(() => sound.bonk(v * (1 - i * 0.2), 1.5), d); // nom nom nom
   if (!mine) { if (b) { b.call = 1; toast(`${b.look.name} ate ${SNACK.what} for ${fmt(m.pts)}`, 4500); } return; }
-  game.myCall = 1; myTotal(m.total); sound.chime([523, 659, 784, 1046, 1318], 0.1); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You ate ${SNACK.what}`; p.textContent = `+${fmt(m.pts)}`; y.textContent = SNACK.note; el.className = 'show big'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5000);
+  game.myCall = 1; myTotal(m.total); sound.chime([523, 659, 784, 1046, 1318], 0.1); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You ate ${SNACK.what}`; p.textContent = `+${fmt(m.pts)}`; y.textContent = `${SNACK.note}. Speed boost!`; game.flyer.fuel(SNACK.rush); el.className = 'show big'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5000);
 }
 const beastFx = { poof: p => game.specks.add(p.clone().add({ x: 0, y: 6, z: 0 }), new THREE.Vector3(0, 6, 0), 6, 1.1, 2, 10, 0), smoke: p => game.specks.add(p, new THREE.Vector3(0, 3, 0), 1.5, 0.9, 2, 1, -2), splash: p => game.specks.add(p, new THREE.Vector3(0, 5, 0), 3, 0.35, 0.8, 2, 12) };
 function crashed(m) {
@@ -430,8 +433,8 @@ function crashed(m) {
 const flyers = () => new Map([[net.id, game.me], ...game.birds]), whose = id => id === net.id ? { name: 'You', look } : { name: game.birds.get(id)?.look.name, look: game.birds.get(id)?.look };
 function replay(id, caption, score, shots, more) { const w = whose(id); if (!w.look || away() || governor.level === 4 && governor.fps < 22) return; game.replay.ask({ id, look: { ...w.look }, caption: `${w.name} ${caption}`, score, shots, asked: performance.now() / 1000, ...more }); }
 function replayHit(m) { // the bird letting go, then the view from below
-  const d = game.replay.drops.get(m.id); if (!d || m.taken || !(m.beast || m.kind === 'lucky' || m.pts >= BIG_HIT)) return; const land = d.t + d.time, beast = m.beast && game.beasts.list.find(b => b.id === m.beast), o = world.off, x = d.hit.x - o.x, z = d.hit.z - o.z;
-  const mark = game.poop.marks.filter(s => Math.hypot(s.m.position.x - x, s.m.position.z - z) < 2).at(-1)?.m; replay(m.id, `hit ${say(the(m))}`, (m.beast ? 9000 : m.kind === 'lucky' ? 5000 : 0) + m.pts, [{ kind: 'bird', from: d.t - 0.9, to: d.t + Math.min(0.6, d.time * 0.5), rate: 0.75, far: 5.5 }, { kind: 'drop', from: land - Math.min(0.8, d.time * 0.5), to: land + 1.3, rate: 0.75 }], { drop: d, beast, mark });
+  const d = game.replay.drops.get(m.id); if (!d || m.taken || !(m.beast || m.kind === 'lucky' || m.pts >= BIG_HIT)) return; const land = d.t + d.time, beast = m.beast && game.beasts.list.find(b => b.id === m.beast);
+  const mark = () => game.poop.marks.filter(s => Math.hypot(s.m.position.x + world.off.x - d.hit.x, s.m.position.z + world.off.z - d.hit.z) < 2).at(-1)?.m; replay(m.id, `hit ${say(the(m))}`, (m.beast ? 9000 : m.kind === 'lucky' ? 5000 : 0) + m.pts, [{ kind: 'bird', from: d.t - 0.9, to: d.t + Math.min(0.6, d.time * 0.5), rate: 0.75, far: 5.5 }, { kind: 'drop', from: land - Math.min(0.8, d.time * 0.5), to: land + (m.kind === 'lucky' ? 2.2 : 1.3), rate: 0.75 }], { drop: d, beast, mark, moment: m.kind === 'lucky' ? m.what : null });
 }
 function replayCrash(m) { const t = performance.now() / 1000, hit = game.replay.downs.get(m.id); if (hit && t - hit < 14) replay(m.id, `got hit by ${m.by}`, 7000, [{ kind: 'bird', from: hit - 0.9, to: hit + 0.7, rate: 0.6, far: 8 }, { kind: 'fall', from: Math.max(hit + 0.7, t - 1.3), to: t + 0.8, rate: 0.8, far: 9 }]); }
 function replaySnack(m) { const t = performance.now() / 1000, s = game.snacks.it; if (s?.id === m.snack) replay(m.id, `ate ${SNACK.what}`, 8000, [{ kind: 'snack', from: t - 1.3, to: t + 0.5, rate: 0.5 }], { snack: { t, x: s.x, y: s.y, z: s.z } }); }
@@ -439,7 +442,7 @@ function replaySnack(m) { const t = performance.now() / 1000, s = game.snacks.it
 function keepClear(lenses) { for (const e of document.querySelectorAll('#marks > *, #tags > *, #homeArrow')) { const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px/.exec(e.style.transform), hide = m && e.style.display !== 'none' && lenses.some(([x, y, s]) => Math.abs(m[1] - x - s / 2) < s / 2 + 45 && m[2] > y - 8 && m[2] < y + s + 70), v = hide ? 'hidden' : ''; if (e.style.visibility !== v) e.style.visibility = v; } }
 let lenses = [];
 function flockCam(dt, now, t, filming) {
-  const g = game, r = g.replay, s0 = now / 1000, all = flyers(); r.record(s0, all, g.beasts.list, world.off); for (const j of r.judge(s0)) { const n = j.list.length, len = j.to - j.from; replay(j.id, n > 1 ? `did ${n} tricks in a row` : `did a ${TRICKS[j.list[0]].name.toLowerCase()}`, 100 * j.worth, [{ kind: 'trick', from: j.from, to: j.to, rate: clamp(len / 3.6, 0.5, 1), far: j.list.includes('loop') ? 10 : 5.5 }]); }
+  const g = game, r = g.replay, s0 = now / 1000, all = flyers(); r.record(s0, all, g.beasts.list, world.off); for (const j of r.judge(s0)) { const n = j.list.length, len = j.to - j.from; replay(j.id, n > 1 ? `did ${n} tricks in a row` : `did a ${TRICKS[j.list[0]].name.toLowerCase()}`, 100 * j.worth, [{ kind: 'trick', from: j.from, to: j.to, rate: clamp(len / 3.6, 0.5, 1), far: j.list.includes('loop') || j.list.includes('uturn') ? 10 : 5.5 }]); }
   const busy = !r.now && (filming || $('alarm').classList.contains('show') || $('win').classList.contains('show')), on = !busy && r.play(dt, s0, world), el = $('flockCam'); el.classList.toggle('show', !!on); if (!on) return;
   const old = g.snacks.it?.gone && g.snacks.it.root; const small = W < 760, s = small ? 150 : Math.min(250, H * 0.4), x = W - s - (small ? 12 : 26), y = small ? H * 0.42 : Math.min(Math.max(190, $('roster').getBoundingClientRect().bottom + 14), Math.max(60, H - s - 170)); el.style.left = `${x + s / 2}px`; el.style.top = `${y + s}px`; el.style.width = `${s + 10}px`; if (el.lastChild.textContent !== r.now.caption) el.lastChild.textContent = r.now.caption;
   lenses.push([x, y, s]); g.clouds.mesh.visible = g.poop.ring.visible = false; if (old) old.visible = false; r.shoot(world, all, cam => { g.terrain.aim(cam); peek(g, cam, x, y, s, !filming); }); if (old) old.visible = true; g.clouds.mesh.visible = true;

@@ -181,12 +181,12 @@ async function drop(flock, me, m) {
 }
 
 const goal = Number(process.env.WIN_POINTS) || GOAL;
-/** The first to the goal gets to choose the next destination. If they left before choosing, the next to score past it does. */
+/** Anyone who reaches the goal may move the flock, whenever they like for the rest of the round. */
 function reached(flock, me, total) {
-  const won = scores.winner(flock.name); if (total < goal || won && (won.done || [...flock.clients.values()].some(c => c.flying && c.pid === won.pid))) return;
-  scores.setWinner(flock.name, { pid: me.pid, name: me.bird.name, done: false }); cast(flock, { t: 'won', id: me.id, name: me.bird.name, goal });
+  const won = scores.winner(flock.name), all = won?.all || (won ? [won.pid] : []); if (total < goal || all.includes(me.pid)) return;
+  scores.setWinner(flock.name, { pid: me.pid, name: me.bird.name, ...won, all: [...all, me.pid].slice(-200) }); cast(flock, { t: 'won', id: me.id, name: me.bird.name, goal, first: !won });
 }
-const mayChoose = (flock, me) => { const won = scores.winner(flock.name); return me.flying && won && !won.done && won.pid === me.pid; };
+const mayChoose = (flock, me) => { const won = scores.winner(flock.name); return me.flying && !!won && (won.all || [won.pid]).includes(me.pid); };
 /** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
 function move(flock, me, p) {
   flock.place = { ...p, start: Date.now() }; for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed']) flock[k] = null; flock.beasts = []; flock.dirty.clear(); scores.newRound(flock.name); targets.landmarks(p);
@@ -331,7 +331,7 @@ wss.on('connection', (ws, req) => {
         me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; cast(flock, { t: 'trick', id: me.id, k }, me); return; }
       case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
       case 'move': { const p = cleanPlace(m.place); if (p && mayChoose(flock, me)) move(flock, me, p); return; }
-      case 'stay': if (mayChoose(flock, me)) { scores.setWinner(flock.name, { ...scores.winner(flock.name), done: true }); cast(flock, { t: 'stay', name: me.bird.name }, me); } return;
+      case 'stay': if (mayChoose(flock, me)) { cast(flock, { t: 'stay', name: me.bird.name }, me); } return;
       case 'scores': return send(me, { t: 'scores', me: me.pid, goal, ...scores.view(flock.name) });
       case 'rtc': { const to = flock.clients.get(m.to); if ((to?.flying || to?.moving) && (me.flying || me.moving)) send(to, { t: 'rtc', from: me.id, d: m.d }); return; }
     }

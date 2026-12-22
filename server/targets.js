@@ -5,7 +5,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
 import { MODELS, apart } from '../public/js/citylist.js';
-import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS } from '../public/js/scoring.js';
+import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
 const YES = /statue|sculpture|monument|building|skyscraper|tower|bridge|church|cathedral|basilica|chapel|mosque|temple|synagogue|abbey|monastery|museum|castle|fort|palace|stadium|arena|ballpark|lighthouse|windmill|volcano|mountain|summit|peak|butte|canyon|island|lake|glacier|waterfall|fjord|beach|cave|park|zoo|garden|aquarium|amusement|airport|aerodrome|railway station|metro station|dam|ruins|archaeological|square|hotel|library|opera|theat|shipwreck|observatory|trail|aerial tram|cable car|pier|market|lodge|cabin|landform|plateau|valley|tree|roller coaster|ferris|fountain|gate|arch|tunnel|house|villa|mansion|racetrack|circuit|museum ship|studio|power station|prison|rock formation|viewpoint/i;
@@ -27,7 +27,7 @@ export function pickLandmarks(place, rows) {
   const kept = [];
   for (const l of all) {
     if (!l.model && kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 22)) continue; // one target per spot
-    l.unique = count[l.type] === 1; l.pts = Math.round(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1) / 10) * 10; l.r = l.big ? 55 : 26;
+    l.unique = count[l.type] === 1; l.pts = Math.round(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1) / 10) * 10; const solid = l.model || MODELS.find(m => { if (!m.base && !m.reach) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - l.x, p.z - l.z) < 14; }), wide = solid?.reach || solid?.base / 2 || 0; l.r = Math.max(landmarkReach(l.pts, l.big && !solid), wide / metres(place.lat, place.z)); // anywhere on a wide landmark is a hit
     kept.push(l); if (kept.length >= 90) break;
   }
   return kept;
@@ -109,11 +109,11 @@ export class Targets {
     const scale = l => l.extent / unit, at = l => [(mx * n - tx) * l.extent, (my * n - ty) * l.extent];
     const kinds = {}, list = [];
     for (const layer of ['poi', 'mountain_peak', 'aerodrome_label']) {
-      const l = t.layers[layer]; if (!l) continue; const [px, py] = at(l), R = 13 * scale(l);
+      const l = t.layers[layer]; if (!l) continue; const [px, py] = at(l), S = scale(l);
       for (let i = 0; i < l.length; i++) {
         const f = l.feature(i), p = f.properties, kind = layer === 'poi' ? (THINGS[p.subclass] ? p.subclass : THINGS[p.class] ? p.class : null) : layer; if (!kind) continue;
         const name = String(p['name:latin'] || p.name || '').slice(0, 60); if (SOMBRE.test(name)) continue; kinds[kind] = (kinds[kind] || 0) + 1;
-        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < R) list.push({ kind, name, d: d / scale(l), at: `${Math.round((((tx % n) + n) % n + g.x / l.extent) * 4096)},${Math.round((ty + g.y / l.extent) * 4096)}` });
+        const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - px, g.y - py); if (d < thingReach(THINGS[kind][0]) * S) list.push({ kind, name, d: d / scale(l), at: `${Math.round((((tx % n) + n) % n + g.x / l.extent) * 4096)},${Math.round((ty + g.y / l.extent) * 4096)}` });
       }
       if (layer === 'poi' && l.length > 60) town = true;
     }

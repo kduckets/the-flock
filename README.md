@@ -30,7 +30,7 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 6 do the other tricks (T lists them), F flies you back to the flock, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
+W/S rise and descend, A/D turn (or drag). Space poops, R flaps, Shift dives, Q/E barrel roll, 1 to 7 do the other tricks (7 is a U-turn) (T lists them), F flies you back to the flock, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down. Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
 
 ## Points
 
@@ -40,14 +40,15 @@ Drop one poop every 10 seconds. The server works out what is really at that spot
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
 - **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random.
 - **Creatures**, from Bigfoot to the Kraken, turn up nearby every minute or so and wander about: 3,500 to 9,000. So does a man called Clyde. They run off after the first hit, or after four minutes.
-- A **beef, heavy** floats by every few minutes. The first bird to fly into it eats it for 3,000. Timing is in `public/js/snacklist.js`; `SNACK_SECONDS=10 npm start` serves them fast.
+- A **beef, heavy** floats by every few minutes. The first bird to fly into it eats it for 3,000 and a burst of speed. Timing is in `public/js/snacklist.js`; `SNACK_SECONDS=10 npm start` serves them fast.
 - **Buildings** are real OpenStreetMap footprints everywhere, with real heights where the map knows them and sensible guesses where it does not. Twenty-three landmarks are hand-made in `public/js/monuments.js` and `public/js/wonders.js`, from the Statue of Liberty to Tower Bridge; you can fly under the bridges and poop on their decks. Their positions are in `public/js/citylist.js`. Local colours and roofs are in `public/js/citylist.js`; add `?flat` to the address to compare without.
 - **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
 - **First come, first served:** each spot pays out once per round, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 
 - **Slow machines:** the picture steps down (`public/js/governor.js`) only when frames measurably run late, and back up when there is room. Add `?quality=high` or `?quality=light` to the address to fix it.
-- **Flock Cam:** big or funny hits, creatures, crashes, sandwiches and good runs of tricks are replayed for everyone from another angle. What earns a replay is set in `public/js/replay.js`.
-- **Choosing the next place:** the first player each round to reach 10,000 points can move the whole flock somewhere new, which starts a new round, or stay put. The target is `GOAL` in `public/js/scoring.js`.
+- **Flock Cam:** big or funny hits, creatures, crashes, sandwiches and good runs of tricks are replayed for everyone from another angle. What earns a replay is set in `public/js/replay.js`, and the people and things behind the lucky hits are in `public/js/moments.js`.
+- **Choosing the next place:** anyone who reaches 10,000 points can move the whole flock somewhere new, right away or later with **Change location**. That starts a new round. The target is `GOAL` in `public/js/scoring.js`.
+- **Aim:** drops must land close to count, within about 45 to 70 m of a landmark (closer for the valuable ones) or anywhere on a wide one. See `landmarkReach` in `public/js/scoring.js`.
 - **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
 
 All the numbers and jokes are in `public/js/scoring.js`.

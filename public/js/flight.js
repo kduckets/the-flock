@@ -1,7 +1,7 @@
 // How it feels to fly: the flock's route, the player's flight model, the pull home, and the chase camera.
 import * as THREE from 'three';
 
-import { TRICKS } from './tricks.js';
+import { TRICKS, climb } from './tricks.js';
 
 const { lerp, clamp, smoothstep: ss } = THREE.MathUtils;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -86,14 +86,15 @@ export class Flyer {
   }
   /** Knocked out of the sky. The clock keeps running even if the tab is in the background. */
   crash(seconds) {
-    this.bird.trick.stop(); this.combo = []; this.mode = 'down'; this.auto = this.homing = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
+    this.bird.trick.stop(); this.rush = 0; this.combo = []; this.mode = 'down'; this.auto = this.homing = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
     this.vel.multiplyScalar(0.55); this.vel.y = Math.max(this.vel.y, 4); this.spinX = 7 + Math.random() * 4; this.spinZ = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4); this.tumble = 0; this.flap = 0.5; this.lift = 0;
   }
   get downFor() { return this.mode === 'down' ? Math.max(0, (this.upAt - performance.now()) / 1000) : 0; }
   #down(dt) {
     const h = this.world.surface(this.pos.x, this.pos.z), sea = this.world.hasSea && h <= 0;
     if (!this.landed) {
-      this.vel.y -= 24 * dt; this.pos.addScaledVector(this.vel, dt); const old = this.pos.clone().addScaledVector(this.vel, -dt); if (this.world.surface(this.pos.x, this.pos.z) > this.pos.y + 4 && this.world.surface(old.x, old.z) <= old.y + 4) { this.pos.addScaledVector(this.vel, -dt); this.vel.x *= -0.35; this.vel.z *= -0.35; } // bounce off walls this.tumble += this.spinX * dt; this.roll += this.spinZ * dt; this.pitch = Math.sin(this.tumble) * 1.3; this.flap = 1; this.tuck = 0.3; this.speed = this.vel.length();
+      this.vel.y -= 24 * dt; this.pos.addScaledVector(this.vel, dt); const old = this.pos.clone().addScaledVector(this.vel, -dt); if (this.world.surface(this.pos.x, this.pos.z) > this.pos.y + 4 && this.world.surface(old.x, old.z) <= old.y + 4) { this.pos.addScaledVector(this.vel, -dt); this.vel.x *= -0.35; this.vel.z *= -0.35; } // bounce off walls
+      this.tumble += this.spinX * dt; this.roll += this.spinZ * dt; this.pitch = Math.sin(this.tumble) * 1.3; this.flap = 1; this.tuck = 0.3; this.speed = this.vel.length();
       const g = this.world.surface(this.pos.x, this.pos.z); if (this.pos.y <= g + 0.4) { this.pos.y = g + 0.4; this.landed = true; this.speed = 0; this.vel.set(0, 0, 0); this.roll = wrapPi(this.roll); this.events.push('landed'); }
     } else { // flat on its back, feet in the air
       const k = ease(7, dt); this.pitch += (0.12 - this.pitch) * k; this.roll += (Math.PI * (this.roll < 0 ? -1 : 1) - this.roll) * k; this.flap = 0; this.tuck = 0; this.pos.y = h + (sea ? 0.35 + Math.sin(performance.now() / 700) * 0.15 : 0.45);
@@ -103,7 +104,7 @@ export class Flyer {
   }
   /** Start a trick, or queue it if one is under way so moves flow into each other. */
   doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly') return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
-  #begin(kind) { this.bird.trick.start(kind); this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
+  #begin(kind) { this.bird.trick.start(kind); if (TRICKS[kind].about) { this.auto = this.homing = false; this.about = this.yaw; } this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
 
   /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }, and `to`, the friends to head for when asked to go back. */
   update(dt, t, input, slot, others, flock) {
@@ -113,7 +114,7 @@ export class Flyer {
     else {
       const active = input.x || input.y || input.flap || input.dive;
       if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray) this.auto = true; // alone, coasting is up to you
-      if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
+      if (this.bird.trick.move?.about) this.#about(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       this.#leash(dt);
     }
     if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
@@ -125,6 +126,14 @@ export class Flyer {
     if (b.beat && this.flap > 0.3) this.events.push('beat');
   }
 
+  /** Something good was eaten: a burst of speed that lasts while you fly. */
+  fuel(seconds) { this.rush = seconds; this.speed = Math.min(190, this.speed + 45); }
+  /** The path of a U-turn: up and over, coming out the other way. The bird's own rolling is in tricks.js. */
+  #about(dt) {
+    const tr = this.bird.trick, q = Math.min(1, tr.q + dt / tr.move.time), v = clamp(this.speed, 40, 85), s = q * q * (3 - 2 * q);
+    this.vel.lerp(forward(this.about, climb(q)).multiplyScalar(v), ease(14, dt)); this.pos.addScaledVector(this.vel, dt); this.yaw = q >= 1 ? wrapPi(this.about + Math.PI) : this.about + Math.PI * s;
+    this.pitch += (0 - this.pitch) * ease(5, dt); this.roll += (0 - this.roll) * ease(6, dt); this.flap += (0.7 * (1 - s) - this.flap) * ease(6, dt); this.tuck = this.lift = this.draft = this.g = 0;
+  }
   #fly(dt, inp, others) {
     const low = this.pos.y - this.world.surface(this.pos.x, this.pos.z), v = this.speed;
     // Turning: roll in quickly, out gently, and let bank do the steering.
@@ -141,7 +150,7 @@ export class Flyer {
     this.draft = 0; const f = forward(this.yaw, this.pitch);
     for (const o of others) { const dx = o.x - this.pos.x, dy = o.y - this.pos.y, dz = o.z - this.pos.z, d = Math.hypot(dx, dy, dz); if (d < 17 && d > 0.5 && (dx * f.x + dy * f.y + dz * f.z) / d > 0.25) this.draft = Math.max(this.draft, 1 - d / 17); }
     // Energy: height becomes speed, speed becomes height.
-    const cruise = 47 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
+    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); const cruise = 47 + rush * 58 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
     let a = -Math.sin(this.pitch) * (this.pitch < 0 ? (inp.dive ? 66 : 42) : 30);
     a -= (v - cruise) * (v > cruise ? (inp.dive ? 0.10 : 0.17) : 0.55);
     if (inp.flap) a += 34 * (0.55 + 0.75 * Math.max(0, -Math.cos(this.bird.phase))) * clamp(1.5 - v / 105, 0, 1);

@@ -8,7 +8,7 @@ export const TRICK_BONUS = {
   rollL: { name: 'Barrel roll', mult: 1.5, time: 0.8 }, rollR: { name: 'Barrel roll', mult: 1.5, time: 0.8 },
   frontflip: { name: 'Front flip', mult: 2, time: 0.9 }, backflip: { name: 'Backflip', mult: 2, time: 0.95 },
   helicopter: { name: 'Helicopter', mult: 2.5, time: 1.35 }, corkscrew: { name: 'Corkscrew', mult: 3, time: 1.6 },
-  loop: { name: 'Loop the loop', mult: 3.5, time: 2.1 }, rodeo: { name: 'Rodeo flip', mult: 4, time: 1.3 },
+  uturn: { name: 'U-turn', mult: 2.5, time: 1.5 }, loop: { name: 'Loop the loop', mult: 3.5, time: 2.1 }, rodeo: { name: 'Rodeo flip', mult: 4, time: 1.3 },
 };
 export const CHAIN_BONUS = 0.5, CHAIN_MAX = 2; // extra per trick already landed in the same run
 
@@ -40,4 +40,8 @@ export const FUNNY = {
 };
 export const FUNNY_CHANCE = 0.22;
 export const UNIQUE_BONUS = 1.5; // the only one around here
+/** How close a drop must land to count, in world units (about 5 metres each). The more it is worth, the closer. */
+const nearer = (pts, few, many, far, close) => far - (far - close) * Math.min(1, Math.max(0, Math.log(pts / few) / Math.log(many / few)));
+export const landmarkReach = (pts, big) => nearer(pts, 300, 10000, 14, 9) * (big ? 2.2 : 1); // big = mountains, lakes, parks
+export const thingReach = pts => nearer(pts, 20, 450, 8, 5.5);
 export const SPOT = 12;          // on plain ground, landing this close to an earlier splat counts as the same spot

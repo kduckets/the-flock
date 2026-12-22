@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Bird } from './bird.js';
 import { sandwich } from './snacks.js';
+import { moment } from './moments.js';
 import { TRICKS } from './tricks.js';
 import { GRAVITY, TRICK_BONUS } from './scoring.js';
 
@@ -32,9 +33,10 @@ export class FlockCam {
   start(t) {
     const e = this.next; if (!e || this.now || t < this.restUntil) return; this.next = null; if (t - e.asked > 7) return; const from = Math.min(...e.shots.map(s => s.from)) - 0.8, film = this.film.filter(f => f.t >= from); if (film.length < 8 || !film.some(f => f.b.has(e.id))) return;
     if (e.shots.some(s => s.kind === 'trick')) this.trickAt = t; this.ghost = new Bird(e.look); this.ghost.root.visible = false; this.scene.add(this.ghost.root); if (e.snack) { this.prop = sandwich(); this.prop.visible = false; this.scene.add(this.prop); }
+    if (e.moment) { this.set = moment(e.moment); if (this.set) { this.set.root.visible = false; this.scene.add(this.set.root); } }
     this.now = { ...e, film, shot: 0, at: e.shots[0].from, turn: Math.random() < 0.5 ? 1 : -1, to: Math.max(...e.shots.map(s => s.to)) };
   }
-  stop(t = 0) { this.now = null; this.restUntil = t + 2.5; if (this.ghost) { this.scene.remove(this.ghost.root); this.ghost = null; } if (this.prop) { this.scene.remove(this.prop); this.prop.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.prop = null; } }
+  stop(t = 0) { this.now = null; this.restUntil = t + 2.5; if (this.ghost) { this.scene.remove(this.ghost.root); this.ghost = null; } if (this.prop) { this.scene.remove(this.prop); this.prop.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.prop = null; } if (this.set) { this.scene.remove(this.set.root); this.set.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.set = null; } }
 
   #at(film, key, id, t) { // where something was, between two remembered moments
     let a = null, b = null; for (const f of film) { const v = f[key].get(id); if (!v) continue; if (f.t <= t) a = { t: f.t, v }; else { b = { t: f.t, v }; break; } } if (!a || !b) return (a || b)?.v || null; if (a.v.p.distanceTo(b.v.p) > 60) return a.v;
@@ -42,6 +44,10 @@ export class FlockCam {
   }
   /** Lift the camera until buildings and hills no longer block the view. */
   #clear(eye, look, world) { const p = V(), h = eye.y; for (let up = 0; up <= 90; up += 6) { eye.y = h + up; let ok = eye.y > world.surface(eye.x, eye.z) + 1.6; for (let k = 0.15; ok && k < 0.9; k += 0.15) { p.lerpVectors(eye, look, k); ok = p.y > world.surface(p.x, p.z) - 0.5; } if (ok) break; } return eye; }
+  /** The side to watch from: least hidden by slopes and walls, and near the first choice when it makes no odds. */
+  #open(hit, base, first, top, world) {
+    const far = first.length(); let best = null; for (let i = 0; i < 16; i++) { const w = first.clone().normalize().applyAxisAngle(V(0, 1, 0), (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.3927); let shut = 0; for (let k = 0.2; k <= 1.05; k += 0.17) shut = Math.max(shut, world.surface(hit.x + w.x * far * k, hit.z + w.z * far * k) - lerp(base, top - 1, k)); const cost = shut * 3 + i * 0.05; if (!best || cost < best.cost) best = { cost, w }; } return best.w;
+  }
   #steady(film, id, t, w = 0.7) { const p = V(); let n = 0; for (let i = -4; i <= 4; i++) { const v = this.#at(film, 'b', id, t + i / 4 * w); if (v) { p.add(v.p); n++; } } return n ? p.divideScalar(n) : null; }
 
   /** Move the replay on. Returns false when there is nothing to show. */
@@ -50,8 +56,8 @@ export class FlockCam {
     if (n.at > this.film.at(-1).t) n.at = this.film.at(-1).t; if (n.film.at(-1) !== this.film.at(-1) && n.film.at(-1).t < n.to) n.film.push(...this.film.filter(f => f.t > n.film.at(-1).t)); // still being filmed
     const o = world.off, me = this.#at(n.film, 'b', n.id, n.at), cam = this.cam, loc = p => V(p.x - o.x, p.y, p.z - o.z), k = clamp((n.at - s.from) / (s.to - s.from), 0, 1); if (!me) { this.stop(t); return false; } n.me = me; n.dt = dt * s.rate; let eye, look;
     if (s.kind === 'drop') { // down on the ground, looking up as it arrives
-      const d = n.drop, q = clamp(n.at - d.t, 0, d.time), dir = V(d.vel.x, 0, d.vel.z); if (dir.lengthSq() < 1) dir.set(0, 0, -1); dir.normalize(); const p = d.from.clone().addScaledVector(d.vel, q); p.y -= GRAVITY * q * q / 2; p.lerp(d.hit, (q / Math.max(d.time, 0.01)) ** 6); n.ball = n.at - d.t < d.time ? loc(p) : null; const far = n.beast ? 40 : 13, seen = n.beast && this.#at(n.film, 'c', n.beast.id, n.at), then = n.beast && this.#at(n.film, 'c', n.beast.id, d.t + d.time);
-      const hit = then ? loc(then.p) : loc(d.hit), side = V(-dir.z, 0, dir.x).multiplyScalar(n.turn * far * 0.55); eye = hit.clone().addScaledVector(dir, far * (0.95 - k * 0.12)).add(side).add({ x: 0, y: n.beast ? 11 : 4, z: 0 }); look = (seen ? loc(seen.p) : hit.clone()).add({ x: 0, y: n.beast ? 9 : 0.5, z: 0 }).lerp(loc(p), n.ball ? 0.25 : 0);
+      const d = n.drop, q = clamp(n.at - d.t, 0, d.time), dir = V(d.vel.x, 0, d.vel.z); if (dir.lengthSq() < 1) dir.set(0, 0, -1); dir.normalize(); const p = d.from.clone().addScaledVector(d.vel, q); p.y -= GRAVITY * q * q / 2; const m = this.set, end = d.hit.clone(); if (m) { if (n.base == null) { let top = d.hit.y; for (let i = 0; i < 8; i++) top = Math.max(top, world.surface(d.hit.x - o.x + Math.sin(i * 0.785) * 2, d.hit.z - o.z + Math.cos(i * 0.785) * 2)); n.base = (Math.min(top, d.hit.y + 2.4) + d.hit.y) / 2; } end.y = n.base + m.land.y; } p.lerp(end, (q / Math.max(d.time, 0.01)) ** 6); n.ball = n.at - d.t < d.time ? loc(p) : null; const far = n.beast ? 40 : m ? 9.5 * m.far : 13, seen = n.beast && this.#at(n.film, 'c', n.beast.id, n.at), then = n.beast && this.#at(n.film, 'c', n.beast.id, d.t + d.time);
+      const hit = then ? loc(then.p) : loc(d.hit), side = V(-dir.z, 0, dir.x).multiplyScalar(n.turn * far * 0.55); eye = hit.clone().addScaledVector(dir, far * (0.95 - k * 0.12)).add(side).add({ x: 0, y: n.beast ? 11 : m ? n.base - d.hit.y + 2.2 + m.up + m.land.y * 0.3 : 4, z: 0 }); if (m) { n.view ??= this.#open(hit, n.base, V(eye.x - hit.x, 0, eye.z - hit.z), eye.y, world); const l = Math.hypot(eye.x - hit.x, eye.z - hit.z); eye.x = hit.x + n.view.x * l; eye.z = hit.z + n.view.z * l; const a = n.view; n.face ??= Math.atan2(-a.x, -a.z) - n.turn * 0.35; } look = (seen ? loc(seen.p) : hit.clone()).add({ x: 0, y: n.beast ? 9 : m ? n.base - d.hit.y + m.land.y * 0.62 : 0.5, z: 0 }).lerp(loc(p), n.ball ? (m ? 0.12 : 0.25) : 0);
     } else if (s.kind === 'snack') { // waiting beside the sandwich as the bird flies in
       const at = loc(n.snack), a = this.#at(n.film, 'b', n.id, s.from).p, dir = V(n.snack.x - a.x, 0, n.snack.z - a.z).normalize(), side = V(-dir.z, 0, dir.x).multiplyScalar(n.turn * 5.5); eye = at.clone().addScaledVector(dir, 15 - k * 3).add(side).add({ x: 0, y: 2.5, z: 0 }); look = at.lerp(loc(me.p), n.at < n.snack.t ? 0.12 : clamp(0.25 + (n.at - n.snack.t) * 2.5, 0, 0.9));
     } else {
@@ -68,7 +74,8 @@ export class FlockCam {
     this.ball.visible = !!n.ball; if (n.ball) { this.ball.position.copy(n.ball); const r = Math.max(0.16, n.ball.distanceTo(this.cam.position) * 0.011); this.ball.scale.set(r, r * 1.6, r); }
     if (n.beast) { const b = n.beast, r = b.root, v = this.#at(n.film, 'c', b.id, n.at), gone = !r.parent, sc = r.scale.x; if (gone) { this.scene.add(r); undo.push(() => { this.scene.remove(r); r.traverse(q => q.geometry?.dispose()); }); } pose(r, v); if (v) r.visible = true; undo.push(() => r.scale.setScalar(sc)); if (v) r.scale.setScalar(v.s); if (b.mess) { b.mess.visible = n.at >= n.drop.t + n.drop.time; undo.push(() => { b.mess.visible = true; }); } }
     if (this.prop) { const s = n.snack; this.prop.visible = n.at < s.t; this.prop.position.set(s.x - o.x, s.y, s.z - o.z); this.prop.rotation.set(0.32, n.at * 0.9, 0.1); }
-    if (n.mark && n.at < n.drop.t + n.drop.time) { n.mark.visible = false; undo.push(() => { n.mark.visible = true; }); }
-    draw(this.cam); for (const u of undo.reverse()) u(); g.root.visible = this.ball.visible = false; if (this.prop) this.prop.visible = false;
+    if (this.set && n.base != null) { const m = this.set, r = m.root; r.visible = true; r.position.set(n.drop.hit.x - o.x, n.base, n.drop.hit.z - o.z); r.rotation.y = n.face; m.move(n.at - n.drop.t + 3, n.at - n.drop.t - n.drop.time); }
+    const mark = n.mark?.(); if (mark && (this.set || n.at < n.drop.t + n.drop.time)) { mark.visible = false; undo.push(() => { mark.visible = true; }); }
+    draw(this.cam); for (const u of undo.reverse()) u(); g.root.visible = this.ball.visible = false; if (this.prop) this.prop.visible = false; if (this.set) this.set.root.visible = false;
   }
 }
