@@ -67,7 +67,7 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 ## Flying together
 
 - **Alone**, there is no limit. New land loads as you travel, and F glides along by itself so you can enjoy the view.
-- **Together**, the biggest group is the flock. Anyone who ends up more than about 850 m from everyone in it is warned, then carried back after 10 seconds.
+- **Together**, the biggest group is the flock. Anyone who ends up more than about 1,200 m from everyone in it is warned, then carried back after 10 seconds.
 - **Split evenly**, such as two against two: the group with the most points between them is the flock, and the others are carried back to it. If the points are level too, nobody is pulled back.
 - **Everyone on their own**, such as two birds apart: nobody is pulled back.
 - New arrivals join beside whoever is already flying.

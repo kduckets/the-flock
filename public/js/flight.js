@@ -8,7 +8,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
-export const FLOCK_SPEED = 46, WARN = 850, HARD = 1350, GRACE = 10;
+export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
 
 /** A figure-of-eight over the landscape, the route the flock glides along. Everyone derives the same position from the shared clock.
  *  `route` moves it: { x, z, yaw, t } is where, which way and when (seconds) it sets off, in the flock's own coordinates. */

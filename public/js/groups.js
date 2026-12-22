@@ -1,5 +1,5 @@
 // Who is flying with whom. Birds close enough to each other, directly or through others, form a group.
-export const LINK = 850;
+export const LINK = 1200;
 
 export const points = g => g.reduce((s, b) => s + (b.pts || 0), 0);
 /** `birds` is [{ id, x, z, pts }]. Returns groups, biggest first, and `main`: the biggest group of two or more. When the biggest are
