@@ -154,10 +154,11 @@ function wingGeometry(sp, dye) {
 }
 
 function tailGeometry(sp, dye) {
-  const { n, len, spread, taper = 0 } = sp.tail, m = new Mesher(), base = dye(sp.c.tail), tip = dye(sp.id === 'macaw' ? '#2f6cc4' : sp.c.tail);
+  const { n, len, spread, taper = 0, eye, lift = 0 } = sp.tail, m = new Mesher(), base = dye(sp.c.tail), tip = dye(sp.id === 'macaw' ? '#2f6cc4' : sp.tail.tip || sp.c.tail), far = sp.tail.tip ? 0.86 : 0.6;
   for (let k = 0; k < n; k++) {
     const u = n > 1 ? k / (n - 1) * 2 - 1 : 0, l = len * (1 - taper * Math.abs(u)) * (1 + 0.06 * Math.abs(u) * (taper ? 0 : 1));
-    m.feather(0, 0.02 - Math.abs(u) * 0.012 + k * 0.0004, 0, Math.PI / 2 + u * spread * 0.5, l + 0.16, 0.042 + 0.05 * Math.min(len, 0.5), base.clone().multiplyScalar(0.92 + 0.08 * (k % 2)), tip, { tipAt: 0.6, sharp: 0.55 });
+    m.feather(0, 0.02 - Math.abs(u) * 0.012 + k * 0.0004, 0, Math.PI / 2 + u * spread * 0.5, l + 0.16, 0.042 + 0.05 * Math.min(len, 0.5), base.clone().multiplyScalar(0.92 + 0.08 * (k % 2)), tip, { tipAt: eye ? 0.5 : far, sharp: 0.55, droop: -lift * len });
+    if (eye) for (const [at, L, w, c] of [[0.84, 0.17, 0.066, '#d9a83a'], [0.865, 0.12, 0.048, '#22b6c4'], [0.885, 0.075, 0.03, '#1b2f9a']]) for (const s of [1, -1]) { const a = Math.PI / 2 + u * spread * 0.5, r = (l + 0.16) * at - 0.02, q = dye(c); m.feather(Math.cos(a) * r, 0.02 - Math.abs(u) * 0.012 + k * 0.0004 + s * (0.004 + at * 0.02 - 0.012), Math.sin(a) * r, a, L, w, q, q, { sharp: 0.5 }); }
   }
   return m.build();
 }
@@ -226,10 +227,15 @@ export class Bird {
       const glint = new THREE.Mesh(eyeGeo, Bird.glint ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.6, 1.6) })); glint.scale.setScalar(er * 0.28);
       glint.position.copy(at).addScaledVector(dir.clone().normalize(), er * 0.72).add(new THREE.Vector3(0, er * 0.42, -er * 0.25)); head.add(glint);
     }
-    if (g.crest && ['none', 'halo', 'aviator', 'bowtie', 'headset'].includes(look.hat)) { 
+    const bare = ['none', 'halo', 'aviator', 'bowtie', 'headset'].includes(look.hat), blob = (x, y, z, rx, ry, rz, hex) => { const o = new THREE.Mesh(eyeGeo, flatMat(hex, 0.55)); o.position.set(x * H, y * H, z * H); o.scale.set(rx * H, ry * H, rz * H); head.add(o); };
+    if (sp.comb && bare) for (const [z, y, r] of [[-0.62, 0.86, 0.26], [-0.28, 1.1, 0.33], [0.1, 1.14, 0.34], [0.48, 1.0, 0.3], [0.78, 0.72, 0.26]]) blob(0, y, z, 0.1, r * 1.25, r * 0.78, sp.comb);
+    if (sp.wattle) for (const s of [1, -1]) blob(s * 0.2, -1.02, -0.62, 0.15, 0.42, 0.24, sp.wattle);
+    if (sp.snood) blob(0.2, -0.32, -1.18, 0.09, 0.4, 0.1, sp.snood);
+    if (sp.plume) { const o = new THREE.Mesh(Bird.plumeGeo ||= new THREE.ConeGeometry(0.16, 2.6, 8).rotateX(Math.PI / 2).scale(1, 0.4, 1).translate(0, 0, 1.3), flatMat(sp.plume)); o.scale.setScalar(H); o.position.set(0, H * 0.72, H * 0.2); o.rotation.x = -0.2; head.add(o); }
+    if (g.crest && bare) {
       // Lay the fan in the vertical plane, sweeping up and back from the forehead.
-      const c = new THREE.Mesh(g.crest, mat); c.position.set(0, H * 0.72, -H * 0.3);
-      c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0.72, -0.69), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.69, 0.72))); head.add(c); }
+      const c = new THREE.Mesh(g.crest, mat); c.position.set(0, H * 0.72, -H * 0.3); c.scale.setScalar(sp.crestSize || 1);
+      c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0.72, -0.69), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0.69, 0.72))); if (sp.crestBack) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.crestBack)); head.add(c); }
 
     const legM = flatMat(sp.legs, 0.6), ll = sp.longLegs || 0.17, y0 = -sp.body[1] * 0.5;
     for (const s of [1, -1]) {
