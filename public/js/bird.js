@@ -226,7 +226,7 @@ export class Bird {
       const glint = new THREE.Mesh(eyeGeo, Bird.glint ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.6, 1.6) })); glint.scale.setScalar(er * 0.28);
       glint.position.copy(at).addScaledVector(dir.clone().normalize(), er * 0.72).add(new THREE.Vector3(0, er * 0.42, -er * 0.25)); head.add(glint);
     }
-    if (g.crest && ['none', 'halo', 'aviator', 'bowtie'].includes(look.hat)) { 
+    if (g.crest && ['none', 'halo', 'aviator', 'bowtie', 'headset'].includes(look.hat)) { 
       // Lay the fan in the vertical plane, sweeping up and back from the forehead.
       const c = new THREE.Mesh(g.crest, mat); c.position.set(0, H * 0.72, -H * 0.3);
       c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0.72, -0.69), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.69, 0.72))); head.add(c); }

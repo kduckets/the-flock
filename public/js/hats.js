@@ -132,6 +132,12 @@ const HAT = {
     const k = mat(c, 0.75); g.add(mesh(cyl(0.8, 0.84, 0.5, 0.2), k)); const b = mesh(new THREE.BoxGeometry(1.75, 0.08, 1.75), k, 0, 0.5, 0); b.rotation.y = Math.PI / 4; g.add(b, mesh(ball(0.08), mat('#ffd34d'), 0, 0.57, 0));
     const cv = new THREE.CatmullRomCurve3([[0, 0.57, 0], [0.6, 0.6, 0.2], [0.98, 0.5, 0.35], [1.0, 0.05, 0.4]].map(v => new THREE.Vector3(...v))); g.add(mesh(new THREE.TubeGeometry(cv, 16, 0.03, 6), mat('#ffd34d')), mesh(new THREE.ConeGeometry(0.1, 0.32, 10), mat('#ffd34d'), 1.0, -0.08, 0.4));
   },
+  headset(g, c) { // over the top, a cup on each ear, and a microphone by the beak
+    const K = mat('#24262c', 0.45), P = mat('#3a3d45', 0.95), C = mat(c, 0.35), S = mat('#c9ccd2', 0.3, 0.7), Y = -0.5, arc = (r, t, w, from, to) => { const pts = []; for (let i = 0; i <= 20; i++) { const a = from + (to - from) * i / 20; pts.push([Math.cos(a) * r, Y + Math.sin(a) * r, 0]); } return pipe(pts, t, 40).scale(1, 1, w); };
+    g.add(mesh(arc(1.2, 0.075, 2.4, 0.12, Math.PI - 0.12), K), mesh(arc(1.27, 0.04, 2.6, 0.75, Math.PI - 0.75), C), mesh(arc(1.11, 0.07, 2.2, 1.0, Math.PI - 1.0), P));
+    for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(s * 1.06, Y - 0.05, 0); const disc = (r, h, x, m) => e.add(mesh(new THREE.CylinderGeometry(r, r, h, 32).rotateZ(Math.PI / 2), m, s * x, 0, 0)); e.add(mesh(new THREE.TorusGeometry(0.33, 0.13, 12, 32).rotateY(Math.PI / 2), P)); disc(0.44, 0.16, 0.16, K); disc(0.34, 0.05, 0.26, C); disc(0.12, 0.05, 0.29, S); g.add(e); }
+    g.add(mesh(pipe([[1.24, -0.68, -0.2], [1.28, -0.95, -0.6], [1.08, -1.14, -1.1], [0.66, -1.18, -1.45]], 0.04, 30), K), mesh(ball(0.15).scale(1.25, 1, 1), P, 0.6, -1.18, -1.48), mesh(ball(0.07), C, 1.25, -0.72, -0.26));
+  },
   halo(g) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.3, 0.35) }), o = mesh(torus(0.8, 0.075, 0.95), m); o.rotation.x = -0.12; g.add(o); },
 };
 export function buildHat(id, color) { const g = new THREE.Group(); HAT[id]?.(g, color); return g; }

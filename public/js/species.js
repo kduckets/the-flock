@@ -69,7 +69,7 @@ export const PLUMAGES = [
 export const HATS = [
   ['none', 'No hat'], ['santa', 'Santa hat'], ['tophat', 'Top hat'], ['party', 'Party hat'], ['wizard', 'Wizard hat'], ['cowboy', 'Cowboy hat'],
   ['beanie', 'Bobble hat'], ['crown', 'Crown'], ['aviator', 'Flying goggles'], ['propeller', 'Propeller cap'], ['pirate', 'Pirate hat'],
-  ['chef', 'Chef hat'], ['viking', 'Viking helmet'], ['flowers', 'Flower crown'], ['grad', 'Mortarboard'], ['halo', 'Halo'],
+  ['chef', 'Chef hat'], ['viking', 'Viking helmet'], ['flowers', 'Flower crown'], ['grad', 'Mortarboard'], ['halo', 'Halo'], ['headset', 'Headset'],
   ['redsox', 'Red Sox cap'], ['bruins', 'Bruins hat'], ['bowtie', 'Bowtie'], ['lobster', 'Lobster'], ['poop', 'Poop'], ['duck', 'Rubber duck'],
   ['plunger', 'Plunger'], ['cone', 'Traffic cone'], ['hotdog', 'Hot dog'], ['egg', 'Fried egg'], ['banana', 'Banana peel'], ['jester', 'Jester hat'], ['sombrero', 'Sombrero'],
 ].map(([id, name]) => ({ id, name }));
