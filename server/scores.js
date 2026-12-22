@@ -40,7 +40,7 @@ export class Scores {
   }
   add(flock, pid, bird, e) {
     const f = this.#flock(flock), p = f.players[pid] ||= { total: 0, drops: 0, best: null }; f.t = Date.now();
-    p.name = bird.name; p.species = bird.species; p.total += e.pts; p.drops++; if (e.pts > (p.best?.pts || 0)) p.best = { what: e.what, pts: e.pts };
+    p.name = bird.name; p.species = bird.species; p.total += e.pts; if (e.kind !== 'snack') p.drops++; if (e.pts > (p.best?.pts || 0)) p.best = { what: e.what, pts: e.pts };
     f.log.unshift({ t: Date.now(), round: f.round, pid, name: bird.name, ...e }); f.log.length = Math.min(f.log.length, LOG);
     const ids = Object.keys(f.players); if (ids.length > PLAYERS) delete f.players[ids.sort((a, b) => f.players[a].total - f.players[b].total).find(i => i !== pid)];
     const names = Object.keys(this.flocks); if (names.length > FLOCKS) delete this.flocks[names.sort((a, b) => this.flocks[a].t - this.flocks[b].t)[0]];

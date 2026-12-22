@@ -102,3 +102,4 @@ dialog { border: 0; padding: 0; background: none; margin: auto; max-width: none;
 @media (max-width: 759px) { #poopCam { font-size: 14px; padding: 2px 11px 3px; } }
 .calls { display: flex; flex-wrap: wrap; gap: 8px; } .calls button { padding: 9px 15px; border-radius: 99px; background: var(--paper-2); font-weight: 650; font-size: 15px; transition: background .15s; } .calls button:hover { background: #e8dcc3; } .calls .on, .calls .on:hover { background: #bfe0f4; box-shadow: inset 0 0 0 3px var(--ink); }
 .mark.beast strong { color: #e6d0ff; font-size: 17px; max-width: 80vw; } .mark.beast.hot strong { font-size: 21px; } #beastDot circle { fill: #b57bff; stroke: #fff; stroke-width: 1.5; }
+.mark.snack strong { color: #ffd9a8; font-size: 17px; max-width: 80vw; } #snackDot circle { fill: #e0412f; stroke: #fff; stroke-width: 1.5; }

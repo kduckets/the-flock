@@ -9,6 +9,7 @@ import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
 import { HAZARDS, FIRST, GAP, DOWN } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
+import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { groups } from './public/js/groups.js';
 import { toEarth } from './public/js/geo.js';
 import { COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
@@ -212,6 +213,23 @@ function strike(f, x, z) {
   f.beasts = f.beasts.filter(o => o !== b); const { what, pts, note } = BEASTS[b.kind]; return { what, kind: 'creature', pts, type: note, beast: b.id };
 }
 
+/* Sandwiches. One at a time, and seldom. */
+const snackEvery = Number(process.env.SNACK_SECONDS) || 0, later = ([a, b]) => (snackEvery || a + Math.random() * (b - a)) * 1000;
+setInterval(() => {
+  const now = Date.now(); for (const f of flocks.values()) {
+    const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.snackAt = null; continue; } if (f.snack && flockClock(f) - f.snack.at > SNACK_STAY) { f.snack = null; f.snackAt = now + later(SNACK_GAP); } if (f.snack) continue;
+    f.snackAt ||= now + later(SNACK_FIRST); if (now < f.snackAt) continue; f.snackAt = now + 8000; const who = up[crypto.randomInt(up.length)]; f.menu = { n: crypto.randomInt(1e9), id: who.id }; send(who, { t: 'snackspot', n: f.menu.n });
+  }
+}, 1000);
+function serve(f, me, m) {
+  const s = f.menu; if (!s || s.n !== m.n || s.id !== me.id || !me.last || ![m.x, m.y, m.z].every(Number.isFinite) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 1500 || Math.abs(m.y) > 9000) return;
+  f.menu = null; f.snack = { id: s.n, x: m.x, y: m.y, z: m.z, at: flockClock(f) }; cast(f, { t: 'snack', s: f.snack });
+}
+function eat(f, me, m) {
+  const s = f.snack; if (!s || s.id !== m.id || !me.flying || !me.last || me.down > Date.now() || Math.hypot(s.x - me.last[1], s.y - me.last[2], s.z - me.last[3]) > BITE + 45) return; f.snack = null; f.snackAt = Date.now() + later(SNACK_GAP); // positions arrive 15 times a second, so allow for a fast bird
+  const e = { what: SNACK.what, kind: 'snack', base: SNACK.pts, pts: SNACK.pts, mult: 1, place: me.where || f.place.name }, total = scores.add(f.name, me.pid, me.bird, e); cast(f, { t: 'ate', id: me.id, snack: s.id, total, pts: SNACK.pts });
+}
+
 wss.on('connection', (ws, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const name = (slug(q.get('flock')) || 'main').toLowerCase();
@@ -247,11 +265,11 @@ wss.on('connection', (ws, req) => {
           if (p) flock.place = { ...p, start: Number.isFinite(m.resume.start) ? Math.min(m.resume.start, Date.now()) : Date.now(), k: cleanScale(m.resume.k) }; flock.route = cleanRoute(m.resume.route);
         }
         if (!flock.place || me.flying) return;
-        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.beasts = []; flock.beastAt = null; } // first bird up starts a round; reconnecting does not
+        if (!m.resume && ![...flock.clients.values()].some(c => c.flying)) { scores.newRound(flock.name); flock.beasts = []; flock.beastAt = null; flock.snack = null; flock.snackAt = null; } // first bird up starts a round; reconnecting does not
         me.bird = cleanBird(m.bird); me.flying = true; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
-        send(me, { t: 'joined', place: flock.place, route: flock.route || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
+        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
         Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
@@ -268,6 +286,8 @@ wss.on('connection', (ws, req) => {
       }
       case 'hazard': return launch(flock, me, m);
       case 'sight': return sighted(flock, me, m);
+      case 'snackspot': return serve(flock, me, m);
+      case 'eat': return eat(flock, me, m);
       case 'crash': { // each game decides whether its own bird was hit; the server checks that the obstacle was there
         const h = flock.hazard, T = h && flockClock(flock) - h.at; if (!me.flying || !h || h.id !== m.id || me.down > Date.now() || T < -HAZARDS[h.kind].before - 1 || T > HAZARDS[h.kind].after + 1) return;
         me.down = Date.now() + DOWN * 1000; me.falling = HAZARDS[h.kind].by; return cast(flock, { t: 'down', id: me.id, by: me.falling }, me);

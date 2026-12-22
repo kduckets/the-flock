@@ -17,6 +17,8 @@ import { TILE } from './geo.js';
 import { Hazard, Stars } from './hazards.js';
 import { DOWN, LEAD } from './hazardlist.js';
 import { Beasts, findSpot } from './beasts.js';
+import { Snacks, findSky } from './snacks.js';
+import { SNACK } from './snacklist.js';
 import { Net } from './net.js';
 import { Globe } from './globe.js';
 
@@ -159,6 +161,9 @@ function onMessage(m) {
     else if (m.t === 'nopoop') { game.poopAt = performance.now() + m.wait * 1000; }
     else if (m.t === 'splat') splat(m);
     else if (m.t === 'scout') scout(m);
+    else if (m.t === 'snackspot') { const f = game.flyer, s = !document.hidden && f.mode === 'fly' && findSky(world, f.pos, f.yaw); if (s) net.send({ t: 'snackspot', n: m.n, x: s.x + world.off.x, y: s.y, z: s.z + world.off.z }); }
+    else if (m.t === 'snack') { game.snacks.set(m.s); toast('A North Shore roast beef 3-way is floating nearby. Go and eat it!', 6000); sound.chime([392, 494, 587, 784, 988], 0.09); }
+    else if (m.t === 'ate') ate(m);
     else if (m.t === 'sight') { const f = game.flyer, s = !document.hidden && f.mode === 'fly' && findSpot(world, f.pos, f.yaw, m.kinds, (x, z) => game.targets.list.some(l => Math.hypot(l.x - x, l.z - z) < l.r + 30)); if (s) net.send({ t: 'sight', n: m.n, kind: s.kind, x: s.x + world.off.x, z: s.z + world.off.z }); }
     else if (m.t === 'beast') { game.beasts.add(m.b); const i = game.beasts.list.at(-1).info; if (Math.hypot(m.b.x - world.off.x - game.flyer.pos.x, m.b.z - world.off.z - game.flyer.pos.z) < 2600) { toast(`${i.name} spotted nearby`, 4500); sound.chime([440, 622, 554, 831], 0.08); } }
     else if (m.t === 'hazard') hazard(m.h);
@@ -173,12 +178,12 @@ function onMessage(m) {
 /* ----------------------------------------------------------------- game */
 
 function begin(m) {
-  if (game) { game.place = m.place; game.n = m.n; game.asked = null; if (m.route) { game.route = m.route; game.path = game.flyer.path = new FlockPath(world, m.route); } game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); game.beasts.set(m.beasts); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); return; } // reconnected
+  if (game) { game.place = m.place; game.n = m.n; game.asked = null; if (m.route) { game.route = m.route; game.path = game.flyer.path = new FlockPath(world, m.route); } game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); game.beasts.set(m.beasts); game.snacks.set(m.snack); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); return; } // reconnected
   const scene = new THREE.Scene(), path = new FlockPath(world, m.route), terrain = new Terrain(renderer, world, world), clouds = new Clouds(cloudBase(world), { seed: 11, spread: 190 });
   scene.add(makeSky(), terrain.group, clouds.mesh); const streaks = new AirStreaks(), specks = new Specks(); scene.add(streaks.mesh, specks.mesh);
   const me = new Bird(look); scene.add(me.root); const flyer = new Flyer(world, path, me), cam = new ChaseCam(camera);
   game = { n: m.n, route: m.route, scene, path, terrain, clouds, streaks, specks, me, flyer, cam, place: m.place, birds: new Map(), wild: [], ribbons: new Ribbons(scene), stars: new Stars(scene), hazards: [], start: performance.now(), sent: 0 };
-  game.poop = new Droppings(scene, world, specks, sound); game.targets = new Landmarks(scene, world, $('marks')); game.beasts = new Beasts(scene, $('marks')); game.beasts.set(m.beasts); game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total);
+  game.poop = new Droppings(scene, world, specks, sound); game.targets = new Landmarks(scene, world, $('marks')); game.beasts = new Beasts(scene, $('marks')); game.beasts.set(m.beasts); game.snacks = new Snacks(scene, $('marks')); game.snacks.set(m.snack); game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total);
   for (let i = 0; i < 9; i++) { const b = new Bird({ species: 'goose', plumage: 'natural', hat: 'none' }); b.root.scale.setScalar(0.9 + 0.12 * Math.sin(i * 9)); b.phase = i * 1.7; scene.add(b.root); game.wild.push(b); }
   for (const b of m.birds) { addBird(b); voice.call(b.id); }
   for (const b of game.birds.values()) moveRemote(b, 0.016); flyer.flock = company(); if (flyer.flock.size === 1 && !flyer.flock.stray && flyer.flock.other) flyer.flock = { ...flyer.flock, lead: flyer.flock.other, geese: near2(game.path.at(flockTime()).pos, flyer.flock.other) }; // land beside your friends, wherever they are
@@ -301,6 +306,7 @@ function compass(f) {
   const turn = f.yaw * 180 / Math.PI, deg = ((Math.round(-turn) % 360) + 360) % 360, home = f.home?.pos; $('rose').setAttribute('transform', `rotate(${turn.toFixed(1)})`); for (const l of letters) l.setAttribute('transform', `rotate(${(-turn).toFixed(1)})`);
   $('facing').textContent = POINTS[Math.round(deg / 45) % 8]; $('degrees').textContent = `${deg}°`;
   const b = game.beasts.nearest(f.pos, world.off), near = b && b.d < 2600; $('beastDot').style.display = near ? '' : 'none'; if (near) $('beastDot').setAttribute('transform', `rotate(${(Math.atan2(b.x - f.pos.x, f.pos.z - b.z) * 180 / Math.PI).toFixed(1)})`);
+  const s = game.snacks.it; $('snackDot').style.display = s && !s.gone ? '' : 'none'; if (s) $('snackDot').setAttribute('transform', `rotate(${(Math.atan2(s.x - world.off.x - f.pos.x, f.pos.z - s.z + world.off.z) * 180 / Math.PI).toFixed(1)})`);
   const far = home && f.dist > 60; $('flockDot').style.display = far ? '' : 'none'; if (far) $('flockDot').setAttribute('transform', `rotate(${(Math.atan2(home.x - f.pos.x, f.pos.z - home.z) * 180 / Math.PI).toFixed(1)})`);
 }
 function hud(t) {
@@ -365,6 +371,12 @@ function obstacles(t, dt) {
   if (p) { const v = p.clone().project(camera), behind = v.z > 1; let x = behind ? -v.x : v.x, y = behind ? -v.y : v.y; const off = behind || Math.abs(x) > 0.88 || y > 0.8 || y < -0.62; if (off) { const k = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.62); x /= k; y /= k; } el.classList.toggle('off', off); el.style.transform = `translate(${(x * 0.5 + 0.5) * W}px, ${(0.5 - y * 0.5) * H}px)`; el.firstElementChild.style.transform = `rotate(${Math.atan2(x * W, y * H) * 180 / Math.PI}deg)`; el.lastElementChild.textContent = `${Math.round(p.distanceTo(f.pos))} m`; }
   g.stars.update(f.mode === 'down' && f.landed, f.pos, t, camera); for (const b of g.birds.values()) b.stars.update(b.downUntil > performance.now() && b.root.visible && b.root.position.y - world.surface(b.root.position.x, b.root.position.z) < 1.5, b.root.position, t, camera);
 }
+const crumbs = p => { game.specks.add(p, new THREE.Vector3(0, 4, 0), 8, 0.3, 1.1, 40, 14); };
+function ate(m) {
+  const mine = m.id === net.id, b = mine ? game.me : game.birds.get(m.id); if (b && !mine) b.pts = m.total; game.snacks.eaten(m.snack, b?.root); board.refresh(); const v = mine ? 0.5 : b ? hear(b.root.position).vol * 0.5 : 0; for (const [i, d] of [0, 130, 260].entries()) setTimeout(() => sound.bonk(v * (1 - i * 0.2), 1.5), d); // nom nom nom
+  if (!mine) { if (b) { b.call = 1; toast(`${b.look.name} ate the roast beef 3-way for ${fmt(m.pts)}`, 4500); } return; }
+  game.myCall = 1; myTotal(m.total); sound.chime([523, 659, 784, 1046, 1318], 0.1); const el = $('splat'), [a, p, y] = el.children; a.textContent = `You ate ${SNACK.what}`; p.textContent = `+${fmt(m.pts)}`; y.textContent = SNACK.note; el.className = 'show big'; clearTimeout(splatT); splatT = setTimeout(() => el.className = '', 5000);
+}
 const beastFx = { poof: p => game.specks.add(p.clone().add({ x: 0, y: 6, z: 0 }), new THREE.Vector3(0, 6, 0), 13, 1.6, 1.4, 34, 3), smoke: p => game.specks.add(p, new THREE.Vector3(0, 3, 0), 1.5, 0.9, 2, 1, -2), splash: p => game.specks.add(p, new THREE.Vector3(0, 5, 0), 3, 0.35, 0.8, 2, 12) };
 function crashed(m) {
   board.refresh(); const who = game.birds.get(m.id); if (who) who.pts = m.total; const loss = m.lost ? `−${fmt(m.lost)}` : 'Nothing to lose'; if (m.id !== net.id) { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} was hit by ${m.by} and crashed into ${say(the(m))}${m.lost ? `. ${loss}` : ''}`, 5000); return; }
@@ -391,7 +403,7 @@ function flyFrame(dt, now) {
   g.terrain.update(camera); g.clouds.update(camera.position); post.final.uniforms.uRush.value = calm ? 0 : ss(f.speed, 70, 160);
   for (const b of g.birds.values()) { const h = hear(b.root.position); voice.place(b.id, h.d, h.pan); }
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x + world.off.x), r(f.pos.y), r(f.pos.z + world.off.z), r(f.yaw), r(f.pitch), r(f.roll), f.mode === 'down' ? 0 : r(f.speed), r(f.flap), r(f.tuck)] }); }
-  const ready = poopWait() === 0 && f.mode === 'fly', shot = ready ? predict(world, g.me.root.position, dropVelocity(f)) : null, aim = shot?.hit, beast = aim && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(ready, aim, open); g.poop.update(dt, camera.position); g.targets.update(camera, W, H, target, g.beasts.update(dt, t, world, camera, W, H, beast, beastFx));
+  const ready = poopWait() === 0 && f.mode === 'fly', shot = ready ? predict(world, g.me.root.position, dropVelocity(f)) : null, aim = shot?.hit, beast = aim && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(ready, aim, open); g.poop.update(dt, camera.position); const labels = g.beasts.update(dt, t, world, camera, W, H, beast, beastFx), snack = g.snacks.it; if (g.snacks.update(dt, t, world.off, camera, W, H, f.mode === 'fly' ? f.pos : null, crumbs) && t - (snack.asked || -9) > 1) { snack.asked = t; net.send({ t: 'eat', id: snack.id }); } if (snack?.label) labels.push(snack.label); g.targets.update(camera, W, H, target, labels);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - cd / COOLDOWN); }
   hud(t); post.render(g.scene, camera);
   const filming = g.poop.film(poopCam, dt), label = $('poopCam'); label.classList.toggle('show', !!filming);
