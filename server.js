@@ -225,18 +225,18 @@ function reached(flock, me, total) {
 }
 /** Nothing more can happen in this round. */
 function stop(flock, won) {
-  flock.over = { ...won, picker: won.pid, since: Date.now(), tried: [won.pid] }; flock.battles = []; flock.beasts = []; for (const k of ['scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt']) flock[k] = null;
+  flock.over = { ...won, picker: won.pid, since: Date.now() + 2600, tried: [won.pid] }; flock.battles = []; flock.beasts = []; for (const k of ['scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt']) flock[k] = null;
 }
 const byPid = (flock, pid) => [...flock.clients.values()].find(c => c.flying && c.pid === pid);
-const over = f => { const o = f.over, p = byPid(f, o.picker); return { t: 'won', id: byPid(f, o.pid)?.id ?? null, name: o.name, bird: o.bird, total: o.total, goal, rows: o.rows, picker: p?.id ?? null, pickerName: p?.bird.name ?? null }; };
+const PATIENCE = (Number(process.env.PICK_SECONDS) || 30) * 1000; // how long the winner has to pick before the next bird on the board gets to
+const over = f => { const o = f.over, p = byPid(f, o.picker); return { t: 'won', id: byPid(f, o.pid)?.id ?? null, name: o.name, bird: o.bird, total: o.total, goal, rows: o.rows, picker: p?.id ?? null, pickerName: p?.bird.name ?? null, left: Math.max(0, o.since + PATIENCE - Date.now()) / 1000 }; };
 const mayChoose = (flock, me) => me.flying && flock.over?.picker === me.pid;
-const PATIENCE = (Number(process.env.PICK_SECONDS) || 120) * 1000; // how long the winner has to pick before the next bird on the board gets to
 setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
     if (!f.place) continue; const o = f.over; if (!o || byPid(f, f.king)) crown(f); if (!o) continue;
     const p = byPid(f, o.picker); o.gone = p && !asleep(p) ? null : o.gone || now; if (!(o.gone && now - o.gone > 10000) && now - o.since < PATIENCE) continue;
     const up = [...f.clients.values()].filter(c => c.flying && !asleep(c) && c.pid !== o.picker).sort((a, b) => o.tried.includes(a.pid) - o.tried.includes(b.pid) || scores.total(f.name, b.pid) - scores.total(f.name, a.pid)); if (!up.length) continue;
-    o.picker = up[0].pid; o.since = now; o.gone = null; if (o.tried.includes(o.picker)) o.tried = []; o.tried.push(o.picker); cast(f, { t: 'picker', id: up[0].id, name: up[0].bird.name });
+    o.picker = up[0].pid; o.since = now; o.gone = null; if (o.tried.includes(o.picker)) o.tried = []; o.tried.push(o.picker); cast(f, { t: 'picker', id: up[0].id, name: up[0].bird.name, left: PATIENCE / 1000 });
   }
 }, 300);
 /** Whoever is on top wears the crown, and keeps it until someone pulls ahead. */
@@ -375,7 +375,7 @@ wss.on('connection', (ws, req) => {
       }
       case 's': { // [time, x,y,z, yaw,pitch,roll, speed, flap, tuck]
         if (!me.flying || !Array.isArray(m.s) || m.s.length !== 10 || !m.s.every(Number.isFinite)) return;
-        me.last = m.s; flock.dirty.set(me.id, m.s); return;
+        me.was = me.last; me.last = m.s; flock.dirty.set(me.id, m.s); return;
       }
       case 'at': return send(me, { t: 'at', at: [...flock.clients.values()].filter(c => c.flying && c.last).map(c => ({ id: c.id, x: c.last[1], z: c.last[3] })) }); // where to load the map before joining
       case 'near': if (me.flying && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.abs(toEarth(flock.place, m.x, m.z).lat) < 85 && Date.now() - (me.asked || 0) > 1500) { me.asked = Date.now(); near(flock, me, m.x, m.z).catch(() => {}); } return;

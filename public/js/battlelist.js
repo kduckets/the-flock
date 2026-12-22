@@ -1,7 +1,10 @@
 // Poop battles: the rules, shared by browser and server. Tune them here.
 export const HITS = 3;               // hits before a bird is out
-export const ROOM = 150;             // radius of the cage for two birds
-export const room = birds => Math.min(330, ROOM + (birds - 2) * 14); // and for more
+export const ROOM = 70;              // radius of the cage for two birds
+export const room = birds => Math.min(196, ROOM + (birds - 2) * 9); // and for more
+export const HALF = 40;              // the cage is split down the middle: each side keeps to a flat wall this far back from it
+export const span = r => Math.sqrt(r * r - HALF * HALF) - 7; // how far a bird can go from the middle of its wall...
+export const TALL = 0.7;            // ...and this much of that up and down
 export const RALLY = 2500;           // everyone this close is swept into the cage
 export const TEAMS = ['Red', 'Blue'];
 export const READY = 6;              // seconds from the challenge until the first shot is allowed...
@@ -18,19 +21,28 @@ export const DODGE = 0.8;            // a trick started this recently shakes a s
 export const DODGE_REST = 1.8;       // ...but not two in quick succession
 export const DROP_HIT = 6;           // how close an unguided one must pass
 
-// Inside the cage shots always carry, and home in. A held one is a big one that is harder to outfly.
-export const CAGE_FULL = 0.7, CAGE_GRAB = [15, 32]; // seconds for a big one; how far a tapped and a held shot can bend
-export const cageTime = (dist, charge) => 0.35 + dist / 130 + 0.1 * charge;
+// Inside the cage nothing is guided: a shot flies dead straight across from where the bird is, and has to hit. A held one is faster and bigger.
+export const CAGE_FULL = 0.7;        // seconds of holding for the biggest
+export const shotSpeed = charge => 125 + 60 * charge;
+export const shotSize = (charge, huge) => huge ? 15 : 5.5 + 2 * charge; // how close to a bird's middle counts as a hit
 export const HURT = 2.5;             // seconds after a hit when another cannot land
 export const PERKS = {               // things to grab in the cage
   rapid: { name: 'Beef, heavy: rapid fire', secs: 7, reload: 0.4 },
   shield: { name: 'Shield: blocks the next hit' },
-  sure: { name: 'Golden egg: your next shot can\'t be dodged' },
+  sure: { name: 'Golden egg: your next shot is huge' },
 };
-export const loom = d => Math.min(3.4, Math.max(1, d / 38)); // fighters are drawn larger with distance, so nobody is ever a speck
-export const PERK_EVERY = 5, PERK_MAX = 3, PERK_REACH = 15; // seconds between them, how many at once, how close is close enough
+export const loom = d => Math.min(5, Math.max(1, d / 18)); // fighters across the cage are drawn larger, about as big as they are to hit
+export const PERK_EVERY = 5, PERK_MAX = 4, PERK_REACH = 11; // seconds between them, how many at once, how close is close enough
 
 /** Holding longer throws further, and higher. */
 export const reach = charge => 75 + 205 * charge;
 export const airtime = (dist, charge) => Math.min(2.2, 0.2 + dist / 140 + 0.35 * charge);
 export const loft = (dist, charge) => 2 + 24 * charge * Math.min(1, 0.35 + dist / 160);
+
+/** Which way a team's wall lies from the middle of the cage. Birds there face the other way. */
+export const wall = (b, team) => { const a = b.id % 628 / 100, s = team ? -1 : 1; return { x: Math.cos(a) * s, z: Math.sin(a) * s }; };
+/** Where a fighter starts: lined up with its team, facing the other one across the cage. */
+export function corner(b, id) {
+  const me = b.sides.find(s => s.id === id), team = b.sides.filter(s => s.team === me.team), n = team.length, wide = n > 4 ? Math.ceil(n / 2) : n, i = team.indexOf(me), row = Math.floor(i / wide), across = Math.min(wide, n - row * wide), side = (i % wide - (across - 1) / 2) * 17, w = wall(b, me.team);
+  return { x: b.x + w.x * HALF - w.z * side, y: b.y + (n > wide ? 8 - row * 16 : 0), z: b.z + w.z * HALF + w.x * side, yaw: Math.atan2(w.x, w.z) };
+}

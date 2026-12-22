@@ -2,16 +2,19 @@
 const MUSIC = 1; // music volume
 
 export class Sound {
+  // A slightly roomy buffer: a few hundredths of a second later, but it does not break up when the computer is busy drawing.
   constructor() { this.on = true; }
   start() {
-    if (this.ctx) return this.ctx.resume(); const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-    const lim = this.out = c.createDynamicsCompressor(); lim.connect(c.destination); this.fx = c.createGain(); this.fx.gain.value = this.on ? 1 : 0; this.fx.connect(lim);
-    const ir = c.createBuffer(2, c.sampleRate * 4, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 2.6); }
+    if (this.ctx) return this.ctx.resume(); const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 0.04 });
+    const lim = (o, to) => { const d = c.createDynamicsCompressor(); for (const k in o) d[k].value = o[k]; d.connect(to); return d; };
+    // Voices and game sounds are levelled apart, so a loud splat never squashes someone talking. The last limiter only catches peaks.
+    const end = lim({ threshold: -4, knee: 4, ratio: 20, attack: 0.002, release: 0.15 }, c.destination), trim = c.createGain(); trim.gain.value = 0.6; trim.connect(end); this.out = lim({ threshold: -14, knee: 12, ratio: 4, attack: 0.005, release: 0.25 }, end); this.fx = c.createGain(); this.fx.gain.value = this.on ? 1 : 0; this.fx.connect(lim({}, trim));
+    const ir = c.createBuffer(2, c.sampleRate * 2.5 | 0, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 2.6); }
     this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = 0.5; this.rev.connect(rg).connect(this.fx); this.music = c.createGain(); this.music.gain.value = MUSIC; this.music.connect(this.fx); this.music.connect(this.rev); this.next = c.currentTime + 1; this.bar = 0; this.timer = setInterval(() => this.#score(), 400);
   }
   toggle() { this.on = !this.on; this.fx?.gain.setTargetAtTime(this.on ? 1 : 0, this.ctx.currentTime, 0.15); return this.on; }
   /** Dip the music while anyone is speaking, then let it drift back. */
-  duck(talking) { if (!this.ctx || talking === this.ducked) return; this.ducked = talking; this.music.gain.setTargetAtTime(talking ? MUSIC * 0.35 : MUSIC, this.ctx.currentTime, talking ? 0.12 : 1.2); }
+  duck(talking) { if (!this.ctx || talking === this.ducked) return; this.ducked = talking; this.music.gain.setTargetAtTime(talking ? MUSIC * 0.35 : MUSIC, this.ctx.currentTime, talking ? 0.35 : 1.6); }
   #env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   poop() { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(), m = c.createOscillator(), mg = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(75, t + 0.28); m.frequency.value = 34; mg.gain.value = 40; m.connect(mg).connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 520; this.#env(g, t, 0.02, 0.55, 0.3); o.connect(f).connect(g).connect(this.fx); o.start(t); m.start(t); o.stop(t + 0.4); m.stop(t + 0.4); const w = c.createOscillator(), wg = c.createGain(); w.frequency.setValueAtTime(1500, t + 0.3); w.frequency.exponentialRampToValueAtTime(420, t + 2.2); wg.gain.setValueAtTime(0.0001, t + 0.3); wg.gain.linearRampToValueAtTime(0.045, t + 0.5); wg.gain.exponentialRampToValueAtTime(0.0001, t + 2.2); w.connect(wg).connect(this.fx); w.start(t + 0.3); w.stop(t + 2.3); }
   splat(vol = 0.5, sea = false) { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.13); this.#env(g, t, 0.004, vol, 0.16); o.connect(g).connect(this.fx); o.start(t); o.stop(t + 0.3); }

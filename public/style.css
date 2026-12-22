@@ -149,3 +149,4 @@ body:has(#battle.show) #toast { top: 122px; }
 @media (max-width: 760px) { .picked { flex-wrap: nowrap; } }
 #teamsRow { flex-basis: 100%; font-size: 15px; } #teamsRow[hidden] { display: none; } @media (max-width: 760px) { #teamsRow { flex-basis: auto; } }
 #teamsRow small { display: block; font-size: 13px; font-weight: 500; opacity: .75; }
+#winLeft { display: block; font: 400 30px/1.2 Caprasimo, serif; color: var(--sun); } #winLeft:empty, #pickLeft:empty { display: none; } #pickLeft { display: block; font-weight: 750; }

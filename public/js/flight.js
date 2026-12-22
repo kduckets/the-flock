@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 import { TRICKS, climb } from './tricks.js';
+import { HALF, TALL, span } from './battlelist.js';
 
 const { lerp, clamp, smoothstep: ss } = THREE.MathUtils;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -11,6 +12,7 @@ export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.
 export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
 const SLOW = 22; // how slow you get while holding the brake
 const DASH = 44; // sideways speed from a barrel roll
+const STRAFE = 40; // how fast you can dodge in a cage
 
 /** A figure-of-eight over the landscape, the route the flock glides along. Everyone derives the same position from the shared clock.
  *  `route` moves it: { x, z, yaw, t } is where, which way and when (seconds) it sets off, in the flock's own coordinates. */
@@ -105,7 +107,7 @@ export class Flyer {
     this.low = this.pos.y - h; this.overSea = false;
   }
   /** Start a trick, or queue it if one is under way so moves flow into each other. */
-  doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly') return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
+  doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly' || this.cage && TRICKS[kind].about) return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
   #begin(kind) { this.bird.trick.start(kind); if (TRICKS[kind].about) { this.auto = this.homing = false; this.about = this.yaw; } this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
 
   /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }, and `to`, the friends to head for when asked to go back. */
@@ -116,13 +118,13 @@ export class Flyer {
     else {
       const active = input.x || input.y || input.flap || input.dive || input.slow;
       if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray && !this.cage) this.auto = true; // alone, coasting is up to you
-      if (this.bird.trick.move?.about) this.#about(dt); else if (this.auto && this.orbit) this.#circle(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
-      if (this.cage) this.#bars(dt); else this.#leash(dt);
+      if (this.cage) this.#dodge(dt, input); else if (this.bird.trick.move?.about) this.#about(dt); else if (this.auto && this.orbit) this.#circle(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
+      if (!this.cage) this.#leash(dt);
     }
-    if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
+    if (this.mode === 'fly' && !this.cage) this.#rise(dt); else this.hop = 0;
     if (this.mode !== 'down') this.#ground(dt);
     const b = this.bird; b.root.position.copy(this.pos); this.flare = (this.flare || 0) + ((input.slow && this.mode === 'fly' && !this.auto && this.speed > SLOW - 2 ? 0.2 + clamp((this.speed - SLOW) / 60, 0, 0.35) : 0) - (this.flare || 0)) * ease(5, dt); b.root.rotation.set(this.pitch + this.flare, this.yaw, this.roll); // leaning back on the air
-    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; if (this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
+    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; if (this.cage || this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
     if (!tr.kind) { if (tr.next) { const n = tr.next; tr.next = null; this.#begin(n); } else if (this.combo.length && (this.comboT -= dt) <= 0) this.combo = []; }
     b.animate(dt, { flap: this.flap, tuck: this.tuck, mouth: this.mouth || 0, bank: this.roll, pitch: this.pitch });
     if (b.beat && this.flap > 0.3) this.events.push('beat');
@@ -136,7 +138,7 @@ export class Flyer {
     this.vel.lerp(forward(this.about, climb(q)).multiplyScalar(v), ease(14, dt)); this.pos.addScaledVector(this.vel, dt); this.yaw = q >= 1 ? wrapPi(this.about + Math.PI) : this.about + Math.PI * s;
     this.pitch += (0 - this.pitch) * ease(5, dt); this.roll += (0 - this.roll) * ease(6, dt); this.flap += (0.7 * (1 - s) - this.flap) * ease(6, dt); this.tuck = this.lift = this.draft = this.g = 0;
   }
-  /** Into a cage for a battle: swept to a corner, then free to fly inside it. `c` is { pos, r }, `at` { pos, yaw }. */
+  /** Into a cage for a battle: swept to a corner, then left to dodge from there. `c` is { pos, r, yaw }, `at` { pos, yaw }. */
   cageIn(c, at, seconds, hold = 0) { this.bird.trick.stop(); this.combo = []; this.rush = 0; Object.assign(this, { cage: c, corner: at, mode: seconds > 0.2 ? 'gather' : 'fly', auto: false, homing: false, crashed: false, gt: 0, gT: seconds, hold, since: performance.now(), from: this.pos.clone(), fromYaw: this.yaw, warned: false, grace: GRACE }); if (seconds <= 0.2) { this.pos.copy(at.pos); this.yaw = at.yaw; } }
   /** Out of the match: lifted through the bars, then left circling the cage to watch. */
   knockedOut() {
@@ -147,29 +149,29 @@ export class Flyer {
     const { pos: c, r } = this.orbit, n = this.pos.clone().sub(c), high = c.y + r * 0.12 - this.pos.y; n.y = 0; const l = n.length() || 1; n.divideScalar(l); const off = l - r - 55, v = 42 + clamp(Math.abs(off) * 0.4, 0, 110), pull = clamp(off / 70, -1, 1), want = new THREE.Vector3(-n.z, 0, n.x).multiplyScalar(Math.sqrt(1 - pull * pull * 0.96)).addScaledVector(n, -pull).multiplyScalar(v); want.y = clamp(high * 0.5, -25, 25);
     this.vel.lerp(want, ease(1.8, dt)); this.pos.addScaledVector(this.vel, dt); this.speed = this.vel.length(); const dy = wrapPi(Math.atan2(-this.vel.x, -this.vel.z) - this.yaw), k = ease(3, dt); this.yaw += dy * k; this.pitch += (Math.asin(clamp(this.vel.y / Math.max(this.speed, 1), -0.9, 0.9)) - this.pitch) * k; this.roll += (clamp(-dy * 2.2, -0.5, 0.5) - 0.12 - this.roll) * k; this.flap = 0.35; this.tuck = this.lift = 0;
   }
-  cageOut() { this.cage = null; this.hold = 0; if (this.mode === 'gather') this.mode = 'fly'; this.safe = Math.max(this.safe, 6); this.idle = 0; }
+  cageOut() { this.cage = null; this.speed = FLOCK_SPEED; this.slide = 0; this.hold = 0; if (this.mode === 'gather') this.mode = 'fly'; this.safe = Math.max(this.safe, 6); this.idle = 0; }
   #gather(dt) {
     const age = (performance.now() - this.since) / 1000, wait = this.gT + this.hold - age; // by the clock, so a slow computer is never late to the line
     if (this.gt >= 1 && wait > 0) { this.pos.copy(this.corner.pos); this.pos.y += Math.sin(wait * 3) * 0.4; this.vel.set(0, 0, 0); this.speed = 0; this.yaw = this.corner.yaw; this.pitch += (0.12 - this.pitch) * ease(5, dt); this.roll += -this.roll * ease(5, dt); this.flap = 0.9; this.tuck = this.lift = 0; return; } // hovering in line for the countdown
     this.gt = Math.min(1, age / this.gT); const u = this.gt, k = u * u * u * (u * (u * 6 - 15) + 10), prev = this.pos.clone(); this.pos.lerpVectors(this.from, this.corner.pos, k); this.pos.y += Math.sin(Math.PI * k) * 12;
     this.vel.copy(this.pos).sub(prev).divideScalar(Math.max(dt, 1e-3)); this.speed = lerp(this.speed, FLOCK_SPEED, ease(4, dt)); this.yaw = this.fromYaw + wrapPi(this.corner.yaw - this.fromYaw) * k; this.pitch += -this.pitch * ease(5, dt); this.roll = Math.sin(Math.PI * k) * 0.5 * Math.sign(wrapPi(this.corner.yaw - this.fromYaw) || 1); this.flap = 0.8; this.tuck = this.lift = 0;
-    if (u >= 1 && wait <= 0) { this.mode = 'fly'; this.auto = !this.cage && !!this.orbit; this.idle = 0; this.speed = FLOCK_SPEED; this.vel.copy(forward(this.yaw, 0)).multiplyScalar(this.speed); }
+    if (u >= 1 && wait <= 0) { this.mode = 'fly'; this.auto = !this.cage && !!this.orbit; this.idle = 0; this.speed = this.cage ? 0 : FLOCK_SPEED; this.su = this.sv = this.slide = 0; this.vel.copy(forward(this.yaw, 0)).multiplyScalar(this.speed); }
   }
-  /** Glance off the inside of the cage. */
-  #bars(dt) {
-    const { pos: c, r } = this.cage, n = this.pos.clone().sub(c), l = n.length() || 1; n.divideScalar(l); this.speed = Math.min(this.speed, 85); const near = clamp((l - (r - 40)) / 34, 0, 1);
-    if (near > 0 && !this.bird.trick.move?.about) { const f = forward(this.yaw, this.pitch), out = f.dot(n); if (out > -0.15) { f.addScaledVector(n, -(out + 0.45)).normalize(); const k = ease(1 + near * 7, dt), turn = wrapPi(Math.atan2(-f.x, -f.z) - this.yaw); this.yaw += turn * k; this.pitch += (Math.asin(clamp(f.y, -0.8, 0.8)) - this.pitch) * k; this.roll += (clamp(turn, -1, 1) - this.roll) * k * 0.5; } }
-    if (l > r - 4) this.pos.copy(c).addScaledVector(n, r - 4);
+  /** In a cage: always facing the other side, and only ever moving across your own half of it, side to side and up and down. */
+  #dodge(dt, inp) {
+    const { pos: c, r, yaw } = this.cage, X = Math.cos(yaw), Z = -Math.sin(yaw), R = span(r), k = ease(9, dt), mv = this.bird.trick.move; this.yaw = yaw;
+    let u = (this.pos.x - c.x) * X + (this.pos.z - c.z) * Z, h = this.pos.y - c.y; const up = clamp(inp.y + (inp.flap ? 1 : 0) - (inp.dive ? 1 : 0), -1, 1); this.su = (this.su || 0) + (inp.x * STRAFE - (this.su || 0)) * k; this.sv = (this.sv || 0) + (up * STRAFE * 0.85 - (this.sv || 0)) * k;
+    if (mv?.dash) { if (this.dashed !== mv) { this.bird.boost = Math.max(this.bird.boost || 0, 0.7); this.events.push('dash'); } this.slide = lerp(this.slide || 0, mv.dash * DASH, ease(9, dt)); } else this.slide = (this.slide || 0) * (1 - ease(4, dt)); this.dashed = mv?.dash ? mv : null;
+    const u0 = u, h0 = h; u += (this.su + this.slide) * dt; h += this.sv * dt; const l = Math.hypot(u, h / TALL); if (l > R) { u *= R / l; h *= R / l; } // slide along the bars
+    this.pos.set(c.x + Math.sin(yaw) * HALF + X * u, c.y + h, c.z + Math.cos(yaw) * HALF + Z * u); const vu = (u - u0) / dt, vh = (h - h0) / dt; this.vel.set(X * vu, vh, Z * vu); this.at = [u / R, h / R / TALL];
+    this.roll += (-clamp(vu / STRAFE, -1.2, 1.2) * 0.55 - this.roll) * ease(8, dt); this.pitch += (vh / STRAFE * 0.4 + 0.06 - this.pitch) * ease(8, dt); this.flap += (0.55 + Math.max(0, vh) / STRAFE * 0.4 - this.flap) * ease(6, dt); this.speed = this.tuck = this.lift = this.draft = this.g = this.kick = 0;
   }
   #fly(dt, inp, others) {
-    // In a battle, let go and the bird swings round to face its rival. Close up it holds its line, so the two sweep past each other.
-    let lift = null; const foe = this.cage && this.home?.pos; if (foe) { const d = foe.clone().sub(this.pos), l = d.length(); if (l > 45) { if (!inp.x) inp = { ...inp, x: clamp(-wrapPi(Math.atan2(-d.x, -d.z) - this.yaw) * 1.7, -1, 1) }; if (!inp.y && !inp.dive) lift = clamp(Math.asin(d.y / l), -0.8, 0.8); } }
     const low = this.pos.y - this.world.surface(this.pos.x, this.pos.z), v = this.speed;
     // Turning: roll in quickly, out gently, and let bank do the steering.
     this.roll += (-inp.x * 1.12 - this.roll) * ease(inp.x ? 4.2 : 2.6, dt);
-    this.yaw += Math.sin(this.roll) * (this.cage ? 2.3 : 1.28) * Math.pow(50 / Math.max(v, 30), 0.3) * dt;
+    this.yaw += Math.sin(this.roll) * 1.28 * Math.pow(50 / Math.max(v, 30), 0.3) * dt;
     let tp = inp.y * 0.95; if (inp.dive) tp = Math.min(tp, 0) * 0.3 - 1.02; else if (!inp.y) tp = inp.flap ? 0.16 : -0.015;
-    if (lift != null) tp = lift;
     if (v < 27 && tp > 0.2) tp = lerp(0.1, tp, clamp((v - 20) / 7, 0, 1)); // stalls soften instead of dropping you
     const ahead = this.pos.clone().addScaledVector(forward(this.yaw, 0), v * 0.55), rise = this.world.land(ahead.x, ahead.z) + 5 - (this.pos.y + Math.sin(this.pitch) * v * 0.55);
     if (rise > 0) tp = Math.max(tp, Math.min(1.1, rise / (v * 0.4)));
@@ -180,7 +182,7 @@ export class Flyer {
     this.draft = 0; const f = forward(this.yaw, this.pitch);
     for (const o of others) { const dx = o.x - this.pos.x, dy = o.y - this.pos.y, dz = o.z - this.pos.z, d = Math.hypot(dx, dy, dz); if (d < 17 && d > 0.5 && (dx * f.x + dy * f.y + dz * f.z) / d > 0.25) this.draft = Math.max(this.draft, 1 - d / 17); }
     // Energy: height becomes speed, speed becomes height.
-    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); const cruise = (this.cage ? 40 : 47) + rush * 58 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
+    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); const cruise = 47 + rush * 58 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
     let a = -Math.sin(this.pitch) * (this.pitch < 0 ? (inp.dive ? 66 : 42) : 30);
     a -= (v - cruise) * (v > cruise ? (inp.dive ? 0.10 : 0.17) : 0.55);
     if (inp.flap) a += 34 * (0.55 + 0.75 * Math.max(0, -Math.cos(this.bird.phase))) * clamp(1.5 - v / 105, 0, 1);
@@ -243,21 +245,21 @@ export class ChaseCam {
   constructor(camera) { this.cam = camera; this.dir = new THREE.Vector3(0, 0, -1); this.zoom = 1; this.fov = 62; this.roll = 0; this.orbit = 0; this.shake = 0; this.bump = 0; this.up = 0; this.first = true; }
   update(dt, f, world, aspect) {
     const tr = f.bird.trick; this.wide = (this.wide || 1) + ((tr.move ? tr.move.wide || 1.1 : 1) - (this.wide || 1)) * ease(3.5, dt); (this.follow ||= new THREE.Vector3()).lerp(tr.offset, ease(11, dt));
-    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.home && f.mode !== 'gather') { const d = f.home.pos.clone().sub(f.pos), l = d.length(); fwd.lerp(d.divideScalar(l || 1), 0.55 * clamp((l - 18) / 30, 0, 1)).normalize(); } else if (f.orbit && f.auto) fwd.lerp(f.orbit.pos.clone().sub(f.pos).normalize(), 0.88).normalize(); // in a battle it leans round to keep the rival in view; circling, it watches the cage
+    const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.cage ? 0 : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.at && f.mode === 'fly') { fwd.y = -f.at[1] * 0.2; fwd.applyAxisAngle(THREE.Object3D.DEFAULT_UP, f.at[0] * 0.24); } else if (f.orbit && f.auto) fwd.lerp(f.orbit.pos.clone().sub(f.pos).normalize(), 0.88).normalize(); // circling, it watches the cage
     this.dir.lerp(fwd, k).normalize();
-    const s = clamp((f.speed - 40) / 110, 0, 1), d = (6.6 + s * 3.2) * this.zoom * this.wide * f.bird.sp.size * (aspect < 0.8 ? 1.35 : 1);
+    const s = clamp((f.speed - 40) / 110, 0, 1), box = this.box = (this.box || 0) + ((f.cage ? 1 : 0) - (this.box || 0)) * ease(2.5, dt), d = lerp((6.6 + s * 3.2) * f.bird.sp.size, 10, box) * this.zoom * this.wide * (aspect < 0.8 ? 1.35 : 1); // in a cage: higher and further back, looking straight across
     this.bump += (f.lift * 0.03 - this.bump) * ease(5, dt);
     const dir = this.dir.clone(); if (this.orbit) dir.applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.orbit);
-    const cam = this.cam; cam.position.copy(f.pos).addScaledVector(dir, -d); cam.position.y += (1.75 - s * 0.4) * this.zoom - this.bump;
+    const cam = this.cam; cam.position.copy(f.pos).addScaledVector(dir, -d); cam.position.y += (1.75 - s * 0.4 + 3.4 * box) * this.zoom - this.bump;
     this.shake += ((f.speed > 105 ? (f.speed - 105) / 85 : 0) - this.shake) * ease(4, dt); const T = performance.now() / 1000;
     cam.position.x += Math.sin(T * 41) * 0.05 * this.shake; cam.position.y += Math.sin(T * 53 + 1) * 0.05 * this.shake;
     cam.position.y = Math.max(cam.position.y, world.land(cam.position.x, cam.position.z) + 1.4);
     if (world.roof && f.mode === 'down' && f.landed) { // narrow streets: look down from above instead
       const a = f.pos, b = cam.position; let shut = false; for (let i = 1; i <= 6; i++) if (world.roof(lerp(a.x, b.x, i / 5), lerp(a.z, b.z, i / 5)) > a.y + 1.5) shut = true; this.above = (this.above || 0) + ((shut ? 1 : 0) - (this.above || 0)) * ease(6, dt); b.lerp({ x: lerp(a.x, b.x, 0.12), y: a.y + 10, z: lerp(a.z, b.z, 0.12) }, this.above); }
     else if (world.roof) { this.above = 0; let k = 1; const a = f.pos, b = cam.position; for (let i = 2; i <= 10; i++) { const u = i / 10; if (world.roof(lerp(a.x, b.x, u), lerp(a.z, b.z, u)) > lerp(a.y, b.y, u) - 0.5) { k = Math.max(0.3, (i - 1.5) / 10); break; } } this.pull = (this.pull ?? 1) + (k - (this.pull ?? 1)) * ease(k < (this.pull ?? 1) ? 16 : 2.5, dt); b.lerpVectors(a, b.clone(), this.pull); if (this.pull < 0.98) b.y += (1 - this.pull) * 1.2; } // come in closer rather than through a wall
-    this.roll += ((f.mode === 'down' ? 0 : f.roll * 0.34) - this.roll) * ease(3, dt); cam.up.set(0, 1, 0);
+    this.roll += ((f.mode === 'down' ? 0 : f.roll * 0.34 * (1 - box * 0.85)) - this.roll) * ease(3, dt); cam.up.set(0, 1, 0);
     const o = this.follow; cam.position.y += o.y * 0.35; const near = Math.min(1, o.length() / 7) * 0.72; // the bigger the move, the more the camera watches the bird itself
-    cam.lookAt(f.pos.clone().addScaledVector(dir, 14 * (1 - (this.above || 0)))
+    cam.lookAt(f.pos.clone().addScaledVector(dir, (14 + 28 * box) * (1 - (this.above || 0)))
       .add({ x: 0, y: -1.0, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
     const fov = 60 + (f.cage ? 8 : 0) + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
