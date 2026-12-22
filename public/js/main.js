@@ -58,7 +58,8 @@ function light(scene) { // keep the birds under the same light as the landscape
 /* ---------------------------------------------------------------- lobby */
 
 const saved = (() => { try { return JSON.parse(localStorage.flockBird) || {}; } catch { return {}; } })();
-const look = { name: '', species: pick(SPECIES).id, plumage: 'natural', hat: new Date().getMonth() === 11 ? 'santa' : pick(HATS.slice(2)).id, hatColor: '#e4572e', ...saved };
+let built = !!saved.species; // until they choose something, everyone gets a fresh random bird, and Next flies off with the one on show
+const look = { name: '', species: pick(SPECIES).id, plumage: Math.random() < 0.5 ? 'natural' : pick(PLUMAGES).id, hat: pick(HATS.slice(1)).id, hatColor: pick(HAT_COLORS), call: pick(CALLS).id, ...saved };
 if (!SPECIES.some(s => s.id === look.species)) look.species = 'goose';
 if (!PLUMAGES.some(s => s.id === look.plumage)) look.plumage = 'natural';
 if (!HATS.some(s => s.id === look.hat)) look.hat = 'none';
@@ -90,7 +91,7 @@ function thumbs() { // draw every option with the real models
   };
 }
 const drawThumb = thumbs(); for (const c of document.querySelectorAll('.pin.beef canvas')) drawThumb(c, 'beef');
-const option = (box, label, on, make) => { const b = document.createElement('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.onclick = () => { on(); dress(); }; make?.(b); $(box).append(b); return b; };
+const option = (box, label, on, make) => { const b = document.createElement('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.onclick = () => { built = true; on(); dress(); }; make?.(b); $(box).append(b); return b; };
 const thumbCv = b => b.append(document.createElement('canvas'));
 const spBtns = SPECIES.map(s => option('species', s.name, () => { look.species = s.id; sound.start(); sound.call(voiceOf(look), 0.35); }, thumbCv));
 const plBtns = PLUMAGES.map(p => option('plumage', p.name, () => { look.plumage = p.id; }, b => { b.style.background = p.ramp ? `linear-gradient(135deg, ${p.ramp[1]} 50%, ${p.ramp[2]} 50%)` : 'conic-gradient(#4a3322, #d8c9b2, #a9b6c2, #4a3322)'; }));
@@ -107,9 +108,8 @@ function dress(first) {
   const hk = look.species + look.plumage + look.hatColor; if (drawn.h !== hk) HATS.forEach((h, i) => jobs.push(() => drawThumb(hatBtns[i].firstChild, { ...look, hat: h.id }, true)));
   drawn = { p: look.plumage, h: hk }; save();
 }
-const save = () => { try { localStorage.flockBird = JSON.stringify(look); } catch {} };
+const save = () => { try { localStorage.flockBird = JSON.stringify(built ? look : { name: look.name }); } catch {} };
 $('name').value = look.name; $('name').oninput = e => { look.name = e.target.value; save(); };
-$('shuffle').onclick = () => { look.species = pick(SPECIES).id; look.plumage = Math.random() < 0.5 ? 'natural' : pick(PLUMAGES).id; look.hat = pick(HATS.slice(1)).id; look.hatColor = pick(HAT_COLORS); look.call = pick(CALLS).id; dress(); sound.start(); sound.call(voiceOf(look), 0.35); };
 
 /* -------------------------------------------------------- who goes where */
 
