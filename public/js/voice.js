@@ -6,8 +6,8 @@ export class Voice {
     if (!this.track || this.track.readyState === 'ended') {
       const ask = audio => navigator.mediaDevices.getUserMedia({ audio }); let s;
       try { s = await ask({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }); } catch (e) { if (/NotAllowed|Security|NotFound/.test(e.name)) throw e; s = await ask(true); } // some machines refuse the extras
-      this.track = s.getAudioTracks()[0]; this.#listen(s);
-      for (const p of this.peers.values()) p.send?.replaceTrack(this.track).catch(() => {});
+      this.track = s.getAudioTracks()[0]; this.#listen(s); await this.#clean();
+      for (const p of this.peers.values()) p.send?.replaceTrack(this.out).catch(() => {});
     }
     this.track.enabled = true; this.muted = false;
   }
@@ -16,6 +16,19 @@ export class Voice {
   #listen(s) {
     this.src?.disconnect(); this.meter = this.src = null; this.ears?.close().catch(() => {}); this.ears = null; const A = window.AudioContext || window.webkitAudioContext, rate = this.track.getSettings?.().sampleRate;
     for (const r of [0, ...new Set([rate, 48000, 44100, 16000].filter(Boolean))]) { let c = null; try { c = r ? new A({ sampleRate: r }) : this.sound.ctx; const src = c.createMediaStreamSource(s), a = c.createAnalyser(); a.fftSize = 512; src.connect(a); this.src = src; this.meter = a; if (r) { this.ears = c; c.resume?.().catch(() => {}); } return; } catch (e) { console.warn('mic meter', r || 'shared', e.name, e.message); if (r) c?.close().catch(() => {}); } }
+  }
+  /** What friends hear: the filtered microphone while the filter is running, otherwise the microphone as it is. */
+  get out() { return this.clean && this.src?.context.state === 'running' ? this.clean : this.track; }
+  #send() { const t = this.out; for (const p of this.peers.values()) if (p.send && p.send.track !== t) p.send.replaceTrack(t).catch(() => {}); }
+  /** Take rumble and background hiss off the microphone. Anything going wrong here leaves the plain microphone in place. */
+  async #clean() {
+    this.clean?.stop(); this.clean = null; const src = this.src, c = src?.context; if (!c?.audioWorklet) return;
+    try {
+      await Promise.race([(async () => { await (c.micFilter ||= c.audioWorklet.addModule('/js/micfilter.js')); await c.resume(); })(), new Promise((_, no) => setTimeout(() => no(new Error('slow to start')), 2500))]); if (this.src !== src) return;
+      const low = new BiquadFilterNode(c, { type: 'highpass', frequency: 95, Q: 0.7 }), gate = new AudioWorkletNode(c, 'mic-filter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' }), end = new MediaStreamAudioDestinationNode(c, { channelCount: 1 });
+      src.connect(low).connect(gate).connect(end); gate.onprocessorerror = () => { this.clean = null; this.#send(); }; src.disconnect(this.meter); gate.connect(this.meter); this.clean = end.stream.getAudioTracks()[0];
+      if (!c.watched) { c.watched = true; c.addEventListener('statechange', () => this.#send()); }
+    } catch (e) { c.micFilter = null; console.warn('mic filter', e.name, e.message); }
   }
   /** What to tell the player when the microphone will not start. */
   async trouble(e) {
@@ -42,13 +55,13 @@ export class Voice {
     return p;
   }
   async #offer(id, p, iceRestart = false) { await p.pc.setLocalDescription(await p.pc.createOffer({ iceRestart })); this.sendTo(id, { sdp: p.pc.localDescription }); }
-  async call(id) { this.drop(id); const p = this.#peer(id); p.caller = true; const tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' }); p.send = tr.sender; if (this.track) await p.send.replaceTrack(this.track); await this.#offer(id, p); }
+  async call(id) { this.drop(id); const p = this.#peer(id); p.caller = true; const tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' }); p.send = tr.sender; if (this.track) await p.send.replaceTrack(this.out); await this.#offer(id, p); }
   async receive(id, d) {
     try {
       if (d?.sdp) {
         if (d.sdp.type === 'offer') {
           if (this.peers.get(id)?.caller) this.drop(id);
-          const p = this.#peer(id); await p.pc.setRemoteDescription(d.sdp); const tr = p.pc.getTransceivers()[0]; tr.direction = 'sendrecv'; p.send = tr.sender; if (this.track) await p.send.replaceTrack(this.track);
+          const p = this.#peer(id); await p.pc.setRemoteDescription(d.sdp); const tr = p.pc.getTransceivers()[0]; tr.direction = 'sendrecv'; p.send = tr.sender; if (this.track) await p.send.replaceTrack(this.out);
           await p.pc.setLocalDescription(await p.pc.createAnswer()); this.sendTo(id, { sdp: p.pc.localDescription }); this.#flush(p);
         } else { const p = this.peers.get(id); if (!p) return; await p.pc.setRemoteDescription(d.sdp); this.#flush(p); }
       } else if (d?.ice) { const p = this.#peer(id); if (p.pc.remoteDescription) await p.pc.addIceCandidate(d.ice); else p.queue.push(d.ice); }
