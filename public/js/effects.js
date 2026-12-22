@@ -10,26 +10,28 @@ const LEN = 46;
 export class Ribbons {
   constructor(scene) {
     this.scene = scene; this.trails = [0, 1].map(() => {
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LEN * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(LEN * 2), 1).setUsage(THREE.DynamicDrawUsage));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LEN * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(LEN * 2), 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(LEN * 2), 1).setUsage(THREE.DynamicDrawUsage));
       const i = []; for (let k = 0; k < LEN - 1; k++) i.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2); g.setIndex(i);
-      const m = new THREE.Mesh(g, Ribbons.mat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: AIR, vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vA; uniform vec3 uSunCol, uAmb; void main(){ gl_FragColor = vec4(uSunCol * .45 + uAmb * .7 + .1, vA); }' }));
+      const m = new THREE.Mesh(g, Ribbons.mat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: AIR, vertexShader: 'attribute float alpha, glow; varying float vA, vG; void main(){ vA = alpha; vG = glow; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vA, vG; uniform vec3 uSunCol, uAmb; void main(){ vec3 hot = mix(vec3(3.2, .7, .05), vec3(4.2, 2.3, .35), vG); gl_FragColor = vec4(mix(uSunCol * .45 + uAmb * .7 + .1, hot, smoothstep(0., .35, vG)), vA); }' }));
       m.frustumCulled = false; m.renderOrder = 6; scene.add(m); return { m, pts: [] };
     }); this.v = new THREE.Vector3(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3();
   }
+  /** `bird.boost` (1 fading to 0) turns the trails wide and golden: a burst of speed. */
   update(bird, strength, cam, dt) {
+    const hot = bird.boost || 0; bird.boost = Math.max(0, hot - dt / 2); strength = Math.max(strength, Math.min(1.6, hot * 3));
     const sp = bird.sp, { uA, uB, uFold } = bird.w, L = sp.wing.span, j = L * 0.42;
     this.trails.forEach((tr, q) => {
       const s = q ? -1 : 1, reach = (L - j) * Math.cos(uFold.value * 1.5);
       const p = new THREE.Vector3(s * (sp.body[1] * 0.6 + Math.cos(uA.value) * j + Math.cos(uB.value) * reach * 0.96), sp.body[1] * 0.4 + Math.sin(uA.value) * j + Math.sin(uB.value) * reach, 0.15 + uFold.value * L * 0.55).multiplyScalar(sp.size); p.y += bird.body.position.y;
       p.applyEuler(bird.root.rotation).add(bird.root.position);
-      tr.pts.unshift({ p, a: strength, t: 0 }); if (tr.pts.length > LEN) tr.pts.pop();
-      const P = tr.m.geometry.attributes.position, A = tr.m.geometry.attributes.alpha;
+      tr.pts.unshift({ p, a: strength, t: 0, g: hot }); if (tr.pts.length > LEN) tr.pts.pop();
+      const P = tr.m.geometry.attributes.position, A = tr.m.geometry.attributes.alpha, G = tr.m.geometry.attributes.glow;
       for (let k = 0; k < LEN; k++) {
         const c = tr.pts[Math.min(k, tr.pts.length - 1)], n = tr.pts[Math.min(k + 1, tr.pts.length - 1)]; if (k < tr.pts.length) c.t += dt;
-        this.a.copy(n.p).sub(c.p); this.b.copy(cam).sub(c.p); this.v.crossVectors(this.a, this.b).normalize().multiplyScalar(0.014 + c.t * 0.014);
+        this.a.copy(n.p).sub(c.p); this.b.copy(cam).sub(c.p); this.v.crossVectors(this.a, this.b).normalize().multiplyScalar(0.014 + c.t * 0.014 + Math.min(1, c.g * 1.6) * (0.07 + c.t * 0.05));
         P.setXYZ(k * 2, c.p.x + this.v.x, c.p.y + this.v.y, c.p.z + this.v.z); P.setXYZ(k * 2 + 1, c.p.x - this.v.x, c.p.y - this.v.y, c.p.z - this.v.z);
-        const fade = c.a * Math.max(0, 1 - k / (LEN - 2)) * Math.min(1, k / 3) * THREE.MathUtils.smoothstep(this.b.length(), 2.5, 8) * 0.8; A.setX(k * 2, fade); A.setX(k * 2 + 1, fade);
-      } P.needsUpdate = A.needsUpdate = true; tr.m.visible = tr.pts.some(x => x.a > 0.01);
+        const fade = c.a * Math.max(0, 1 - k / (LEN - 2)) * Math.min(1, k / 3) * THREE.MathUtils.smoothstep(this.b.length(), 2.5, 8) * 0.8; G.setX(k * 2, c.g); G.setX(k * 2 + 1, c.g); A.setX(k * 2, fade); A.setX(k * 2 + 1, fade);
+      } P.needsUpdate = A.needsUpdate = G.needsUpdate = true; tr.m.visible = tr.pts.some(x => x.a > 0.01);
     });
   }
   shift(d) { for (const t of this.trails) for (const q of t.pts) q.p.sub(d); }

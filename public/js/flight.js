@@ -120,7 +120,7 @@ export class Flyer {
     if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
     if (this.mode !== 'down') this.#ground(dt);
     const b = this.bird; b.root.position.copy(this.pos); b.root.rotation.set(this.pitch, this.yaw, this.roll);
-    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; if (this.auto && !this.homing) this.kick = 0; } // out of it with a burst of speed
+    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; if (this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
     if (!tr.kind) { if (tr.next) { const n = tr.next; tr.next = null; this.#begin(n); } else if (this.combo.length && (this.comboT -= dt) <= 0) this.combo = []; }
     b.animate(dt, { flap: this.flap, tuck: this.tuck, mouth: this.mouth || 0, bank: this.roll, pitch: this.pitch });
     if (b.beat && this.flap > 0.3) this.events.push('beat');
