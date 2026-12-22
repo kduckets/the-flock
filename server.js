@@ -125,7 +125,7 @@ const slug = v => /^[a-z0-9_]{1,24}$/i.test(v) ? v : null;
 
 const cleanBird = b => ({
   name: str(b?.name, 18) || 'Bird', species: slug(b?.species) || 'goose', plumage: slug(b?.plumage) || 'natural',
-  hat: slug(b?.hat) || 'none', hatColor: hex(b?.hatColor) || '#e4572e',
+  hat: slug(b?.hat) || 'none', hatColor: hex(b?.hatColor) || '#e4572e', call: slug(b?.call) || 'own',
 });
 const cleanPlace = p => {
   const lat = Number(p?.lat), lon = Number(p?.lon);

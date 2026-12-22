@@ -72,3 +72,18 @@ export const HATS = [
   ['chef', 'Chef hat'], ['viking', 'Viking helmet'], ['flowers', 'Flower crown'], ['grad', 'Mortarboard'], ['halo', 'Halo'],
 ].map(([id, name]) => ({ id, name }));
 export const HAT_COLORS = ['#e4572e', '#f4b62c', '#2a9d74', '#2f6fd6', '#7d4cc2', '#ef7fa8', '#f7f3ea', '#26262e'];
+
+/** Calls a player can give their bird. `voice` is what audio.js plays; the first keeps whatever the species really sounds like. */
+export const CALLS = [
+  { id: 'own', name: 'Its own' },
+  { id: 'caw', name: 'Caw', voice: [0, 0, 'caw'] },
+  { id: 'quack', name: 'Quack', voice: [0, 0, 'quack'] },
+  { id: 'honk', name: 'Honk', voice: [330, 0.28, 'honk'] },
+  { id: 'hoot', name: 'Hoot', voice: [0, 0, 'hoot'] },
+  { id: 'tweet', name: 'Tweet', voice: [0, 0, 'tweet'] },
+  { id: 'cuckoo', name: 'Cuckoo', voice: [0, 0, 'cuckoo'] },
+  { id: 'screech', name: 'Screech', voice: [1900, 0.5, 'screech'] },
+  { id: 'squawk', name: 'Squawk', voice: [820, 0.4, 'squawk'] },
+  { id: 'rooster', name: 'Cock-a-doodle-doo', voice: [0, 0, 'rooster'] },
+];
+export const voiceOf = look => CALLS.find(c => c.id === look.call)?.voice || speciesById(look.species).voice;

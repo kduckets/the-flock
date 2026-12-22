@@ -3,7 +3,7 @@ import { AIR, setTime, makeSky, Clouds, DAY_SECONDS } from './sky.js';
 import { loadWorld } from './world.js';
 import { Terrain } from './terrain.js';
 import { Bird } from './bird.js';
-import { SPECIES, PLUMAGES, HATS, HAT_COLORS, speciesById } from './species.js';
+import { SPECIES, PLUMAGES, HATS, HAT_COLORS, CALLS, voiceOf, speciesById } from './species.js';
 import { FlockPath, Flyer, ChaseCam, WARN, GRACE, FLOCK_SPEED } from './flight.js';
 import { Ribbons, AirStreaks, Specks, Post } from './effects.js';
 import { Sound } from './audio.js';
@@ -78,14 +78,15 @@ function thumbs() { // draw every option with the real models
 const drawThumb = thumbs();
 const option = (box, label, on, make) => { const b = document.createElement('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.onclick = () => { on(); dress(); }; make?.(b); $(box).append(b); return b; };
 const thumbCv = b => b.append(document.createElement('canvas'));
-const spBtns = SPECIES.map(s => option('species', s.name, () => { look.species = s.id; sound.start(); sound.call(s.voice, 0.35); }, thumbCv));
+const spBtns = SPECIES.map(s => option('species', s.name, () => { look.species = s.id; sound.start(); sound.call(voiceOf(look), 0.35); }, thumbCv));
 const plBtns = PLUMAGES.map(p => option('plumage', p.name, () => { look.plumage = p.id; }, b => { b.style.background = p.ramp ? `linear-gradient(135deg, ${p.ramp[1]} 50%, ${p.ramp[2]} 50%)` : 'conic-gradient(#4a3322, #d8c9b2, #a9b6c2, #4a3322)'; }));
 const hatBtns = HATS.map(h => option('hats', h.name, () => { look.hat = h.id; }, thumbCv));
 const hcBtns = HAT_COLORS.map((c, i) => option('hatColors', `Hat colour ${i + 1}`, () => { look.hatColor = c; }, b => { b.style.background = c; }));
+const callBtns = CALLS.map(c => option('calls', c.name, () => { look.call = c.id; sound.start(); sound.call(voiceOf(look), 0.45); }, b => { b.textContent = c.name; b.removeAttribute('title'); }));
 let drawn = {}, jobs = [];
 function dress(first) {
   const mark = (btns, list, id) => btns.forEach((b, i) => { const on = (list[i].id ?? list[i]) === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  mark(spBtns, SPECIES, look.species); mark(plBtns, PLUMAGES, look.plumage); mark(hatBtns, HATS, look.hat); mark(hcBtns, HAT_COLORS, look.hatColor);
+  mark(spBtns, SPECIES, look.species); mark(plBtns, PLUMAGES, look.plumage); mark(hatBtns, HATS, look.hat); mark(hcBtns, HAT_COLORS, look.hatColor); mark(callBtns, CALLS, CALLS.some(c => c.id === look.call) ? look.call : 'own');
   $('hatColors').style.display = ['none', 'crown', 'chef', 'halo'].includes(look.hat) ? 'none' : '';
   model.setLook(look); if (!first) dressHop = 1; const s = speciesById(look.species); $('plate').children[0].textContent = s.name; $('plate').children[1].textContent = s.latin;
   jobs = []; if (drawn.p !== look.plumage) SPECIES.forEach((sp, i) => jobs.push(() => drawThumb(spBtns[i].firstChild, { species: sp.id, plumage: look.plumage, hat: 'none' })));
@@ -94,7 +95,7 @@ function dress(first) {
 }
 const save = () => { try { localStorage.flockBird = JSON.stringify(look); } catch {} };
 $('name').value = look.name; $('name').oninput = e => { look.name = e.target.value; save(); };
-$('shuffle').onclick = () => { look.species = pick(SPECIES).id; look.plumage = Math.random() < 0.5 ? 'natural' : pick(PLUMAGES).id; look.hat = pick(HATS.slice(1)).id; look.hatColor = pick(HAT_COLORS); dress(); };
+$('shuffle').onclick = () => { look.species = pick(SPECIES).id; look.plumage = Math.random() < 0.5 ? 'natural' : pick(PLUMAGES).id; look.hat = pick(HATS.slice(1)).id; look.hatColor = pick(HAT_COLORS); look.call = pick(CALLS).id; dress(); sound.start(); sound.call(voiceOf(look), 0.35); };
 
 /* -------------------------------------------------------- who goes where */
 
@@ -158,7 +159,7 @@ function onMessage(m) {
     else if (m.t === 'splat') splat(m);
     else if (m.t === 'scout') scout(m);
     else if (m.t === 'hazard') hazard(m.h);
-    else if (m.t === 'down') { const b = game.birds.get(m.id); if (b) { b.downUntil = performance.now() + DOWN * 1000; b.trick.stop(); feathers(b.root.position); sound.bonk(hear(b.root.position).vol * 0.5); sound.call(b.sp.voice, 0.4); } }
+    else if (m.t === 'down') { const b = game.birds.get(m.id); if (b) { b.downUntil = performance.now() + DOWN * 1000; b.trick.stop(); feathers(b.root.position); sound.bonk(hear(b.root.position).vol * 0.5); sound.call(voiceOf(b.look), 0.4); } }
     else if (m.t === 'crashed') crashed(m);
     else if (m.t === 'marks') game.targets.add(m.list);
     else if (m.t === 'scores') board.data(m);
@@ -282,10 +283,10 @@ const trickMenu = open => { $('trickMenu').classList.toggle('show', open); $('tr
 $('tricks').onclick = () => trickMenu(!$('trickMenu').classList.contains('show'));
 for (const [k, m] of Object.entries(TRICKS)) { const b = document.createElement('button'), s = document.createElement('span'), q = document.createElement('kbd'); s.textContent = k === 'rollL' ? 'Barrel roll left' : k === 'rollR' ? 'Barrel roll right' : m.name; q.textContent = m.key || (k === 'rollL' ? 'Q' : 'E'); b.append(s, q); b.onclick = () => { game.flyer.doTrick(k); b.blur(); }; $('trickMenu').append(b); }
 let trickT; function trickName(combo) { const el = $('trickName'), n = combo.length; el.children[0].textContent = TRICKS[combo[n - 1]].name; el.children[1].textContent = n > 1 ? `${n} in a row` : ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); clearTimeout(trickT); trickT = setTimeout(() => el.classList.remove('pop'), 1700); }
-$('form').onclick = formation; $('call').onclick = () => { net.send({ t: 'call' }); game.myCall = 1; sound.call(game.me.sp.voice, 0.6); };
+$('form').onclick = formation; $('call').onclick = () => { net.send({ t: 'call' }); game.myCall = 1; sound.call(voiceOf(game.me.look), 0.6); };
 $('sound').onclick = () => { const on = sound.toggle(); $('sound').classList.toggle('cut', !on); $('sound').lastElementChild.textContent = on ? 'Sound' : 'Sound off'; };
 $('invite').onclick = async () => { try { await navigator.clipboard.writeText(location.href); toast(/^(localhost|127\.)/.test(location.hostname) ? 'Link copied. It only works on this computer until the game is hosted online.' : 'Invite link copied', 5000); } catch { toast(location.href, 9000); } };
-function squawk(b) { b.call = 1; const { vol, pan } = hear(b.root.position); sound.call(b.sp.voice, vol, pan); }
+function squawk(b) { b.call = 1; const { vol, pan } = hear(b.root.position); sound.call(voiceOf(b.look), vol, pan); }
 function hear(p) { const d = p.distanceTo(camera.position), r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), v = p.clone().sub(camera.position).normalize(); return { d, vol: clamp(1 - d / 500, 0.06, 0.7), pan: clamp(v.dot(r), -1, 1) }; }
 function roster() {
   if (!game) return; const ul = $('roster'); ul.textContent = ''; const row = (name, muted, id) => { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('span'), i = document.createElement('i'); s.textContent = name; b.append(s, i); if (muted) b.className = 'off'; b.title = id ? 'Click to silence or hear this bird' : 'You'; if (id) { if (voice.peers.get(id)?.volume === 0) b.classList.add('hush'); b.onclick = () => { const p = voice.peers.get(id); if (p) { p.volume = p.volume ? 0 : 1; b.classList.toggle('hush', !p.volume); } }; } li.append(b); ul.append(li); return i; };
@@ -351,7 +352,7 @@ function obstacles(t, dt) {
   const g = game, f = g.flyer; let warn = null;
   g.hazards = g.hazards.filter(h => {
     const T = t - h.at; if (T < -h.info.before) { h.group.visible = false; return true; } h.group.visible = true; const on = h.update(T, dt, t, world.off, world, hazardFx);
-    if (f.mode === 'fly' && !f.safe) { if (h.touches(f.pos, 0.55)) { f.crash(DOWN); net.send({ t: 'crash', id: h.id }); feathers(f.pos); sound.bonk(0.6); sound.call(g.me.sp.voice, 0.7); g.by = h.info.by; h.done = true; $('alarm').classList.remove('show'); } } else for (const p of h.parts) p.was = null;
+    if (f.mode === 'fly' && !f.safe) { if (h.touches(f.pos, 0.55)) { f.crash(DOWN); net.send({ t: 'crash', id: h.id }); feathers(f.pos); sound.bonk(0.6); sound.call(voiceOf(g.me.look), 0.7); g.by = h.info.by; h.done = true; $('alarm').classList.remove('show'); } } else for (const p of h.parts) p.was = null;
     if (!h.done && T > 2.5 && f.mode === 'fly') { h.done = true; if (h.near < 6) { toast('That was close!', 2200); sound.chime([784, 1046], 0.08); } } if (!h.done || T < 1) warn = h; if (!on) h.dispose(); return on;
   });
   // Wild geese scatter, then drift back into line.

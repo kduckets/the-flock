@@ -77,7 +77,7 @@ Timing is in `public/js/hazardlist.js`; the paths and models are in `public/js/h
 
 - `server.js`: static files, tile cache, flock state, voice introductions
 - `public/js/world.js`, `terrain.js`, `sky.js`: landscape from real elevation and satellite data, light, clouds, sea
-- `public/js/species.js`, `bird.js`, `hats.js`: the birds. Add a species by adding an entry to `species.js`
+- `public/js/species.js`, `bird.js`, `hats.js`: the birds. Add a species or a call by adding an entry to `species.js`
 - `public/js/flight.js`: flight feel, the geese's route, and the return distances (`WARN`, `HARD`, `GRACE`)
 - `public/js/groups.js`: who counts as the flock
 - `public/js/mapdata.js`, `mapworker.js`: builds each stretch of land in the background
