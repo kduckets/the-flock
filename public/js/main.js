@@ -144,7 +144,7 @@ let offerT; function offer(on, wait = 0) { clearTimeout(offerT); const e = $('wi
 
 function route() { // decide which lobby screen fits the state of the flock
   const n = room.flying?.length || 0, names = room.flying || [];
-  $('who').textContent = room.place ? `${n ? (n === 1 ? names[0] + ' is' : n + ' birds are') + ' flying' : 'The flock is gathering'} over ${room.place.name}.` : closed ? 'Your last game ended while everyone was away. Start a new one whenever you like.' : 'Pick a bird. Pick a hat. Poop somewhere beautiful together.';
+  $('who').textContent = room.place ? `${n ? (n === 1 ? names[0] + ' is' : n + ' birds are') + ' flying' : 'The flock is gathering'} over ${room.place.name}.` : closed ? 'Your last game ended while everyone was away. Start a new one whenever you like.' : 'Pick a bird. Pick a hat. Poop somewhere beautiful. Together.';
   $('next').textContent = picking ? 'Back to the flock' : room.place ? 'Join the flock' : 'Next';
   if (room.place) prepare(room.place);
   if (game) return;
