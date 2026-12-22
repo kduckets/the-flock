@@ -9,6 +9,7 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
 export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
+const SLOW = 22; // how slow you get while holding the brake
 const DASH = 44; // sideways speed from a barrel roll
 
 /** A figure-of-eight over the landscape, the route the flock glides along. Everyone derives the same position from the shared clock.
@@ -113,14 +114,14 @@ export class Flyer {
     this.safe = Math.max(0, (this.safe || 0) - dt);
     if (this.mode === 'gather') this.#gather(dt); else if (this.mode === 'down') this.#down(dt); else if (this.mode === 'return') this.#return(dt, t, slot);
     else {
-      const active = input.x || input.y || input.flap || input.dive;
+      const active = input.x || input.y || input.flap || input.dive || input.slow;
       if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray && !this.cage) this.auto = true; // alone, coasting is up to you
       if (this.bird.trick.move?.about) this.#about(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       if (this.cage) this.#bars(dt); else this.#leash(dt);
     }
     if (this.mode === 'fly') this.#rise(dt); else this.hop = 0;
     if (this.mode !== 'down') this.#ground(dt);
-    const b = this.bird; b.root.position.copy(this.pos); b.root.rotation.set(this.pitch, this.yaw, this.roll);
+    const b = this.bird; b.root.position.copy(this.pos); this.flare = (this.flare || 0) + ((input.slow && this.mode === 'fly' && !this.auto && this.speed > SLOW - 2 ? 0.2 + clamp((this.speed - SLOW) / 60, 0, 0.35) : 0) - (this.flare || 0)) * ease(5, dt); b.root.rotation.set(this.pitch + this.flare, this.yaw, this.roll); // leaning back on the air
     const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; if (this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
     if (!tr.kind) { if (tr.next) { const n = tr.next; tr.next = null; this.#begin(n); } else if (this.combo.length && (this.comboT -= dt) <= 0) this.combo = []; }
     b.animate(dt, { flap: this.flap, tuck: this.tuck, mouth: this.mouth || 0, bank: this.roll, pitch: this.pitch });
@@ -170,10 +171,11 @@ export class Flyer {
     a -= (v - cruise) * (v > cruise ? (inp.dive ? 0.10 : 0.17) : 0.55);
     if (inp.flap) a += 34 * (0.55 + 0.75 * Math.max(0, -Math.cos(this.bird.phase))) * clamp(1.5 - v / 105, 0, 1);
     if (this.kick > 0) { const k = Math.min(this.kick, 80 * dt); this.kick -= k; a += k / Math.max(dt, 1e-3); }
+    if (inp.slow) { a = Math.min(a, (SLOW - v) * 1.7); this.kick = this.rush = 0; } // wings out, braking
     this.speed = clamp(v + a * dt, 20, 190);
     this.lift += ((inp.flap ? 7.5 : 0) - this.lift) * ease(3, dt);
-    const want = inp.flap ? 1 : inp.dive ? 0 : clamp(0.16 + Math.max(0, this.pitch) * 1.5 + (44 - this.speed) * 0.035 - Math.max(0, this.speed - 60) * 0.02, 0.0, 0.95);
-    this.flap += (want - this.flap) * ease(6, dt); this.tuck = inp.dive ? 1 : clamp((this.speed - 95) / 60, 0, 0.55);
+    const want = inp.flap ? 1 : inp.slow ? 0.72 : inp.dive ? 0 : clamp(0.16 + Math.max(0, this.pitch) * 1.5 + (44 - this.speed) * 0.035 - Math.max(0, this.speed - 60) * 0.02, 0.0, 0.95);
+    this.flap += (want - this.flap) * ease(6, dt); this.tuck = inp.slow ? 0 : inp.dive ? 1 : clamp((this.speed - 95) / 60, 0, 0.55);
     this.vel.copy(f).multiplyScalar(this.speed); this.vel.y += this.lift;
     const mv = this.bird.trick.move; if (mv?.surge) this.speed = Math.min(190, this.speed + mv.surge * dt);
     // A barrel roll shoves you to its own side, and you keep sliding a moment after it.
