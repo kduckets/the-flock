@@ -1,5 +1,5 @@
 // How 3D buildings look around the world, and which spots have a hand-made model instead. Shared by browser and server.
-export const CITY_ZOOM = 14;
+export const CITY_ZOOM = 14, CITY_VERSION = 2; // raise the version when what is left out of the map changes
 /** Landmarks a plain block would ruin. `clear` = metres of map buildings to leave out around each. */
 export const MODELS = [
   { kind: 'liberty', lat: 40.68925, lon: -74.0445, clear: 75 },
@@ -8,7 +8,27 @@ export const MODELS = [
   { kind: 'pyramid', lat: 29.97919, lon: 31.13421, clear: 125, base: 230, height: 139 },
   { kind: 'pyramid', lat: 29.97605, lon: 31.13079, clear: 125, base: 215, height: 136, cap: true },
   { kind: 'pyramid', lat: 29.97253, lon: 31.12826, clear: 65, base: 104, height: 62 },
+  // `az` is the bearing the front faces, or the line a bridge follows. Bridges are `span` metres between towers and count as hit anywhere along `half`.
+  { kind: 'opera', lat: -33.85677, lon: 151.21521, clear: 105, az: 14, landmark: /^Sydney Opera House/ },
+  { kind: 'harbourbridge', lat: -33.85222, lon: 151.21062, clear: 45, az: 27.4, half: 330, landmark: /^Sydney Harbour Bridge/ },
+  { kind: 'tokyotower', lat: 35.65865, lon: 139.74543, clear: 75, az: 34, landmark: /^Tokyo Tower/ },
+  { kind: 'suspension', lat: 37.8199, lon: -122.4785, clear: 40, az: 174.7, half: 960, span: 1280, side: 343, deck: 70, tower: 227, wide: 27, colour: '#c8432b', landmark: /^Golden Gate Bridge/ },
+  { kind: 'suspension', lat: 40.70606, lon: -73.99686, clear: 40, az: 133, half: 500, span: 486, side: 284, deck: 41, tower: 84, wide: 26, colour: '#8b8074', stone: true, landmark: /^Brooklyn Bridge/ },
+  { kind: 'towerbridge', lat: 51.50553, lon: -0.07539, clear: 50, az: 23, half: 125, landmark: /^Tower Bridge/ },
+  { kind: 'taj', lat: 27.17501, lon: 78.04208, clear: 68, az: 180, landmark: /^Taj Mahal/ },
+  { kind: 'pisa', lat: 43.72305, lon: 10.39639, clear: 14, az: 180, landmark: /^Leaning Tower of Pisa/ },
+  { kind: 'colosseum', lat: 41.89018, lon: 12.49231, clear: 80, az: 115, landmark: /^Colosseum/ },
+  { kind: 'stonehenge', lat: 51.17888, lon: -1.8262, clear: 60, az: 50, landmark: /^Stonehenge/ },
+  { kind: 'needle', lat: 47.6205, lon: -122.34932, clear: 45, az: 0, landmark: /^Space Needle/ },
+  { kind: 'cntower', lat: 43.64257, lon: -79.38708, clear: 45, az: 17, landmark: /^CN Tower/ },
+  { kind: 'arch', lat: 38.62456, lon: -90.185, clear: 115, az: 17.6, landmark: /^Gateway Arch/ },
+  { kind: 'obelisk', lat: 38.88948, lon: -77.03524, clear: 25, az: 0, landmark: /^Washington Monument/ },
+  { kind: 'sagrada', lat: 41.4036, lon: 2.17436, clear: 62, az: 135, name: 'Sagrada Família', landmark: /Sagrada Fam|Expiatory Church of the Holy Family/ },
+  { kind: 'basil', lat: 55.75251, lon: 37.62307, clear: 42, az: 60, landmark: /^(St\.|Saint) Basil/ },
+  { kind: 'burj', lat: 25.1412, lon: 55.18555, clear: 70, az: 140, name: 'Burj Al Arab', landmark: /Burj Al Arab/ },
 ];
+/** How far a point is from a landmark; bridges are measured from the nearest point along them. */
+export const apart = (l, x, z) => { let dx = x - l.x, dz = z - l.z; if (l.half) { const s = Math.sin(l.az * Math.PI / 180), c = -Math.cos(l.az * Math.PI / 180), k = Math.max(-l.half, Math.min(l.half, dx * s + dz * c)); dx -= s * k; dz -= c * k; } return Math.hypot(dx, dz); };
 const BRICK = [[150, 84, 66], [168, 108, 84], [126, 74, 60], [186, 150, 118], [201, 178, 146], [170, 160, 146], [142, 122, 104], [190, 182, 168]];
 /** Local wall colours, a roof colour for low buildings (or null for a flat grey one), and whether houses have pitched roofs. */
 const STYLES = {

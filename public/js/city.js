@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AIR, AIR_GLSL } from './sky.js';
 import { mercX, mercY, toMerc, latOf, metres } from './geo.js';
-import { CITY_ZOOM, MODELS, styleAt } from './citylist.js';
+import { CITY_ZOOM, CITY_VERSION, MODELS, apart, styleAt } from './citylist.js';
 import { MAKE } from './monuments.js';
 
 const GRID = 256, G = 97, N = 2 ** CITY_ZOOM, TALL = 32, STRETCH = 1.3; // metres that count as tall; how much taller than life
@@ -38,11 +38,13 @@ export class City {
   }
   /** Point everything at the current map. */
   use(world) {
-    this.world = world; for (const m of [this.near, this.far]) m.uniforms.uLit = world.uniforms.uLit; world.roof = (x, z) => this.roof(x + world.off.x, z + world.off.z); for (const t of this.tiles.values()) this.#put(t);
-    for (const m of this.monuments) m.mesh.removeFromParent(); this.monuments = []; for (const [n, m] of MODELS.entries()) { const x = (mercX(m.lon) - mercX(this.place.lon)) / this.k, z = (mercY(m.lat) - mercY(this.place.lat)) / this.k, lx = x - world.off.x, lz = z - world.off.z; if (Math.max(Math.abs(lx), Math.abs(lz)) > 5900) continue; const made = (this.made ||= {})[n] ||= MAKE[m.kind](this.mpu, m), y = made.foot ? Math.max(world.land(lx, lz) - made.top(0) * 0.6, Math.min(...Array.from({ length: 12 }, (_, i) => world.land(lx + Math.sin(i / 1.91) * made.foot, lz + Math.cos(i / 1.91) * made.foot)))) : world.land(lx, lz); made.mesh.position.set(lx, y, lz); this.scene.add(made.mesh); this.monuments.push({ ...made, x, y, z }); }
+    this.world = world; for (const m of [this.near, this.far]) m.uniforms.uLit = world.uniforms.uLit; world.deck = (x, z) => this.deck(x + world.off.x, z + world.off.z); world.roof = (x, z) => this.roof(x + world.off.x, z + world.off.z); for (const t of this.tiles.values()) this.#put(t);
+    for (const m of this.monuments) m.mesh.removeFromParent(); this.monuments = []; for (const [n, m] of MODELS.entries()) { const x = (mercX(m.lon) - mercX(this.place.lon)) / this.k, z = (mercY(m.lat) - mercY(this.place.lat)) / this.k, lx = x - world.off.x, lz = z - world.off.z; if (Math.max(Math.abs(lx), Math.abs(lz)) > 5900) continue; const made = (this.made ||= {})[n] ||= MAKE[m.kind](this.mpu, m), y = made.sea ? 0 : made.level ? Math.max(world.land(lx, lz), ...Array.from({ length: 16 }, (_, i) => world.land(lx + Math.sin(i / 2.55) * made.level * (i % 2 ? 1 : 0.5), lz + Math.cos(i / 2.55) * made.level * (i % 2 ? 1 : 0.5)))) : made.foot ? Math.max(world.land(lx, lz) - made.top(0) * 0.6, Math.min(...Array.from({ length: 12 }, (_, i) => world.land(lx + Math.sin(i / 1.91) * made.foot, lz + Math.cos(i / 1.91) * made.foot)))) : world.land(lx, lz); made.mesh.position.set(lx, y, lz); this.scene.add(made.mesh); this.monuments.push({ ...made, x, y, z, az: m.az }); }
   }
   #origin(i, j) { return [(i / N - mercX(this.place.lon)) / this.k, (j / N - mercY(this.place.lat)) / this.k]; }
   #put(t) { for (const m of [t.tall, t.low]) if (m) { m.position.set(t.x - this.world.off.x, 0, t.z - this.world.off.z); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.updateMatrix(); } }
+  /** A bridge deck overhead or underfoot, if there is one. Birds can pass beneath it. */
+  deck(x, z) { for (const m of this.monuments) if (m.deck && apart({ x: m.x, z: m.z, az: m.az, half: m.deck.half }, x, z) < m.deck.wide) return m.y + m.deck.y; return -1e9; }
   /** Height of whatever is built here, in the flock's coordinates. */
   roof(x, z) {
     let h = -1e9; for (const m of this.monuments) { const d = Math.hypot(x - m.x, z - m.z); if (d < m.r) h = Math.max(h, m.y + m.top(d)); }
@@ -51,7 +53,7 @@ export class City {
   #ask(t) {
     if (!this.worker) { this.worker = new Worker(new URL('./cityworker.js', import.meta.url), { type: 'module' }); this.worker.onmessage = ({ data }) => this.#got(data); this.worker.onerror = e => { console.warn('buildings', e.message); this.broken = true; }; }
     const ground = new Float32Array(G * G), o = this.world.off; for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) ground[j * G + i] = this.world.ground(t.x - o.x + i / (G - 1) * this.size, t.z - o.z + j / (G - 1) * this.size);
-    t.busy = true; this.worker.postMessage({ key: t.key, url: `/tiles/city/${((t.i % N) + N) % N}/${t.j}`, style: styleAt(t.lat, t.lon), size: this.size, V: this.V, mpu: this.mpu, tallFrom: TALL, ground, G });
+    t.busy = true; this.worker.postMessage({ key: t.key, url: `/tiles/city/${((t.i % N) + N) % N}/${t.j}?v=${CITY_VERSION}`, style: styleAt(t.lat, t.lon), size: this.size, V: this.V, mpu: this.mpu, tallFrom: TALL, ground, G });
   }
   #got({ key, out, err }) {
     const t = this.tiles.get(key); this.busy--; if (!t) return; t.busy = false; if (err) { t.retry = performance.now() + 5000 * (t.fails = (t.fails || 0) + 1); return; } t.roof = out.roof; t.done = true;

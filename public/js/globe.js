@@ -21,17 +21,25 @@ export class Globe {
           float r = pow(1. - max(dot(vW, V), 0.), 2.6); col = mix(col, vec3(.45, .75, 1.2), r * .6); gl_FragColor = vec4(col, 1.); }` }));
     this.spin.add(this.ball);
     const halo = new THREE.Mesh(new THREE.SphereGeometry(1.14, 64, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW, vP; void main(){ vW = normalize(mat3(modelMatrix) * normal); vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }', fragmentShader: 'varying vec3 vW, vP; void main(){ float r = abs(dot(vW, normalize(cameraPosition - vP))); gl_FragColor = vec4(vec3(.6, .88, 1.3), pow(smoothstep(0., .52, r), 2.4) * .75); }' })); this.group.add(halo);
-    this.pins = PLACES.map(p => { const el = document.createElement('button'); el.className = 'pin'; el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = p.name; el.onclick = () => this.choose(p, true); layer.append(el); return { p, el, v: toVec(p.lat, p.lon, 1.005) }; });
+    this.pins = PLACES.map(p => { const el = document.createElement('button'); el.className = 'pin'; el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = p.name; el.onclick = () => this.choose(p, true); layer.append(el); return { p, el, v: toVec(...(p.pin || [p.lat, p.lon]), 1.005) }; });
     const el = document.createElement('div'); el.className = 'pin custom'; el.innerHTML = '<i></i>'; layer.append(el); this.custom = { el, v: null };
   }
   setMap(cv) { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; this.map.value = t; }
   choose(p, turn) { this.selected = p; this.custom.v = PLACES.includes(p) ? null : toVec(p.lat, p.lon, 1.005); for (const q of this.pins) q.el.classList.toggle('on', q.p === p); if (turn) { this.tl = THREE.MathUtils.clamp(p.lat * 0.8, -60, 60); this.to = p.lon; } this.onPick(p); }
   drag(dx, dy) { this.to -= dx * 0.28; this.tl = THREE.MathUtils.clamp(this.tl + dy * 0.28, -75, 75); this.touched = true; }
   click(ray) { const hit = ray.intersectObject(this.ball)[0]; if (!hit) return; const n = this.spin.worldToLocal(hit.point.clone()).normalize(), lat = Math.asin(n.y) * 180 / Math.PI, lon = Math.atan2(n.x, n.z) * 180 / Math.PI; if (Math.abs(lat) > 78) return; this.choose({ name: coordName(lat, lon), lat, lon, note: 'Somewhere only your flock knows' }, false); }
+  /** Give each name a free side of its pin, or hide it until there is room. The chosen place goes first. */
+  #labels(w) {
+    const live = this.pins.filter(q => q.at).sort((a, b) => (b.p === this.selected) - (a.p === this.selected)), used = live.map(q => ({ q, x0: q.at[0] - 9, x1: q.at[0] + 9, y0: q.at[1] - 9, y1: q.at[1] + 9 }));
+    for (const q of live) { const s = q.el.lastChild; q.wide ||= s.offsetWidth; const [x, y] = q.at, W = q.wide, spots = [[14, -11], [-14 - W, -11], [-W / 2, -33], [-W / 2, 12]], order = [q.side ?? 0, 0, 1, 2, 3];
+      const side = order.find(i => { const [a, b] = spots[i], r = { x0: x + a, x1: x + a + W, y0: y + b + 2, y1: y + b + 20 }; if (r.x0 < 4 || r.x1 > w - 4 || used.some(u => u.q !== q && r.x0 < u.x1 && r.x1 > u.x0 && r.y0 < u.y1 && r.y1 > u.y0)) return false; used.push({ q, ...r }); return true; });
+      if (side === q.side && q.set) continue; q.set = true; q.side = side; s.style.visibility = side === undefined ? 'hidden' : ''; if (side !== undefined) { s.style.left = spots[side][0] + 'px'; s.style.top = spots[side][1] + 'px'; } }
+  }
   update(dt, cam, w, h) {
     if (!this.touched && !this.selected) this.to += dt * 4; const k = 1 - Math.exp(-dt * 6); let d = (this.to - this.lon) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; this.lon += d * k; this.lat += (this.tl - this.lat) * k;
     this.spin.quaternion.setFromEuler(new THREE.Euler(this.lat * Math.PI / 180, -this.lon * Math.PI / 180, 0, 'XYZ')); this.group.updateMatrixWorld(true);
     const c = this.group.getWorldPosition(new THREE.Vector3());
-    for (const q of [...this.pins, this.custom]) { if (!q.v) { q.el.style.display = 'none'; continue; } const p = this.spin.localToWorld(q.v.clone()), n = p.clone().sub(c).normalize(), face = n.dot(cam.position.clone().sub(p).normalize()); p.project(cam); q.el.style.display = face > 0.12 ? '' : 'none'; q.el.style.opacity = Math.min(1, (face - 0.12) * 5); q.el.style.transform = `translate(${(p.x * 0.5 + 0.5) * w}px, ${(0.5 - p.y * 0.5) * h}px)`; }
+    for (const q of [...this.pins, this.custom]) { if (!q.v) { q.el.style.display = 'none'; continue; } const p = this.spin.localToWorld(q.v.clone()), n = p.clone().sub(c).normalize(), face = n.dot(cam.position.clone().sub(p).normalize()); p.project(cam); q.el.style.display = face > 0.12 ? '' : 'none'; q.el.style.opacity = Math.min(1, (face - 0.12) * 5); q.el.style.transform = `translate(${(p.x * 0.5 + 0.5) * w}px, ${(0.5 - p.y * 0.5) * h}px)`; q.at = face > 0.12 ? [(p.x * 0.5 + 0.5) * w, (0.5 - p.y * 0.5) * h] : null; }
+    this.#labels(w);
   }
 }

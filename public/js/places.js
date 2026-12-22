@@ -1,4 +1,4 @@
-// Hand-picked destinations. Any other point on the globe works too.
+// Hand-picked destinations. Any other point on the globe works too. `pin` moves the marker a little when two would sit on top of each other.
 export const PLACES = [
   { name: 'Grand Canyon', lat: 36.10, lon: -112.10, note: 'Red rock, a mile deep' },
   { name: 'Yosemite Valley', lat: 37.735, lon: -119.59, note: 'Granite walls and pines' },
@@ -12,5 +12,11 @@ export const PLACES = [
   { name: 'Kilimanjaro', lat: -3.076, lon: 37.353, note: 'One mountain above the savanna' },
   { name: 'Mount Everest', lat: 27.975, lon: 86.92, note: 'The roof of the world' },
   { name: 'Mount Fuji', lat: 35.40, lon: 138.73, note: 'Five lakes at its feet' },
+  { name: 'Sydney Harbour', lat: -33.859, lon: 151.213, note: 'The Opera House, and a bridge to fly under' },
+  { name: 'Tokyo', lat: 35.661, lon: 139.747, pin: [36.5, 145.5], note: 'Tokyo Tower above an endless city' },
+  { name: 'San Francisco', lat: 37.812, lon: -122.474, pin: [38.5, -127], note: 'Under the Golden Gate' },
+  { name: 'Paris', lat: 48.856, lon: 2.298, note: 'Around the Eiffel Tower' },
+  { name: 'Pyramids of Giza', lat: 29.975, lon: 31.135, note: 'Four and a half thousand years old' },
+  { name: 'Taj Mahal', lat: 27.172, lon: 78.042, note: 'White marble by the river' },
   { name: 'Milford Sound', lat: -44.62, lon: 167.88, note: 'Fjords and rainforest' },
 ];

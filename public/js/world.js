@@ -57,7 +57,7 @@ export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
 
   const sea = a.sea + b.sea > 0.0005 ? 0 : -1e9, land = (x, zz) => Math.max(ground(x, zz), sea);
   return {
-    place, uniforms, ground, land, roof: null, hasSea: a.sea + b.sea > 0.0005, kind(x, zz) { // rough surface type, for scoring
+    place, uniforms, ground, land, roof: null, deck: null, hasSea: a.sea + b.sea > 0.0005, kind(x, zz) { // rough surface type, for scoring
       if (ground(x, zz) < 0) return 'sea'; const i = (Math.min(N0 - 1, Math.max(0, Math.round((zz / INNER + 0.5) * N0))) * N0 + Math.min(N0 - 1, Math.max(0, Math.round((x / INNER + 0.5) * N0)))) * 4;
       if (a.surf[i + 2]) return 'lake'; if (a.surf[i + 3] > 90) return 'wood'; return a.snow[i / 4] ? 'snow' : Math.hypot(a.surf[i] - 127.5, a.surf[i + 1] - 127.5) > 55 ? 'rock' : 'land';
     }, k, top, off, lat, z,

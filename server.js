@@ -150,7 +150,7 @@ const cleanRoute = r => r && ['x', 'z', 'yaw', 't'].every(k => Number.isFinite(r
 async function near(flock, me, x, z) {
   const place = flock.place; for (const s of targets.squares(x, z, 1500)) {
     const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key);
-    targets.square(place, s).then(l => { if (!l.length) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
+    targets.square(place, s).then(l => { if (!l.length) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
   }
   me.where = Math.max(Math.abs(x), Math.abs(z)) < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`; send(me, { t: 'where', name: me.where });
 }
@@ -279,7 +279,7 @@ wss.on('connection', (ws, req) => {
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
         send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me) });
-        Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, by: c[id]?.name })) }); });
+        Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
       }

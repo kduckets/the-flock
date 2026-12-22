@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GRAVITY } from './scoring.js';
 import { AIR } from './sky.js';
+import { apart } from './citylist.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Zp = new THREE.Vector3(0, 0, 1), clamp = THREE.MathUtils.clamp;
 const fmt = n => n.toLocaleString('en-US');
@@ -9,7 +10,7 @@ const fmt = n => n.toLocaleString('en-US');
 /** Where something let go at `from` with velocity `vel` will land. */
 export function predict(world, from, vel) {
   const p = from.clone(), dt = 0.05; let t = 0, vy = vel.y, py = p.y;
-  while (t < 14) { py = p.y; vy -= GRAVITY * dt; p.x += vel.x * dt; p.z += vel.z * dt; p.y += vy * dt; t += dt; const s = world.surface(p.x, p.z); if (p.y <= s) { const k = clamp((p.y - s) / Math.min(p.y - py, -1e-4), 0, 1); t -= dt * k; p.x -= vel.x * dt * k; p.z -= vel.z * dt * k; break; } }
+  while (t < 14) { py = p.y; vy -= GRAVITY * dt; p.x += vel.x * dt; p.z += vel.z * dt; p.y += vy * dt; t += dt; let s = world.surface(p.x, p.z); const d = world.deck ? world.deck(p.x, p.z) : -1e9; if (d > s && py >= d && p.y <= d) return { hit: p.setY(d), time: t }; if (p.y <= s) { const k = clamp((p.y - s) / Math.min(p.y - py, -1e-4), 0, 1); t -= dt * k; p.x -= vel.x * dt * k; p.z -= vel.z * dt * k; break; } }
   p.y = world.surface(p.x, p.z); return { hit: p, time: t };
 }
 export const dropVelocity = f => new THREE.Vector3(f.vel.x, f.vel.y * 0.6 - 1, f.vel.z);
@@ -28,7 +29,7 @@ export class Droppings {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.ring.renderOrder = 9; this.ring.frustumCulled = false; this.ring.visible = false; scene.add(this.ring);
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), this.ring.material); this.ring.add(this.dot); this.dot.renderOrder = 9;
   }
-  #normal(x, z) { const w = this.world; if (w.surface(x, z) > w.land(x, z) + 1) return new THREE.Vector3(0, 1, 0); const e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
+  #normal(x, z, y = -1e9) { const w = this.world; if (Math.max(y, w.surface(x, z)) > w.land(x, z) + 1) return new THREE.Vector3(0, 1, 0); const e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
   drop(from, vel, hit, time, mine = false, big = false) { const m = new THREE.Mesh(this.geo, this.white); m.frustumCulled = false; this.scene.add(m); this.air.push({ m, from: from.clone(), vel: vel.clone(), hit: hit.clone(), time, t: 0 }); if (mine) this.watch = { m, hit: hit.clone(), dir: vel.clone().setY(0).normalize(), left: time + (big ? 2.6 : 1.9), big, cam: null }; }
   /** Chase the player's own drop down to the ground. Returns false once there is nothing to see. */
   film(cam, dt) {
@@ -39,7 +40,7 @@ export class Droppings {
   }
   shift(d, world) { this.world = world; for (const p of this.air) { p.from.sub(d); p.hit.sub(d); } for (const s of this.marks) s.m.position.sub(d); if (this.watch) { this.watch.hit.sub(d); this.watch.cam?.sub(d); } }
   aim(show, spot, gold) {
-    this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 6.5 + Math.sin(performance.now() / 110) * 0.7 : 4.5);
+    this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z, spot.y); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 6.5 + Math.sin(performance.now() / 110) * 0.7 : 4.5);
     this.ring.material.color.set(gold ? '#ffc845' : '#ffffff').multiplyScalar(gold ? 1.6 : 1.1); this.ring.material.opacity = gold ? 0.95 : 0.5;
   }
   update(dt, cam) {
@@ -54,7 +55,7 @@ export class Droppings {
     for (const s of this.marks) s.m.material.color.copy(this.white.color);
   }
   #splat(hit, cam) {
-    const n = this.#normal(hit.x, hit.z), m = new THREE.Mesh(splatShape(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 })), sea = this.world.ground(hit.x, hit.z) < 0;
+    const n = this.#normal(hit.x, hit.z, hit.y), m = new THREE.Mesh(splatShape(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 })), sea = this.world.ground(hit.x, hit.z) < 0 && hit.y < 2;
     m.position.copy(hit).addScaledVector(n, 0.5); m.quaternion.setFromUnitVectors(Zp, n).multiply(new THREE.Quaternion().setFromAxisAngle(Zp, Math.random() * 6.28)); m.renderOrder = 3; m.scale.setScalar(0.01); this.scene.add(m);
     this.marks.push({ m, t: 0, r: 3.4, life: sea ? 6 : 90, sea }); const d = hit.distanceTo(cam); this.specks.add(hit.clone().addScaledVector(n, 0.6), n.clone().multiplyScalar(9), 9, 0.3, 0.9, 26, 20); this.sound.splat(clamp(1.1 - d / 420, 0.12, 0.8), sea);
   }
@@ -78,7 +79,7 @@ export class Landmarks {
   }
   /** Someone scored this one: dim its beam and show whose it is. */
   claim(id, by) { const full = this.all?.get(id); if (full) full.by ||= by; const l = this.list.find(l => l.id === id); if (!l || l.by) return; l.by = by; const a = this.mesh.geometry.attributes.aCol, i = this.list.indexOf(l); a.setXYZ(i, a.getX(i) * 0.25, a.getY(i) * 0.25, a.getZ(i) * 0.25); a.needsUpdate = true; for (const e of this.els) e.k = null; }
-  over(x, z) { return this.list.find(l => Math.hypot(l.x - x, l.z - z) < l.r); }
+  over(x, z) { return this.list.find(l => apart(l, x, z) < l.r); }
   update(cam, W, H, target, taken = []) {
     const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > 2600) continue; this.v.set(l.x, l.y + 14, l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * (l.by ? 30 : 90) / (d + 160) }); }
     c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if ([...taken, ...placed].every(p => Math.abs(p.x - k.x) > 150 || Math.abs(p.y - k.y) > 46)) placed.push(k); }
