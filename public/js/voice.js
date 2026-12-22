@@ -4,11 +4,25 @@ export class Voice {
   get supported() { return !!navigator.mediaDevices?.getUserMedia; }
   async enable() { // throws if the player says no
     if (!this.track || this.track.readyState === 'ended') {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      this.track = s.getAudioTracks()[0]; const a = this.meter = this.sound.ctx.createAnalyser(); a.fftSize = 512; this.src = this.sound.ctx.createMediaStreamSource(s); this.src.connect(a);
+      const ask = audio => navigator.mediaDevices.getUserMedia({ audio }); let s;
+      try { s = await ask({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }); } catch (e) { if (/NotAllowed|Security|NotFound/.test(e.name)) throw e; s = await ask(true); } // some machines refuse the extras
+      this.track = s.getAudioTracks()[0]; this.#listen(s);
       for (const p of this.peers.values()) p.send?.replaceTrack(this.track).catch(() => {});
     }
     this.track.enabled = true; this.muted = false;
+  }
+  /** Watch how loud the player is, to move their beak. Only for show, so a failure here must never cost anyone their voice:
+   *  Firefox refuses when the microphone and the speakers run at different rates, so then try a separate context at other rates. */
+  #listen(s) {
+    this.src?.disconnect(); this.meter = this.src = null; this.ears?.close().catch(() => {}); this.ears = null; const A = window.AudioContext || window.webkitAudioContext, rate = this.track.getSettings?.().sampleRate;
+    for (const r of [0, ...new Set([rate, 48000, 44100, 16000].filter(Boolean))]) { let c = null; try { c = r ? new A({ sampleRate: r }) : this.sound.ctx; const src = c.createMediaStreamSource(s), a = c.createAnalyser(); a.fftSize = 512; src.connect(a); this.src = src; this.meter = a; if (r) { this.ears = c; c.resume?.().catch(() => {}); } return; } catch (e) { console.warn('mic meter', r || 'shared', e.name, e.message); if (r) c?.close().catch(() => {}); } }
+  }
+  /** What to tell the player when the microphone will not start. */
+  async trouble(e) {
+    if (!this.supported) return 'The microphone needs an https:// or localhost address.'; const name = e?.name || 'Error', mac = /Mac/.test(navigator.platform), app = /Firefox/.test(navigator.userAgent) ? 'Firefox' : /Edg/.test(navigator.userAgent) ? 'Edge' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : 'your browser';
+    const system = mac ? `Open System Settings, Privacy & Security, Microphone, turn on ${app}, then quit and reopen it.` : `Check that your computer lets ${app} use the microphone.`;
+    if (name === 'NotAllowedError' || name === 'SecurityError') { let state = ''; try { state = (await navigator.permissions.query({ name: 'microphone' })).state; } catch { /* older browsers cannot say */ } return state === 'granted' ? `${app} allows the microphone, but your computer may be blocking it. ${system}` : `The microphone is blocked for this page. Clear the block next to the address, reload and choose Allow. Still blocked? ${system}`; }
+    if (name === 'NotFoundError') return `No microphone found. ${system}`; if (name === 'NotReadableError' || name === 'AbortError') return `The microphone would not start. Close other apps that may be using it, or restart ${app}.`; return `The microphone would not start (${name}). Reload the page and try again.`;
   }
   mute() { if (this.track) this.track.enabled = false; this.muted = true; }
 
@@ -21,7 +35,8 @@ export class Voice {
       const c = this.sound.ctx, stream = new MediaStream([e.track]);
       // Chrome only feeds remote audio to Web Audio while an element is also playing it.
       p.el = new Audio(); p.el.muted = true; p.el.srcObject = stream; p.el.play().catch(() => {});
-      p.src = c.createMediaStreamSource(stream); p.gain = c.createGain(); p.pan = c.createStereoPanner(); p.meter = c.createAnalyser(); p.meter.fftSize = 512;
+      try { p.src = c.createMediaStreamSource(stream); } catch (err) { console.warn('voice', err.name, err.message); p.el.muted = false; p.el.play().catch(() => {}); return; } // plain playback beats silence
+      p.gain = c.createGain(); p.pan = c.createStereoPanner(); p.meter = c.createAnalyser(); p.meter.fftSize = 512;
       p.src.connect(p.meter); p.src.connect(p.gain).connect(p.pan).connect(this.sound.out);
     };
     return p;
@@ -43,7 +58,7 @@ export class Voice {
   drop(id) { const p = this.peers.get(id); if (!p) return; p.pc.close(); p.src?.disconnect(); p.gain?.disconnect(); p.pan?.disconnect(); if (p.el) p.el.srcObject = null; this.peers.delete(id); }
   dropAll() { for (const id of [...this.peers.keys()]) this.drop(id); }
   /** Voices come from where the bird is, but never fade out while the flock is together. */
-  place(id, distance, pan) { const p = this.peers.get(id); if (!p?.gain) return; const t = this.sound.ctx.currentTime; p.gain.gain.setTargetAtTime(p.volume * Math.max(0.42, Math.min(1, 1.15 - distance / 420)), t, 0.1); p.pan.pan.setTargetAtTime(pan * 0.65, t, 0.1); }
+  place(id, distance, pan) { const p = this.peers.get(id); if (p?.el && !p.gain) p.el.volume = p.volume * Math.max(0.42, Math.min(1, 1.15 - distance / 420)); if (!p?.gain) return; const t = this.sound.ctx.currentTime; p.gain.gain.setTargetAtTime(p.volume * Math.max(0.42, Math.min(1, 1.15 - distance / 420)), t, 0.1); p.pan.pan.setTargetAtTime(pan * 0.65, t, 0.1); }
   #rms(a) { const b = this.buf ||= new Float32Array(512); a.getFloatTimeDomainData(b); let s = 0; for (const v of b) s += v * v; return Math.min(1, Math.sqrt(s / b.length) * 7); }
   meters() { this.level = this.meter && !this.muted ? this.#rms(this.meter) : 0; for (const p of this.peers.values()) p.level = p.meter ? this.#rms(p.meter) : 0; if ([...this.peers.values()].some(p => p.volume > 0 && p.level > 0.12)) this.heard = performance.now(); this.sound.duck(performance.now() - (this.heard ?? -1e4) < 900); }
 }

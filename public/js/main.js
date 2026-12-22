@@ -117,7 +117,7 @@ const net = new Net(flockName, onMessage);
 
 $('design').onsubmit = async e => {
   e.preventDefault(); if (picking === 'dress') return stopPicking(); look.name = look.name.trim() || 'Bird'; $('name').blur(); sound.start(); wantMic = $('wantMic').checked; ready = true; net.send({ t: 'ready', bird: look }); route();
-  if (wantMic) { try { await voice.enable(); } catch (e) { console.warn('mic', e.name, e.message); wantMic = false; toast(voice.supported ? 'No microphone access. You can still listen.' : 'The microphone needs an https:// or localhost address. You can still listen.', 6000); } micState(); }
+  if (wantMic) { try { await voice.enable(); } catch (e) { console.warn('mic', e.name, e.message); wantMic = false; toast(`${await voice.trouble(e)} You can still listen.`, 14000); } micState(); }
 };
 $('back').onclick = $('waitBack').onclick = () => { if (picking) return stopPicking(); ready = false; net.send({ t: 'unready' }); stage('design'); };
 $('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.send({ t: picking ? 'move' : 'place', place: globe.selected }); } };
@@ -320,7 +320,7 @@ function formation() { const f = game.flyer; if (f.mode !== 'fly') return; f.aut
 
 let toastT; function toast(s, ms = 3200) { const t = $('toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 function micState() { const on = !voice.muted; $('mic').classList.toggle('on', on); $('mic').classList.toggle('cut', !on); $('mic').lastElementChild.textContent = on ? 'Mic on' : 'Mic off'; net.send({ t: 'mic', muted: !on }); if (game) roster(); }
-$('mic').onclick = async () => { if (!voice.muted) voice.mute(); else { try { await voice.enable(); } catch { toast(voice.supported ? 'Your browser is blocking the microphone. Allow it in the address bar, then try again.' : 'The microphone needs an https:// or localhost address.', 6000); } } micState(); };
+$('mic').onclick = async () => { if (!voice.muted) voice.mute(); else { try { await voice.enable(); } catch (e) { console.warn('mic', e.name, e.message); toast(await voice.trouble(e), 14000); } } micState(); };
 const trickMenu = open => { $('trickMenu').classList.toggle('show', open); $('tricks').setAttribute('aria-expanded', open); };
 $('tricks').onclick = () => trickMenu(!$('trickMenu').classList.contains('show'));
 for (const [k, m] of Object.entries(TRICKS)) { const b = document.createElement('button'), s = document.createElement('span'), q = document.createElement('kbd'); s.textContent = k === 'rollL' ? 'Barrel roll left' : k === 'rollR' ? 'Barrel roll right' : m.name; q.textContent = m.key || (k === 'rollL' ? 'Q' : 'E'); b.append(s, q); b.onclick = () => { game.flyer.doTrick(k); b.blur(); }; $('trickMenu').append(b); }
