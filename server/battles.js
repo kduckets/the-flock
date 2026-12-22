@@ -48,13 +48,17 @@ export class Battles {
     wait(time).then(() => {
       if (!f.battles?.includes(b) || !me.flying) return; let best = shotSize(charge, huge), hit = null;
       for (const s of b.sides) { const c = f.clients.get(s.id); if (s.out || s.team === mine.team || !c?.flying || !c.last) continue; const p = this.#at(f, c), d = Math.hypot((p[0] - aim[0]) * w.z - (p[2] - aim[2]) * w.x, p[1] - aim[1]); if (d < best) { best = d; hit = c; } }
-      if (hit) this.hit(f, me, hit, 'fling', undefined, n);
+      if (hit) return this.hit(f, me, hit, 'fling', undefined, n);
+      const beef = b.items.find(q => q.kind === 'rapid' && Math.hypot((q.x - aim[0]) * w.z - (q.z - aim[2]) * w.x, q.y - aim[1]) < shotSize(charge, huge) + 4 && Math.hypot((q.x - aim[0]) * w.x + (q.z - aim[2]) * w.z) < 5); if (beef && !mine.out) this.#take(f, b, me, beef); // shot down from across the cage
     }); return true;
   }
   /** A fighter reached something floating in the cage. */
   grab(f, c, id) {
     const b = this.of(f, c), s = this.side(f, c), i = b?.items.findIndex(q => q.id === id); if (!s || !(i >= 0) || !c.last) return; const it = b.items[i], p = this.#at(f, c); if (Math.hypot(p[0] - it.x, p[1] - it.y, p[2] - it.z) > PERK_REACH + 45) return;
-    b.items.splice(i, 1); s[it.kind] = it.kind === 'rapid' ? Date.now() + PERKS.rapid.secs * 1000 : true; if (it.kind === 'rapid') this.ready(c); this.cast(f, { t: 'grabbed', id: c.id, item: id, kind: it.kind, battle: this.view(b) });
+    this.#take(f, b, c, it);
+  }
+  #take(f, b, c, it) {
+    const s = this.side(f, c); b.items.splice(b.items.indexOf(it), 1); s[it.kind] = it.kind === 'rapid' ? Date.now() + PERKS.rapid.secs * 1000 : true; if (it.kind === 'rapid') this.ready(c); this.cast(f, { t: 'grabbed', id: c.id, item: it.id, kind: it.kind, battle: this.view(b) });
   }
   #float(f, b) { const now = this.clock(f); if (now < (b.next ||= b.at + READY + PERK_EVERY) || b.items.length >= PERK_MAX + b.sides.length / 3) return; b.next = now + Math.max(2, PERK_EVERY * 2 / b.sides.length); this.#add(b); this.cast(f, { t: 'float', battle: this.view(b) }); }
   #add(b) {

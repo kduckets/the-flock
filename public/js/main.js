@@ -243,7 +243,7 @@ function onMessage(m) {
 /** The flock is off somewhere new. Put this sky away; the lobby message that follows loads the next one. Voices stay connected. */
 function endFlight(m) {
   moved = m.id === net.id ? 'Good choice. ' : m.name ? `${m.name} picked the next stop. ` : 'The flock has moved on. '; joining = false; const g = game; if (!g) return; hold = null; g.arena.dispose(); g.hats.dispose(); document.body.classList.remove('caged'); for (const id of ['battle', 'lock']) $(id).classList.remove('show');
-  if (picking === 'dress') undress(); unpodium(); picking = false; board.close(); $('flockCam').classList.remove('show'); $('poopCam').classList.remove('show'); trickMenu(false); keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); $('back').textContent = 'Back'; for (const id of ['warning', 'alarm', 'toast', 'splat']) $(id).classList.remove('show', 'down');
+  if (picking === 'dress') undress(); unpodium(); picking = false; board.close(); $('flockCam').classList.remove('show'); $('poopCam').classList.remove('show'); trickMenu(false); controlList(false); keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); $('back').textContent = 'Back'; for (const id of ['warning', 'alarm', 'toast', 'splat']) $(id).classList.remove('show', 'down');
   for (const b of g.birds.values()) { b.ribbons.dispose(); b.el.remove(); } for (const h of g.hazards.splice(0)) h.dispose(); g.city?.dispose(); g.ribbons.dispose(); g.snacks.clear(); g.tag?.remove(); game = null; $('marks').textContent = ''; $('roster').textContent = '';
   g.scene.remove(g.terrain.group); g.terrain.dispose(); world?.dispose(); g.scene.traverse(o => { if (o !== sunLamp && o !== skyLamp) o.geometry?.dispose(); }); world = null; loadKey = ''; ready = true; stage('wait');
 }
@@ -341,7 +341,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code); const f = game.flyer, now = performance.now(), side = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'frontflip', ArrowUp: 'frontflip', KeyS: 'uturn', ArrowDown: 'uturn' }[e.code];
   if (side) { if (now - (lastTap[side] || 0) < 230) f.doTrick(side); lastTap[side] = now; }
   if (/^Digit[1-7]$/.test(e.code)) f.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5]));
-  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: press, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => trickMenu(false), KeyF: goBack, KeyB: () => f.cage || $('rebird').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
+  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: press, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => { trickMenu(false); controlList(false); }, KeyH: () => $('controls').click(), KeyF: goBack, KeyB: () => f.cage || $('rebird').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { invert = !invert; toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') letGo(); }); addEventListener('blur', () => { keys.clear(); stick.on = false; hold = null; });
 let pt = null;
@@ -376,7 +376,7 @@ function goBack() {
   const f = game.flyer; if (f.mode !== 'fly') return; f.idle = 0; if (f.cage) return toast('No way out until the battle is over', 2200);
   if (f.orbit) { f.homing = false; f.auto = true; return toast('Circling the cage. Steer any time to take over.', 3000); }
   if (f.homing) { f.homing = false; f.auto = false; return toast('You have control'); }
-  if (!f.flock?.to) return toast(game.birds.size ? 'Your friends are on the ground. Try again in a moment.' : "You're flying solo, so there's no flock to go back to. Invite someone!");
+  if (!f.flock?.to) return toast(game.birds.size ? 'Your friends are on the ground. Try again in a moment.' : "You're flying solo, so there's no flock to go back to.");
   f.homing = f.auto = true; if (f.dist > 170) toast(`Flying you back to ${f.flock.label === 'Flock' ? 'the flock' : f.flock.label}. Steer any time to take over.`, 5000);
 }
 document.addEventListener('pointerdown', e => { const c = $('credit'); if (c.open && !c.contains(e.target)) c.open = false; }); $('credit').addEventListener('toggle', () => document.activeElement?.blur?.());
@@ -387,12 +387,13 @@ let toastT; function toast(s, ms = 3200) { const t = $('toast'); t.textContent =
 function micState() { const on = !voice.muted; $('mic').classList.toggle('on', on); $('mic').classList.toggle('cut', !on); $('mic').lastElementChild.textContent = on ? 'Mic on' : 'Mic off'; net.send({ t: 'mic', muted: !on }); if (game) roster(); }
 $('mic').onclick = async () => { if (!voice.muted) voice.mute(); else { try { await voice.enable(); } catch (e) { console.warn('mic', e.name, e.message); toast(await voice.trouble(e), 14000); } } micState(); };
 const trickMenu = open => { $('trickMenu').classList.toggle('show', open); $('tricks').setAttribute('aria-expanded', open); };
-$('tricks').onclick = () => trickMenu(!$('trickMenu').classList.contains('show'));
+$('tricks').onclick = () => { controlList(false); trickMenu(!$('trickMenu').classList.contains('show')); };
 for (const [k, m] of Object.entries(TRICKS)) { const b = document.createElement('button'), s = document.createElement('span'), q = document.createElement('kbd'); s.textContent = k === 'rollL' ? 'Barrel roll left' : k === 'rollR' ? 'Barrel roll right' : m.name; q.textContent = m.key || (k === 'rollL' ? 'Q' : 'E'); b.append(s, q); b.onclick = () => { game.flyer.doTrick(k); b.blur(); }; $('trickMenu').append(b); }
 let trickT; function trickName(combo) { const el = $('trickName'), n = combo.length; el.children[0].textContent = TRICKS[combo[n - 1]].name; el.children[1].textContent = n > 1 ? `${n} in a row` : ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); clearTimeout(trickT); trickT = setTimeout(() => el.classList.remove('pop'), 1700); }
 $('home').onclick = goBack; $('call').onclick = () => { net.send({ t: 'call' }); game.myCall = 1; sound.call(voiceOf(game.me.look), 0.6); };
 $('sound').onclick = () => { const on = sound.toggle(); $('sound').classList.toggle('cut', !on); $('sound').lastElementChild.textContent = on ? 'Sound' : 'Sound off'; };
-$('invite').onclick = async () => { try { await navigator.clipboard.writeText(location.href); toast(/^(localhost|127\.)/.test(location.hostname) ? 'Link copied. It only works on this computer until the game is hosted online.' : 'Invite link copied', 5000); } catch { toast(location.href, 9000); } };
+const controlList = open => { $('controlList').classList.toggle('show', open); $('controls').setAttribute('aria-expanded', open); if (open) { trickMenu(false); $('controlList').classList.toggle('padded', [...navigator.getGamepads?.() || []].some(g => g?.connected)); } };
+$('controls').onclick = () => controlList(!$('controlList').classList.contains('show')); $('controlsClose').onclick = () => controlList(false);
 function squawk(b) { b.call = 1; const { vol, pan } = hear(b.root.position); sound.call(voiceOf(b.look), vol, pan); }
 function hear(p) { const d = p.distanceTo(camera.position), r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), v = p.clone().sub(camera.position).normalize(); return { d, vol: clamp(1 - d / 500, 0.06, 0.7), pan: clamp(v.dot(r), -1, 1) }; }
 const tally = () => [game.pts || 0, ...[...game.birds.values()].map(b => b.pts || 0)].join();
@@ -511,7 +512,8 @@ function battleHud(t) {
   if (near) { const mine = g.arena.side(net.id)?.team || 0, key = JSON.stringify([b.id, b.sides, mine]); if (el.key !== key) { el.key = key; teamPanel(el.children[0], b, mine); teamPanel(el.children[2], b, 1 - mine); roster(); } } else if (el.key) { el.key = null; roster(); }
   const n = near && wait > -0.9 && wait <= 3 ? (wait > 0 ? String(Math.ceil(wait)) : 'Go!') : '', c0 = $('count'); if (g.counted !== n) { g.counted = n; c0.textContent = n; c0.classList.remove('pop'); if (n) { void c0.offsetWidth; c0.classList.add('pop'); sound.chime(n === 'Go!' ? [784, 1046] : [523], 0.12); } }
   if (b && f.cage && f.mode === 'fly' && wait < 0) reachFor(b);
-  if (f.cage) return crosshair(f); const c = charge(), ready = f.mode === 'fly' && c != null, aim = ready ? locked() : null, L = $('lock'); L.classList.toggle('show', !!aim || c != null); g.lob = c != null && !aim && poopWait() === 0 ? c : null;
+  if (f.cage) { if (hold && performance.now() < (game.rapid || 0) && poopWait() === 0) { letGo(); press(); } return crosshair(f); } // rapid fire: just keep it held
+  const c = charge(), ready = f.mode === 'fly' && c != null, aim = ready ? locked() : null, L = $('lock'); L.classList.toggle('show', !!aim || c != null); g.lob = c != null && !aim && poopWait() === 0 ? c : null;
   if (aim || c != null) { let x = 0, y = -0.1; if (aim) ({ x, y } = aim); else if (g.lobAt) { const v = g.lobAt.clone().project(camera); if (v.z < 1) { x = clamp(v.x, -0.95, 0.95); y = clamp(v.y, -0.9, 0.9); } } L.style.transform = `translate(${(x * 0.5 + 0.5) * W}px, ${(0.5 - y * 0.5) * H}px)`; L.style.setProperty('--c', c || 0); L.classList.toggle('on', !!aim && c != null && reach(c) + 10 >= aim.d); L.classList.toggle('free', !aim); const s = !aim || c == null ? '' : reach(c) + 10 >= aim.d ? 'Let go!' : 'Hold…'; if (L.lastElementChild.textContent !== s) L.lastElementChild.textContent = s; }
 }
 /** In a cage: where a shot would land on the far wall. It turns gold when somebody is there. */

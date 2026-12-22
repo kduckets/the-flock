@@ -27,7 +27,7 @@ export const shotSpeed = charge => 125 + 60 * charge;
 export const shotSize = (charge, huge) => huge ? 15 : 5.5 + 2 * charge; // how close to a bird's middle counts as a hit
 export const HURT = 2.5;             // seconds after a hit when another cannot land
 export const PERKS = {               // things to grab in the cage
-  rapid: { name: 'Beef, heavy: rapid fire', secs: 7, reload: 0.4 },
+  rapid: { name: 'Beef, heavy: rapid fire', secs: 10, reload: 0.4 },
   shield: { name: 'Shield: blocks the next hit' },
   sure: { name: 'Golden egg: your next shot is huge' },
 };
