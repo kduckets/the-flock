@@ -30,6 +30,7 @@ import { Net } from './net.js';
 import { Governor, guessLevel } from './governor.js';
 import { FlockCam, BIG_HIT } from './replay.js';
 import { Globe } from './globe.js';
+import { Lounge } from './lounge.js';
 
 const $ = id => document.getElementById(id), { clamp, lerp, smoothstep: ss } = THREE.MathUtils;
 const params = new URLSearchParams(location.search), flockName = params.get('flock') || 'main';
@@ -73,7 +74,7 @@ lobby.add(makeSky(), lobbyClouds.mesh);
 const model = new Bird(look), turntable = new THREE.Group(); turntable.add(model.root); lobby.add(turntable);
 const globe = new Globe($('pins'), p => { $('pickName').textContent = p.name; $('pickNote').textContent = p.note || ''; $('fly').disabled = false; });
 globe.group.visible = false; lobby.add(globe.group);
-let turn = 2.5, turnV = 0, dressHop = 0;
+let turn = 2.5, turnV = 0, dressHop = 0, lounge = null;
 
 function thumbs() { // draw every option with the real models
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 50), px = 144;
@@ -198,7 +199,7 @@ async function enter() {
 }
 
 function onMessage(m) {
-  if (m.t === 'voice') return voice.hear(m.from, m.sound);
+  if (m.t === 'voice') return voice.hear(m.from, m.sound); if (m.t === 'hover') return lounge?.hear(m);
   if (m.t === 'hello') { told = null; voice.ice = m.ice; if (game) net.send({ t: 'join', bird: look, token, k: world.k, hidden: document.hidden, resume: { ...game.place, route: game.route } }); else if (ready) { joining = false; net.send({ t: 'ready', bird: look }); } }
   else if (m.t === 'lobby') { room = m; room.until = m.left == null ? 0 : performance.now() + m.left * 1000; room.opensAt = m.opens ? performance.now() + m.opens * 1000 : 0; route(); if (game && m.place?.start === game.place.start) game.place = m.place; }
   else if (m.t === 'moving') endFlight(m);
@@ -269,8 +270,15 @@ function ended() {
   $('wantMic').parentNode.style.display = ''; lobby.add(turntable); stage('design'); dress(true); closed = flew; route();
 }
 
+/** The lobby opens with the takeoff countdown and closes when the flock is up, or when you go back to change your bird. */
+function hangOut() {
+  const on = !game && ready && room.place && document.body.dataset.stage === 'wait' && (lounge || gathering() > 0);
+  if (on && !lounge) { lounge = new Lounge(lobby, { me: net.id, look: { ...look }, order: Math.max(0, (room.waiting || []).findIndex(c => c.id === net.id)), say: m => net.send({ t: 'hover', ...m }), tags: $('tags'), heard: l => sound.call(voiceOf(l), 0.35) }); document.activeElement?.blur?.(); }
+  else if (!on && lounge) { lounge.dispose(); lounge = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); }
+  if (lounge && lounge.list !== room.waiting) lounge.crew(lounge.list = room.waiting || [], net.id); document.body.classList.toggle('lounge', !!lounge); return lounge;
+}
 function begin(m) {
-  if (game) { game.place = m.place; game.n = m.n; game.asked = null; if (m.route) { game.route = m.route; game.path = game.flyer.path = new FlockPath(world, m.route); } game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); game.beasts.set(m.beasts); game.snacks.set(m.snack); game.arena.sync(m.battles || []); game.hats.set(m.hats); setTimeout(() => { if (game?.flyer.cage && !game.arena.of(net.id)) game.flyer.cageOut(); }, 1500); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); game.king = m.crown; game.links.set(m.allies); roster(); unpodium(); return; } // reconnected
+  if (lounge) { lounge.dispose(); lounge = null; document.body.classList.remove('lounge'); }  if (game) { game.place = m.place; game.n = m.n; game.asked = null; if (m.route) { game.route = m.route; game.path = game.flyer.path = new FlockPath(world, m.route); } game.poopAt = performance.now() + m.wait * 1000; myTotal(m.total); game.beasts.set(m.beasts); game.snacks.set(m.snack); game.arena.sync(m.battles || []); game.hats.set(m.hats); setTimeout(() => { if (game?.flyer.cage && !game.arena.of(net.id)) game.flyer.cageOut(); }, 1500); for (const b of m.birds) { addBird(b); voice.call(b.id); } micState(); game.king = m.crown; game.links.set(m.allies); roster(); unpodium(); return; } // reconnected
   const scene = new THREE.Scene(), path = new FlockPath(world, m.route), terrain = new Terrain(renderer, world, world), clouds = new Clouds(cloudBase(world), { seed: 11, spread: 190 });
   scene.add(makeSky(), terrain.group, clouds.mesh); const specks = new Specks(); scene.add(specks.mesh);
   const me = new Bird(look); scene.add(me.root); const flyer = new Flyer(world, path, me), cam = new ChaseCam(camera);
@@ -355,6 +363,11 @@ const flipUpDown = on => { invert = $('invert').checked = on; try { localStorage
 $('invert').checked = invert; $('invert').onchange = e => flipUpDown(e.target.checked);
 const typing = () => /INPUT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox';
 addEventListener('keydown', e => {
+  if (lounge && !game) {
+    if (typing() || e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Space|Arrow)/.test(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); } if (e.repeat) return; keys.add(e.code);
+    const now = performance.now(), k = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'frontflip', ArrowUp: 'frontflip', KeyS: 'uturn', ArrowDown: 'uturn' }[e.code]; if (k) { if (now - (lastTap[k] || 0) < 230) lounge.doTrick(k); lastTap[k] = now; }
+    if (/^Digit[1-7]$/.test(e.code)) lounge.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5])); if (e.code === 'KeyQ') lounge.doTrick('rollL'); if (e.code === 'KeyE') lounge.doTrick('rollR'); if (e.code === 'KeyC') { lounge.call(); sound.call(voiceOf(look), 0.6); } if (e.code === 'KeyI') flipUpDown(!invert); return;
+  }
   if (picking && e.code === 'Escape') return stopPicking(); if (!game || picking || (board.open && e.code !== 'KeyL') || typing() || game.over && !/^Key[MN]$/.test(e.code) || e.metaKey || e.ctrlKey || e.altKey) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); }
   if (e.repeat) return; keys.add(e.code); const f = game.flyer, now = performance.now(), side = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'frontflip', ArrowUp: 'frontflip', KeyS: 'uturn', ArrowDown: 'uturn' }[e.code];
   if (side) { if (now - (lastTap[side] || 0) < 230) f.doTrick(side); lastTap[side] = now; }
@@ -372,11 +385,11 @@ function pinch(e) {
   const a = spreadOf(); f.x = e.clientX; f.y = e.clientY; const b = spreadOf(); globe.zoom(b.d / a.d, b.x - W / 2, b.y - H / 2); globe.drag(b.x - a.x, b.y - a.y); if (pt) { pt.sx = -1e4; const p = fingers.get(pt.id); if (p) { pt.x = p.x; pt.y = p.y; } } return true; // never ends as a tap
 }
 for (const [id, by] of [['zoomIn', 2], ['zoomOut', 0.5]]) $(id).onclick = () => globe.zoom(by);
-canvas.addEventListener('pointerdown', e => { if (pt) return; canvas.setPointerCapture(e.pointerId); pt = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, orbit: e.button === 2 }; if (game && !picking && !pt.orbit) Object.assign(stick, { on: true, x: 0, y: 0 }); document.activeElement?.blur?.(); });
+canvas.addEventListener('pointerdown', e => { if (pt) return; canvas.setPointerCapture(e.pointerId); pt = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, orbit: e.button === 2 }; if ((game && !picking || lounge) && !pt.orbit) Object.assign(stick, { on: true, x: 0, y: 0 }); document.activeElement?.blur?.(); });
 canvas.addEventListener('pointermove', e => {
   if (pinch(e)) return; if (!pt || e.pointerId !== pt.id) return; const dx = e.clientX - pt.x, dy = e.clientY - pt.y; pt.x = e.clientX; pt.y = e.clientY; const r = Math.min(W, H) * 0.2;
-  if (!game || picking) { if (document.body.dataset.stage === 'choose') globe.drag(dx, dy); else turnV = dx * 0.6; if (document.body.dataset.stage === 'design') turn += dx * 0.009; }
-  else if (pt.orbit) game.cam.orbit -= dx * 0.006; else { stick.x = clamp((pt.x - pt.sx) / r, -1, 1); stick.y = clamp((pt.sy - pt.y) / r, -1, 1); }
+  if (!game && !lounge || picking) { if (document.body.dataset.stage === 'choose') globe.drag(dx, dy); else turnV = dx * 0.6; if (document.body.dataset.stage === 'design') turn += dx * 0.009; }
+  else if (pt.orbit) { if (game) game.cam.orbit -= dx * 0.006; } else { stick.x = clamp((pt.x - pt.sx) / r, -1, 1); stick.y = clamp((pt.sy - pt.y) / r, -1, 1); }
 });
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') canvas.style.cursor = document.body.dataset.stage === 'choose' && globe.hover(e.clientX, e.clientY) ? 'pointer' : ''; });
 const release = e => { if (!pt || e.pointerId !== pt.id) return; if ((!game || picking) && document.body.dataset.stage === 'choose' && Math.hypot(e.clientX - pt.sx, e.clientY - pt.sy) < 6) { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), camera); globe.tap(e.clientX, e.clientY, e.pointerType === 'touch', r); } pt = null; Object.assign(stick, { on: false, x: 0, y: 0 }); };
@@ -386,18 +399,18 @@ const downs = new Map(); let tapped = null;
 canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() }); });
 canvas.addEventListener('pointercancel', e => { downs.delete(e.pointerId); tapped = null; });
 canvas.addEventListener('pointerup', e => {
-  const d = downs.get(e.pointerId), now = performance.now(); downs.delete(e.pointerId); if (!d || !game || picking || game.over || document.body.dataset.stage !== 'fly') return;
+  const d = downs.get(e.pointerId), now = performance.now(); downs.delete(e.pointerId); if (!d || !(lounge && !game) && (!game || picking || game.over || document.body.dataset.stage !== 'fly')) return;
   if (now - d.t > 260 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 16) { tapped = null; return; } // a hold or a drag
-  if (tapped && now - tapped.t < 340 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 80) { tapped = null; const f = game.flyer; if (f.mode === 'fly') { f.auto = f.homing = false; f.idle = 0; f.doTrick('frontflip'); } } else tapped = { x: e.clientX, y: e.clientY, t: now };
+  if (tapped && now - tapped.t < 340 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 80) { tapped = null; if (!game) return lounge.doTrick('frontflip'); const f = game.flyer; if (f.mode === 'fly') { f.auto = f.homing = false; f.idle = 0; f.doTrick('frontflip'); } } else tapped = { x: e.clientX, y: e.clientY, t: now };
 });
 canvas.addEventListener('wheel', e => { if (document.body.dataset.stage === 'choose') return globe.zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -300, 300) * (e.ctrlKey ? 0.01 : 0.0022)), e.clientX - W / 2, e.clientY - H / 2); if (game) game.cam.zoom = clamp(game.cam.zoom * Math.exp(e.deltaY * 0.001), 0.6, 3); }, { passive: true });
 for (const [id, set] of [['tFlap', v => tFlap = v], ['tDive', v => tDive = v], ['tSlow', v => tSlow = v]]) { $(id).onpointerdown = e => { e.target.setPointerCapture(e.pointerId); set(true); }; $(id).onpointerup = $(id).onpointercancel = () => set(false); }
 const padHeld = {};
 function readInput() {
-  if (game.over) { game.flyer.auto = true; return { x: 0, y: 0 }; }
+  if (game?.over) { game.flyer.auto = true; return { x: 0, y: 0 }; }
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0, curve = v => Math.sign(v) * Math.pow(Math.abs(v), 1.3); let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), flap = !!k('KeyR') || tFlap, dive = !!k('ShiftLeft', 'ShiftRight') || tDive, slow = !!k('KeyX') || tSlow;
   if (stick.on) { x ||= curve(stick.x); y ||= curve(stick.y); }
-  for (const g of navigator.getGamepads?.() || []) if (g?.connected) { const d = v => Math.abs(v) < 0.14 ? 0 : v; x ||= d(g.axes[0]); y ||= -d(g.axes[1]); flap ||= g.buttons[0]?.pressed || g.buttons[7]?.pressed; dive ||= g.buttons[1]?.pressed; slow ||= g.buttons[6]?.pressed; [[4, 'rollL'], [5, 'rollR'], [3, 'backflip'], [2, 'frontflip'], [12, 'loop'], [13, 'corkscrew'], [14, 'helicopter'], [15, 'rodeo']].forEach(([i, k]) => { const p = g.buttons[i]?.pressed; if (p && !padHeld[i]) game.flyer.doTrick(k); padHeld[i] = p; }); }
+  for (const g of navigator.getGamepads?.() || []) if (g?.connected) { const d = v => Math.abs(v) < 0.14 ? 0 : v; x ||= d(g.axes[0]); y ||= -d(g.axes[1]); flap ||= g.buttons[0]?.pressed || g.buttons[7]?.pressed; dive ||= g.buttons[1]?.pressed; slow ||= g.buttons[6]?.pressed; [[4, 'rollL'], [5, 'rollR'], [3, 'backflip'], [2, 'frontflip'], [12, 'loop'], [13, 'corkscrew'], [14, 'helicopter'], [15, 'rodeo']].forEach(([i, k]) => { const p = g.buttons[i]?.pressed; if (p && !padHeld[i]) (game?.flyer || lounge).doTrick(k); padHeld[i] = p; }); }
   return { x, y: invert ? -y : y, flap, dive, slow };
 }
 function goBack() {
@@ -688,6 +701,7 @@ function flyFrame(dt, now) {
 }
 function lobbyFrame(dt, now) {
   AIR.uTime.value = now / 1000; setTime(0.07, 40); light(lobby); const st = document.body.dataset.stage, choosing = st === 'choose', wide = W > 760; if (jobs.length) jobs.shift()();
+  if (hangOut()) { turntable.visible = globe.group.visible = false; lounge.update(dt, readInput(), camera, W, H); lobbyClouds.update(camera.position); post.final.uniforms.uRush.value = 0; return post.render(lobby, camera); }
   if (choosing || globe.mapAsked) { if (!globe.mapAsked) { globe.mapAsked = true; import('./world.js').then(w => { globe.closeUp = w.globeCloseUp; return w.worldMap(); }).then(c => globe.setMap(c)).catch(() => {}); } }
   if (!pt) { turn += dt * 0.22 * (calm ? 0 : 1) + turnV * dt; turnV *= Math.exp(-dt * 4); } dressHop = Math.max(0, dressHop - dt * 1.7);
   model.root.rotation.set(Math.sin(now / 1900) * 0.05, turn, Math.sin(now / 1500) * 0.06); model.root.position.y = Math.sin(now / 1300) * 0.05 + Math.sin(dressHop * Math.PI) * 0.18; model.animate(dt, { flap: 0.42 + Math.sin(now / 2600) * 0.2 + dressHop * 0.5, bank: Math.sin(now / 1500) * 0.3 });
@@ -710,4 +724,4 @@ function flyHidden() { // hold formation with friends; on your own, wait where y
   const co = f.flock = company(); if (f.crashed) { f.crashed = false; f.roll = f.pitch = 0; f.pos.y += 75; f.safe = 6; } f.mode = 'fly'; for (const h of game.hazards.splice(0)) h.dispose(); let v = 0; if (f.auto || co.size > 1 || co.stray) { f.auto = true; const s = f.station(t, mySlot()); if (co.lead || co.onRoute) { f.pos.copy(s.pos); f.yaw = s.yaw; f.pitch = s.pitch || 0; f.roll = s.slotBank; v = s.speed; } }
   travel(co); net.send({ t: 's', s: [Math.round(net.now() - game.place.start), f.pos.x + world.off.x, f.pos.y, f.pos.z + world.off.z, f.yaw, f.pitch, f.roll, v, 0.4, 0] });
 }
-window.__flock = { get game() { return game; }, get world() { return world; }, voice, net, camera, renderer, governor, get quality() { return sharp(); }, keys };
+window.__flock = { get game() { return game; }, get lounge() { return lounge; }, get world() { return world; }, voice, net, camera, renderer, governor, get quality() { return sharp(); }, keys };

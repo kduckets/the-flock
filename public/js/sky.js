@@ -139,9 +139,9 @@ export function makeSky() {
 export class Clouds {
   /** The map moved underneath: keep every cloud in the same place in the sky, then ease to a height that suits the new land. */
   shift(dx, dz, altitude) { for (const p of this.puffs) { p.x -= dx; p.cx -= dx; p.z -= dz; p.cz -= dz; } this.climb += altitude - this.altitude; this.altitude = altitude; this.tick = 0; }
-  constructor(altitude, { count = 78, span = 9000, seed = 3, spread = 170 } = {}) {
+  constructor(altitude, { count = 78, span = 9000, seed = 3, spread = 170, puffs } = {}) { // `puffs`: ones placed by hand, which stay put
     let s = seed * 7919; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    this.span = span; this.puffs = []; this.altitude = altitude; this.climb = 0;
+    this.span = span; this.puffs = puffs || []; this.still = !!puffs; if (puffs) count = 0; this.altitude = altitude; this.climb = 0;
     for (let i = 0; i < count; i++) {
       const big = R() ** 2, w = 90 + big * 330, hgt = w * (0.28 + R() * 0.3), cx = R() * span, cz = R() * span, ang = R() * 6.28;
       const cy = altitude + (R() - 0.36) * 2 * spread + big * 60, n = 12 + big * 22 | 0;
@@ -196,7 +196,7 @@ export class Clouds {
   }
   update(cam) {
     if (Math.abs(this.climb) > 0.5) { const s = this.climb * 0.006; this.climb -= s; for (const p of this.puffs) { p.y += s; p.cy += s; } }
-    const S = this.span, H = S / 2, drift = AIR.uTime.value * 2.2;
+    const S = this.span, H = S / 2, drift = this.still ? 0 : AIR.uTime.value * 2.2;
     if (this.tick++ % 6 === 0) {
       for (const p of this.puffs) {
         // Wrap whole clouds, not single puffs, so none is ever cut in half.

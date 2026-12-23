@@ -135,6 +135,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 32 * 1024 });
 
 const send = (c, msg) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); };
 const cast = (flock, msg, except) => { const s = JSON.stringify(msg); for (const c of flock.clients.values()) if (c !== except && c.ws.readyState === 1) c.ws.send(s); };
+const hang = (flock, msg, except) => { const s = JSON.stringify(msg); for (const c of flock.clients.values()) if (c !== except && c.ready && !c.flying && !c.moving && c.ws.readyState === 1) c.ws.send(s); }; // only those in the lobby
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, max);
 const hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : null;
 const slug = v => /^[a-z0-9_]{1,24}$/i.test(v) ? v : null;
@@ -182,7 +183,7 @@ const timeLeft = f => { const id = chooser(f)?.id; if (!id) { f.turn = null; ret
 function start(f, place, teams, lucky) { const p = cleanPlace(place); if (!p) return; f.by = chooser(f)?.id; f.opens = Date.now() + GATHER; f.place = { ...p, start: Date.now(), teams, lucky }; targets.landmarks(p); pushLobby(f); }
 const GATHER = Number(process.env.GATHER_SECONDS ?? 30) * 1000; // a new game waits this long before taking off, so friends can get in
 const lobby = f => ({
-  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null, left: timeLeft(f), by: f.by, opens: f.place ? Math.max(0, (f.opens || 0) - Date.now()) / 1000 : 0, crew: [...f.clients.values()].filter(c => c.ready && !c.flying).sort((a, b) => a.ready - b.ready).map(c => c.bird.name),
+  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null, left: timeLeft(f), by: f.by, opens: f.place ? Math.max(0, (f.opens || 0) - Date.now()) / 1000 : 0, crew: [...f.clients.values()].filter(c => c.ready && !c.flying).sort((a, b) => a.ready - b.ready).map(c => c.bird.name), waiting: [...f.clients.values()].filter(c => c.ready && !c.flying && !c.moving).sort((a, b) => a.ready - b.ready).map(c => ({ id: c.id, bird: c.bird })),
   flying: [...f.clients.values()].filter(c => c.flying).map(c => c.bird.name),
 });
 const pushLobby = f => cast(f, lobby(f));
@@ -362,6 +363,10 @@ wss.on('connection', (ws, req) => {
         return start(flock, m.place, !!m.teams);
       }
       case 'go': if (flock.place && flock.by === me.id && flock.opens > Date.now()) { flock.opens = 0; pushLobby(flock); } return; // whoever picked the place can start early
+      case 'hover': { // flying about in the lobby before takeoff: [x,y,z, yaw,pitch,roll, flap], a trick or a call
+        if (!me.ready || me.flying || me.moving || !flock.place) return; if (Array.isArray(m.s) && m.s.length === 7 && m.s.every(v => Number.isFinite(v) && Math.abs(v) < 50)) (flock.hover ||= new Map()).set(me.id, m.s);
+        const k = slug(m.k); if (k && TRICK_BONUS[k] || m.call) hang(flock, { t: 'hover', id: me.id, k: k && TRICK_BONUS[k] ? k : undefined, call: m.call ? 1 : undefined }, me); return;
+      }
       case 'join': {
         if (m.resume && m.hidden && !flock.place && chooser(flock)) return send(me, { t: 'ended' }); // a forgotten tab waking up must not take over someone's fresh start
         if (m.resume && !flock.place) { // server restarted or everyone dropped: carry on where we were
@@ -425,6 +430,7 @@ wss.on('connection', (ws, req) => {
 
 setInterval(() => { // relay positions, 15 times a second
   for (const f of flocks.values()) {
+    if (f.hover?.size) { hang(f, { t: 'hover', b: Object.fromEntries(f.hover) }); f.hover.clear(); }
     if (!f.dirty.size) continue;
     cast(f, { t: 'w', b: Object.fromEntries(f.dirty) }); f.dirty.clear();
   }

@@ -181,3 +181,9 @@ body:not(.caged) #hud:has(#radar.show) #help { opacity: 0; }
 @media (max-width: 760px) { #radar { right: 14px; top: var(--rt, 150px); bottom: auto; width: 146px; height: 146px; } #hud:has(#radar.show) #credit { bottom: 98px; } #hud:has(#radar.show) #toast { top: 312px; } }
 @media (max-height: 500px) { #radar { left: 12px; right: auto; top: 108px; bottom: auto; width: min(130px, calc(100vh - 212px)); height: min(130px, calc(100vh - 212px)); } #hud:has(#radar.show) #compass { left: 14px; bottom: 14px; width: 74px; height: 76px; } #hud:has(#radar.show) #credit { right: auto; left: 92px; bottom: 8px; } #hud:has(#radar.show) #toast { top: 66px; } } /* a phone on its side has buttons all down the right */
 #hud:has(#radar.show) :is(#alarm, #warning, #splat, #toast) { z-index: 2; } /* messages read over the radar */
+
+/* The lobby: words at the top, buttons at the bottom, birds in between. */
+#waitBtns { display: flex; flex-direction: column; align-items: center; }
+.lounge .wait { justify-content: flex-start; padding-top: clamp(16px, 4vh, 40px); } .lounge .wait h2 { font-size: clamp(28px, 3.4vw, 46px); margin-bottom: 6px; } .lounge .wait .bar { display: none; } .lounge[data-stage=wait] #tags { display: block; }
+.lounge #waitLeft { margin-top: 6px; } .lounge #waitBtns { position: fixed; left: 0; right: 0; bottom: max(20px, env(safe-area-inset-bottom)); flex-direction: row-reverse; justify-content: center; gap: 12px; } .lounge #waitBtns button { margin: 0; }
+@media (max-height: 480px) { .lounge .wait h2 { font-size: 24px; margin: 0; } .lounge .wait p, .lounge #waitLeft { font-size: 15px; margin: 2px 0 0; } }
