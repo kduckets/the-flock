@@ -28,7 +28,7 @@ export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {
     const near = toWorld(place, lat, lon), model = MODELS.find(m => { if (!m.landmark?.test(name) || /station|metro|exhibition|visitor|school|street/i.test(name) || /(metro|underground|railway) station/i.test(types)) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - near.x, p.z - near.z) < 100; });
-    if (byId.has(id) || /^Q\d+$/.test(name) || !model && (!YES.test(types) || NO.test(types) || SOMBRE.test(name + ' ' + types))) continue;
+    if (byId.has(id) || /^Q\d+$/.test(name) || !model && (!YES.test(types) || NO.test(types.replace(/ancient city/gi, 'ruins')) || SOMBRE.test(name + ' ' + types))) continue;
     const { x, z } = model ? toWorld(place, model.lat, model.lon) : near; if (Math.max(Math.abs(x), Math.abs(z)) > 5000) continue;
     byId.set(id, { id, name: model?.name || name, x, z, links, type: types.split('|')[0], big: BIG.test(types), model, ...(model?.half ? { az: model.az, half: model.half / metres(place.lat, place.z) } : {}) });
   }
