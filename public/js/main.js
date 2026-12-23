@@ -131,7 +131,7 @@ $('design').onsubmit = async e => {
 $('back').onclick = $('waitBack').onclick = () => { if (picking) return stopPicking(); ready = false; net.send({ t: 'unready' }); stage('design'); };
 $('fly').onclick = () => { if (globe.selected) { $('fly').disabled = true; net.send({ t: picking ? 'move' : 'place', place: globe.selected, teams: $('teams').checked }); } };
 $('winPick').onclick = () => { // the winner opens the globe
-  if (!game || picking || !game.over) return; picking = true; trickMenu(false); board.close(); if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); globe.selected = null; globe.custom.v = null; for (const q of globe.pins) q.el.classList.remove('on'); $('fly').disabled = true; $('pickName').textContent = 'Nowhere yet'; $('pickNote').textContent = 'Choose a spot on the globe';
+  if (!game || picking || !game.over) return; picking = true; trickMenu(false); board.close(); if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); globe.reset(); globe.selected = null; globe.custom.v = null; for (const q of globe.pins) q.el.classList.remove('on'); $('fly').disabled = true; $('pickName').textContent = 'Nowhere yet'; $('pickNote').textContent = 'Choose a spot on the globe';
   $('teamsRow').hidden = true; $('chooseTitle').textContent = 'Where to next?'; $('chooseText').textContent = 'The whole flock goes with you, and everyone starts again on zero.'; $('back').textContent = 'Not yet'; stage('choose');
 };
 $('winStay').onclick = () => net.send({ t: 'move', place: game.place });
@@ -363,10 +363,19 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') letGo(); }); addEventListener('blur', () => { keys.clear(); stick.on = false; hold = null; });
 let pt = null;
+/* Two fingers on the globe: spread to zoom, move to turn. */
+const fingers = new Map(), spreadOf = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); } });
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => fingers.delete(e.pointerId));
+function pinch(e) {
+  const f = fingers.get(e.pointerId); if (!f) return false; if (document.body.dataset.stage !== 'choose' || fingers.size !== 2) { f.x = e.clientX; f.y = e.clientY; return false; }
+  const a = spreadOf(); f.x = e.clientX; f.y = e.clientY; const b = spreadOf(); globe.zoom(b.d / a.d, b.x - W / 2, b.y - H / 2); globe.drag(b.x - a.x, b.y - a.y); if (pt) { pt.sx = -1e4; const p = fingers.get(pt.id); if (p) { pt.x = p.x; pt.y = p.y; } } return true; // never ends as a tap
+}
+for (const [id, by] of [['zoomIn', 2], ['zoomOut', 0.5]]) $(id).onclick = () => globe.zoom(by);
 canvas.addEventListener('pointerdown', e => { if (pt) return; canvas.setPointerCapture(e.pointerId); pt = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, orbit: e.button === 2 }; if (game && !picking && !pt.orbit) Object.assign(stick, { on: true, x: 0, y: 0 }); document.activeElement?.blur?.(); });
 canvas.addEventListener('pointermove', e => {
-  if (!pt || e.pointerId !== pt.id) return; const dx = e.clientX - pt.x, dy = e.clientY - pt.y; pt.x = e.clientX; pt.y = e.clientY; const r = Math.min(W, H) * 0.2;
-  if (!game || picking) { if (document.body.dataset.stage === 'choose') globe.drag(dx * 800 / H, dy * 800 / H); else turnV = dx * 0.6; if (document.body.dataset.stage === 'design') turn += dx * 0.009; }
+  if (pinch(e)) return; if (!pt || e.pointerId !== pt.id) return; const dx = e.clientX - pt.x, dy = e.clientY - pt.y; pt.x = e.clientX; pt.y = e.clientY; const r = Math.min(W, H) * 0.2;
+  if (!game || picking) { if (document.body.dataset.stage === 'choose') globe.drag(dx, dy); else turnV = dx * 0.6; if (document.body.dataset.stage === 'design') turn += dx * 0.009; }
   else if (pt.orbit) game.cam.orbit -= dx * 0.006; else { stick.x = clamp((pt.x - pt.sx) / r, -1, 1); stick.y = clamp((pt.sy - pt.y) / r, -1, 1); }
 });
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') canvas.style.cursor = document.body.dataset.stage === 'choose' && globe.hover(e.clientX, e.clientY) ? 'pointer' : ''; });
@@ -381,7 +390,7 @@ canvas.addEventListener('pointerup', e => {
   if (now - d.t > 260 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 16) { tapped = null; return; } // a hold or a drag
   if (tapped && now - tapped.t < 340 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 80) { tapped = null; const f = game.flyer; if (f.mode === 'fly') { f.auto = f.homing = false; f.idle = 0; f.doTrick('frontflip'); } } else tapped = { x: e.clientX, y: e.clientY, t: now };
 });
-canvas.addEventListener('wheel', e => { if (game) game.cam.zoom = clamp(game.cam.zoom * Math.exp(e.deltaY * 0.001), 0.6, 3); }, { passive: true });
+canvas.addEventListener('wheel', e => { if (document.body.dataset.stage === 'choose') return globe.zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -300, 300) * (e.ctrlKey ? 0.01 : 0.0022)), e.clientX - W / 2, e.clientY - H / 2); if (game) game.cam.zoom = clamp(game.cam.zoom * Math.exp(e.deltaY * 0.001), 0.6, 3); }, { passive: true });
 for (const [id, set] of [['tFlap', v => tFlap = v], ['tDive', v => tDive = v], ['tSlow', v => tSlow = v]]) { $(id).onpointerdown = e => { e.target.setPointerCapture(e.pointerId); set(true); }; $(id).onpointerup = $(id).onpointercancel = () => set(false); }
 const padHeld = {};
 function readInput() {
@@ -679,17 +688,17 @@ function flyFrame(dt, now) {
 }
 function lobbyFrame(dt, now) {
   AIR.uTime.value = now / 1000; setTime(0.07, 40); light(lobby); const st = document.body.dataset.stage, choosing = st === 'choose', wide = W > 760; if (jobs.length) jobs.shift()();
-  if (choosing || globe.mapAsked) { if (!globe.mapAsked) { globe.mapAsked = true; import('./world.js').then(w => w.worldMap()).then(c => globe.setMap(c)).catch(() => {}); } }
+  if (choosing || globe.mapAsked) { if (!globe.mapAsked) { globe.mapAsked = true; import('./world.js').then(w => { globe.closeUp = w.globeCloseUp; return w.worldMap(); }).then(c => globe.setMap(c)).catch(() => {}); } }
   if (!pt) { turn += dt * 0.22 * (calm ? 0 : 1) + turnV * dt; turnV *= Math.exp(-dt * 4); } dressHop = Math.max(0, dressHop - dt * 1.7);
   model.root.rotation.set(Math.sin(now / 1900) * 0.05, turn, Math.sin(now / 1500) * 0.06); model.root.position.y = Math.sin(now / 1300) * 0.05 + Math.sin(dressHop * Math.PI) * 0.18; model.animate(dt, { flap: 0.42 + Math.sin(now / 2600) * 0.2 + dressHop * 0.5, bank: Math.sin(now / 1500) * 0.3 });
-  turntable.visible = !choosing; globe.group.visible = choosing; camera.up.set(0, 1, 0); camera.fov = 36; camera.position.set(0, 0.7, wide ? 6.6 : 9.5);
+  turntable.visible = !choosing; globe.group.visible = choosing; camera.up.set(0, 1, 0); camera.fov = 36; camera.zoom = choosing ? globe.z : 1; camera.position.set(0, 0.7, wide ? 6.6 : 9.5);
   if (choosing) { camera.position.set(0, 0, W / H > 1 ? 4.1 : 4.1 / Math.max(W / H, 0.45)); camera.lookAt(0, 0, 0); } else { camera.lookAt(0, 0.05, 0); }
-  camera.setViewOffset(W, H, st === 'design' && wide ? 200 : 0, st === 'design' && !wide ? H * 0.24 : 0, W, H); camera.updateMatrixWorld(); if (choosing) globe.update(dt, camera, W, H);
+  camera.setViewOffset(W, H, st === 'design' && wide ? 200 : 0, st === 'design' && !wide ? H * 0.24 : 0, W, H); camera.updateMatrixWorld(); if (choosing) { globe.update(dt, camera, W, H); $('zoomIn').disabled = globe.tz >= 40; $('zoomOut').disabled = globe.tz <= 1; }
   lobbyClouds.update(camera.position); post.final.uniforms.uRush.value = 0; post.render(lobby, camera);
 }
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now; renderer.info.reset(); if (refit) { const v = refit; refit = null; fit(v); resize(); }
-  if (game && !picking) { camera.clearViewOffset(); flyFrame(dt, now); } else lobbyFrame(dt, now);
+  if (game && !picking) { camera.zoom = 1; camera.clearViewOffset(); flyFrame(dt, now); } else lobbyFrame(dt, now);
   if (document.hidden) governor.pause(); else governor.tick(raw, !!game?.city?.loading);
 }
 dress(true); resize(); stage('design'); requestAnimationFrame(frame);

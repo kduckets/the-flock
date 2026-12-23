@@ -103,4 +103,5 @@ export const WORLD_GLSL = /* glsl */`
 `;
 
 /** A map of the whole planet for the destination globe. */
+export const globeCloseUp = args => ask('globe', args);
 export const worldMap = () => mosaic('photo', 3, 0.5, 0.5, 8, 2048);

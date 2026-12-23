@@ -105,4 +105,6 @@ export async function buildMap({ mx, my, z, mpu, k }, tick) {
   const a = bake(h0, pc0, N0, INNER, k), b = bake(h1, pc1, N1, OUTER, k); let top = 0; for (let i = 0; i < a.out.length; i += 7) if (a.out[i] > top) top = a.out[i];
   return { a, b, k, top, m0: small(pc0, 1024), m1: small(pc1, 1536), p0: pc0.transferToImageBitmap(), p1: pc1.transferToImageBitmap() };
 }
+/** A close-up of part of the planet, for zooming in on the globe. */
+export const globePhoto = async ({ mx, my, z, span }) => (await mosaic('photo', z, mx, my, span, span * 256)).transferToImageBitmap();
 export const sharpPhoto = async ({ mx, my, z }) => (await mosaic('photo', z + 1, mx, my, 16, 4096)).transferToImageBitmap();
