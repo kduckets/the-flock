@@ -29,7 +29,7 @@ export class Battles {
     const b = this.of(f, me); if (b) return this.#shoot(f, b, me, m); const to = f.clients.get(m.to), now = Date.now(); if (!to?.flying || to === me || !to.last || !me.last || to.down > now || !nums(m.from) || !Number.isFinite(m.charge)) return false;
     if (this.of(f, to) && !this.#counts(f, this.of(f, to), me, this.side(f, to))) return false;
     if (Math.hypot(m.from[0] - me.last[1], m.from[1] - me.last[2], m.from[2] - me.last[3]) > 160) return false;
-    const charge = Math.min(1, Math.max(0, m.charge)), p = this.#at(f, to), dist = Math.hypot(p[0] - m.from[0], p[1] - m.from[1], p[2] - m.from[2]); if (dist > SIGHT + 80) return false;
+    const charge = Math.min(1, Math.max(0, m.charge)), p = this.#at(f, to), dist = Math.hypot(p[0] - m.from[0], p[1] - m.from[1], p[2] - m.from[2]); if (dist > SIGHT + 80 || this.allies.mate(f, me) === to && (charge < 0.95 || this.of(f, to))) return false; // turning on a wingmate takes a full throw, so it is never an accident
     const time = airtime(dist, charge), far = reach(charge) + 10, short = dist > far, aim = short ? m.from.map((v, i) => v + (p[i] - v) * far / dist) : this.#at(f, to, time), place = f.place;
     me.truce = 0; this.cast(f, { t: 'fling', id: me.id, to: to.id, from: m.from, aim, time, loft: loft(dist, charge), short: short || undefined });
     wait(time).then(() => {
@@ -75,7 +75,7 @@ export class Battles {
     return false;
   }
   /** The other team, or anyone who was never in this match. Friendly fire and birds that are out do nothing. */
-  #counts(f, b, me, s) { const mine = b.sides.find(o => o.id === me.id); return this.clock(f) >= b.at + READY && (!mine ? !this.of(f, me) : !mine.out && mine.team !== s.team); }
+  #counts(f, b, me, s) { const mine = b.sides.find(o => o.id === me.id); return this.clock(f) >= b.at + READY && (!mine ? !this.of(f, me) && this.allies.mate(f, me)?.id !== s.id : !mine.out && mine.team !== s.team); }
   hit(f, me, to, via, floor, shot) {
     if (f.over) return;
     const b = this.of(f, to), now = Date.now(), say = more => this.cast(f, { t: 'struck', id: me.id, to: to.id, via, shot, ...more });
@@ -84,14 +84,24 @@ export class Battles {
       if (++s.got >= HITS) { s.out = true; b.last = s.id; } say({ battle: this.view(b), out: s.out }); if (s.out) { this.ready(to); this.#check(f, b, 'hits'); } return;
     }
     if (this.of(f, me) || f.place.teams && f.battles?.length || via !== 'fling') return say(); // team matches go one at a time
-    if (to.truce > now || to.away || me.away) return say({ truce: true }); this.#start(f, me, to, floor); say(); this.cast(f, { t: 'battle', battle: this.view(f.battles.at(-1)) });
+    if (to.truce > now || to.away || me.away) return say({ truce: true }); const stab = this.allies.mate(f, me) === to; if (stab) this.allies.betray(f, me); this.#start(f, me, to, floor, stab); say(); this.cast(f, { t: 'battle', battle: this.view(f.battles.at(-1)), stab: stab || undefined, by: me.id, on: to.id });
   }
-  /** One on one unless the flock plays in teams: then everyone nearby is in it. Teams are drawn at random; with an odd number, the bird with the most points gets the spare teammate. */
-  #start(f, me, to, floor) {
+  /** Split birds into two sides, the first one bigger if the number is odd. Wingmates stay together, `foes` are kept apart, and `top` gets the spare teammate; if all three cannot be had, `top` gives way first. */
+  #sides(f, all, foes, top) {
+    const mix = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [l[i], l[j]] = [l[j], l[i]]; } return l; }, max = [Math.ceil(all.length / 2), Math.floor(all.length / 2)]; let best = null;
+    for (let go = 0; go < 60 && best?.cost !== 0; go++) {
+      const out = [[], []], done = new Set(), put = (u, t) => { for (const c of u) { if (out[t].length >= max[t]) t = 1 - t; out[t].push(c); done.add(c); } }, unit = c => { const m = this.allies.mate(f, c); return m && all.includes(m) ? [c, m] : [c]; };
+      const units = mix(all).map(unit), first = foes ? mix(foes) : []; if (foes) { put([first[0]], 0); put([first[1]], 1); } if (go < 30 && !done.has(top)) put(unit(top), 0);
+      for (const n of [2, 1]) for (const u of units) if (u.length === n && !done.has(u[0])) { const t = crypto.randomInt(2); put(u, out[t].length + n <= max[t] ? t : 1 - t); }
+      const cost = units.filter(u => u.length === 2 && out[0].includes(u[0]) !== out[0].includes(u[1])).length * 2 + (max[0] > max[1] && !out[0].includes(top) ? 1 : 0); if (!best || cost < best.cost) best = { cost, out };
+    }
+    return best.out;
+  }
+  /** One on one unless the flock plays in teams: then everyone nearby is in it. A backstabber's victim starts one hit down. */
+  #start(f, me, to, floor, stab) {
     const [, x, y, z] = to.last, all = [...f.clients.values()].filter(c => c === me || c === to || f.place.teams && c.flying && !this.of(f, c) && !c.away && c.last && Math.hypot(c.last[1] - x, c.last[3] - z) < RALLY);
-    for (let i = all.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [all[i], all[j]] = [all[j], all[i]]; }
-    const pts = c => this.scores.total(f.name, c.pid), top = all.reduce((a, c) => pts(c) > pts(a) ? c : a), big = crypto.randomInt(2), rest = all.filter(c => c !== top), mates = Math.ceil(all.length / 2) - 1, r = room(all.length);
-    const low = Number.isFinite(floor) ? Math.min(y + 700, floor + r + 6) : y, n = { id: crypto.randomInt(1e9), at: this.clock(f), x, y: Math.max(y, low), z, r, items: [], sides: [top, ...rest].map((c, i) => ({ id: c.id, pid: c.pid, name: c.bird.name, team: i <= mates ? big : 1 - big, got: 0, gone: 0 })) }; // the cage hangs clear of hills and rooftops
+    const pts = c => this.scores.total(f.name, c.pid), top = all.reduce((a, c) => pts(c) > pts(a) ? c : a), big = crypto.randomInt(2), teams = this.#sides(f, all, stab ? [me, to] : null, top), r = room(all.length);
+    const low = Number.isFinite(floor) ? Math.min(y + 700, floor + r + 6) : y, n = { id: crypto.randomInt(1e9), at: this.clock(f), x, y: Math.max(y, low), z, r, items: [], sides: teams.flat().map(c => ({ id: c.id, pid: c.pid, name: c.bird.name, team: teams[0].includes(c) ? big : 1 - big, got: stab && c === to ? 1 : 0, gone: 0 })) }; // the cage hangs clear of hills and rooftops
     for (let i = 0; i < 1 + all.length / 6; i++) this.#add(n); (f.battles ||= []).push(n); for (const c of all) { c.hurt = c.down = 0; this.ready(c); }
   }
   /** Is it over? */

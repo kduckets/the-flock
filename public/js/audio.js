@@ -48,6 +48,8 @@ export class Sound {
   splat(vol = 0.5, sea = false) { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.13); this.#env(g, t, 0.004, vol, 0.16); o.connect(g).connect(this.fx); o.start(t); o.stop(t + 0.3); }
   /** A soft, low thump. `deep` slows it down for something big landing far away. */
   bonk(vol = 0.5, deep = 1) { const c = this.ctx; if (!c || vol < 0.01) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(230 * deep, t); o.frequency.exponentialRampToValueAtTime(42 * deep + 12, t + 0.22 / deep); this.#env(g, t, 0.004, vol, 0.34 / deep); o.connect(g).connect(this.fx); o.start(t); o.stop(t + 0.5 / deep + 0.1); }
+  /** A sting for a stab in the back. */
+  stab() { const c = this.ctx; if (!c) return; [[196, 0], [185, 0.02], [98, 0.05], [311, 0.16], [277, 0.34]].forEach(([f, t]) => this.#note(f, c.currentTime + t, 1.3, 0.12, 'triangle')); }
   chime(notes, vol = 0.12) { const c = this.ctx; if (!c) return; notes.forEach((n, i) => this.#note(n, c.currentTime + i * 0.13, 1.1, vol, 'triangle')); }
   #note(f, t, d, v, type = 'sine', pan = 0, bus = null) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.value = f; p.pan.value = pan; this.#env(g, t, Math.min(0.05, d / 4), v, d); o.connect(g).connect(p); if (bus) p.connect(bus); else { p.connect(this.fx); p.connect(this.rev); } o.start(t); o.stop(t + d + 0.2); }
   #score() {
