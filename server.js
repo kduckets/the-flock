@@ -215,7 +215,7 @@ async function drop(flock, me, m) {
   let mult = 1, trick = null; const b = me.trick && TRICK_BONUS[me.trick.k];
   if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
   me.dropped = now + time * 1000; cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
-  const fighting = !!battles.of(flock, me), round = scores.round(flock.name), [found, bird] = await Promise.all([fighting ? null : targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), battles.fall(flock, me, m.from, m.vel, time)]);
+  const fighting = !!battles.of(flock, me), round = scores.round(flock.name), [found, bird] = await Promise.all([fighting ? null : targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), m.peace && !fighting ? null : battles.fall(flock, me, m.from, m.vel, time)]);
   if (bird || fighting) return; // hit a fighter on the way down, or came from one: only the fight counts
   if (scores.round(flock.name) !== round || flock.over) return; // that flight is over
   const h = strike(flock, m.hit[0], m.hit[2]) || found;
