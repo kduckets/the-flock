@@ -87,6 +87,10 @@ function bake(h, photo, n, extent, k) {
   return { out, surf, snow, sea: sea / h.length };
 }
 
+const small = (cv, n) => { const c = new OffscreenCanvas(n, n), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, n, n); g.globalCompositeOperation = 'color-dodge'; g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, n, n); const px = g.getImageData(0, 0, n, n), d = px.data; for (let i = 0; i < d.length; i += 4) { const r = d[i], e = d[i + 1], b = d[i + 2], w = Math.min(1, Math.max(0, (b - Math.max(r * 1.2, e * 1.08)) / 14)) * 0.85; d[i] += (24 - r) * w; d[i + 1] += (54 - e) * w; d[i + 2] += (88 - b) * w; } g.putImageData(px, 0, 0); /* open ocean comes as flat navy: give all deep water one colour */ return c.transferToImageBitmap(); }; // for the radar, brightened so it reads at a glance
+/** A much wider picture for the radar, fetched only once somebody opens it. */
+export const widePhoto = async ({ mx, my, z }) => small(await mosaic('photo', z - 5, mx, my, 4, 1024), 1024);
+
 /** Everything needed for the land around (mx, my). `k` is units of height per metre; without it, one is chosen to suit the place. */
 export async function buildMap({ mx, my, z, mpu, k }, tick) {
   const [hc0, pc0, hc1, pc1] = await Promise.all([
@@ -99,7 +103,6 @@ export async function buildMap({ mx, my, z, mpu, k }, tick) {
     s.sort((a, b) => a - b); k = Math.min(2.6, Math.max(1, 460 * mpu / Math.max(s[s.length * 0.985 | 0] - s[s.length * 0.03 | 0], 1))) / mpu;
   }
   const a = bake(h0, pc0, N0, INNER, k), b = bake(h1, pc1, N1, OUTER, k); let top = 0; for (let i = 0; i < a.out.length; i += 7) if (a.out[i] > top) top = a.out[i];
-  const small = (cv, n) => { const c = new OffscreenCanvas(n, n), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, n, n); g.globalCompositeOperation = 'color-dodge'; g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, n, n); const px = g.getImageData(0, 0, n, n), d = px.data; for (let i = 0; i < d.length; i += 4) d[i + 2] = Math.min(d[i + 2], d[i + 1] * 1.6 + 6); g.putImageData(px, 0, 0); /* open ocean comes as flat navy: match it to the rest of the sea */ return c.transferToImageBitmap(); }; // for the radar, brightened so it reads at a glance
   return { a, b, k, top, m0: small(pc0, 1024), m1: small(pc1, 1536), p0: pc0.transferToImageBitmap(), p1: pc1.transferToImageBitmap() };
 }
 export const sharpPhoto = async ({ mx, my, z }) => (await mosaic('photo', z + 1, mx, my, 16, 4096)).transferToImageBitmap();

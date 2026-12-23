@@ -1,5 +1,5 @@
 // A round map from above, turned so the way you are flying is up. It redraws only while it is open.
-export const ZOOMS = [[3400, 0], [8000, 150], [18000, 400]]; // world units from the middle to the rim, and the least a target must be worth to show
+export const ZOOMS = [[3400, 0], [8000, 150], [18000, 400], [36000, 700]]; // world units from the middle to the rim, and the least a target must be worth to show
 const TAU = Math.PI * 2, GOLD = '#ffc845';
 
 export class Radar {

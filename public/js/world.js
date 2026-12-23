@@ -71,6 +71,8 @@ export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
     }, k, top, off, lat, z,
     /** The highest thing here: land, water or a roof. */
     surface(x, zz) { const h = land(x, zz); return this.roof ? Math.max(h, this.roof(x, zz)) : h; },
+    /** The land far beyond the edge of the world, for the radar only. */
+    async widen() { if (this.wide) return; this.wide = true; try { const m = await ask('wide', where); if (this.gone) m.close(); else this.maps.unshift([m, OUTER * 4]); } catch (e) { console.warn('radar', e.message); } },
     /** Swap in sharper satellite imagery once the player is already flying. */
     async sharpen(renderer) {
       try { const old = uniforms.uP0.value, img = await ask('sharp', where); if (this.gone) return img.close(); let t; try { t = await feed(renderer, img, () => this.gone); if (t) img.close(); } catch { t = photoTex(img); } if (!t) return img.close(); if (this.gone) return t.dispose(); uniforms.uP0.value = t; old.dispose(); old.image.close?.(); } catch (e) { console.warn('photo', e.message); }
