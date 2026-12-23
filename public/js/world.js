@@ -36,7 +36,7 @@ async function feed(renderer, img, gone = () => false) {
 /** Load the land around `off`, a whole number of tiles from where the flock first set off. */
 export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
   const { mx, my } = toMerc(place, off.x, off.z), z = place.z ?? mapZoom(place.lat), lat = latOf(my), where = { mx, my, z };
-  let done = 0; const { a, b, k, top, p0, p1 } = await ask('map', { ...where, mpu: metres(place.lat, z), k: place.k }, () => onProgress?.(Math.min(1, ++done / 212)));
+  let done = 0; const { a, b, k, top, p0, p1, m0, m1 } = await ask('map', { ...where, mpu: metres(place.lat, z), k: place.k }, () => onProgress?.(Math.min(1, ++done / 212)));
   const lin = (h, n, ext, x, zz) => {
     const u = (x / ext + 0.5) * n - 0.5, v = (zz / ext + 0.5) * n - 0.5;
     const x0 = Math.min(n - 2, Math.max(0, Math.floor(u))), y0 = Math.min(n - 2, Math.max(0, Math.floor(v)));
@@ -65,7 +65,7 @@ export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
 
   const sea = a.sea + b.sea > 0.0005 ? 0 : -1e9, land = (x, zz) => Math.max(ground(x, zz), sea);
   return {
-    place, uniforms, ground, land, roof: null, deck: null, hasSea: a.sea + b.sea > 0.0005, kind(x, zz) { // rough surface type, for scoring
+    place, uniforms, maps: [[m1, OUTER], [m0, INNER]], ground, land, roof: null, deck: null, hasSea: a.sea + b.sea > 0.0005, kind(x, zz) { // rough surface type, for scoring
       if (ground(x, zz) < 0) return 'sea'; const i = (Math.min(N0 - 1, Math.max(0, Math.round((zz / INNER + 0.5) * N0))) * N0 + Math.min(N0 - 1, Math.max(0, Math.round((x / INNER + 0.5) * N0)))) * 4;
       if (a.surf[i + 2]) return 'lake'; if (a.surf[i + 3] > 90) return 'wood'; return a.snow[i / 4] ? 'snow' : Math.hypot(a.surf[i] - 127.5, a.surf[i + 1] - 127.5) > 55 ? 'rock' : 'land';
     }, k, top, off, lat, z,
@@ -77,7 +77,7 @@ export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
     },
     /** Hand the new textures to the graphics card one per frame, so the switch itself is instant. */
     async warm(renderer) { for (const k of ['uP0', 'uP1']) { const old = uniforms[k].value; try { uniforms[k].value = await feed(renderer, old.image); old.dispose(); old.image.close?.(); } catch { renderer.initTexture(old); } } for (const u of Object.values(uniforms)) if (u.value?.isTexture && u !== uniforms.uP0 && u !== uniforms.uP1) { renderer.initTexture(u.value); await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 60); }); } },
-    dispose() { this.gone = true; for (const u of Object.values(uniforms)) { u.value?.dispose?.(); u.value?.image?.close?.(); } },
+    dispose() { this.gone = true; for (const [m] of this.maps.splice(0)) m.close(); for (const u of Object.values(uniforms)) { u.value?.dispose?.(); u.value?.image?.close?.(); } },
   };
 }
 

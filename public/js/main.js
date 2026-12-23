@@ -1,3 +1,4 @@
+import { Radar } from './radar.js';
 import * as THREE from 'three';
 import { AIR, setTime, makeSky, Clouds, DAY_SECONDS } from './sky.js';
 import { loadWorld } from './world.js';
@@ -44,7 +45,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(50, 1, 0.6, 60000), post = new Post(renderer);
 let W = 1, H = 1; const sharp = () => Math.min(devicePixelRatio, touch ? 1.5 : 1.75, governor.now.px);
-const resize = () => { W = innerWidth; H = innerHeight; post.size(W, H, sharp()); camera.aspect = W / H; camera.updateProjectionMatrix(); };
+let radarBox = null; const resize = () => { W = innerWidth; H = innerHeight; radarBox = null; post.size(W, H, sharp()); camera.aspect = W / H; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize);
 /** Fit the picture to what this machine can draw. Level 0 changes nothing. */
 function fit(v = governor.now) { post.fit(v); if (!game) return; game.terrain.fit(v); game.clouds.share = v.clouds; if (game.city) { game.city.reach = v.reach; game.city.at = 0; } }
@@ -358,7 +359,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code); const f = game.flyer, now = performance.now(), side = { KeyA: 'rollL', ArrowLeft: 'rollL', KeyD: 'rollR', ArrowRight: 'rollR', KeyW: 'frontflip', ArrowUp: 'frontflip', KeyS: 'uturn', ArrowDown: 'uturn' }[e.code];
   if (side) { if (now - (lastTap[side] || 0) < 230) f.doTrick(side); lastTap[side] = now; }
   if (/^Digit[1-7]$/.test(e.code)) f.doTrick(Object.keys(TRICKS).find(k => TRICKS[k].key === e.code[5]));
-  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: press, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => { trickMenu(false); controlList(false); }, KeyH: () => $('controls').click(), KeyF: goBack, KeyB: () => f.cage || $('rebird').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { flipUpDown(!invert); toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
+  ({ KeyQ: () => f.doTrick('rollL'), KeyE: () => f.doTrick('rollR'), Space: press, KeyL: () => board.toggle(), KeyT: () => $('tricks').click(), Escape: () => { trickMenu(false); controlList(false); }, KeyH: () => $('controls').click(), KeyF: goBack, KeyB: () => f.cage || $('rebird').click(), KeyV: () => f.cage || $('radarBtn').click(), KeyM: () => $('mic').click(), KeyC: () => $('call').click(), KeyN: () => $('sound').click(), KeyI: () => { flipUpDown(!invert); toast(invert ? 'Up and down swapped' : 'Up and down back to normal'); } })[e.code]?.();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') letGo(); }); addEventListener('blur', () => { keys.clear(); stick.on = false; hold = null; });
 let pt = null;
@@ -638,7 +639,15 @@ function flockCam(dt, now, t, filming) {
 
 /** Draw one of the small round views. Slow machines redraw it every other frame, without woodland. */
 let odd = 0; function peek(g, cam, x, y, s, alone) { const lite = governor.now.lite, skip = lite && alone && ++odd % 2; if (lite) g.terrain.wooded(false); post.inset(g.scene, cam, x, y, s, H, skip); if (lite) g.terrain.wooded(true); }
-const poopLens = () => { if (H < 500) return [124, 104, Math.min(140, H - 210)]; const free = H - (W <= 900 ? 240 : 134) - 20; if (W < 760) { const y = Math.max(150, Math.min(H * 0.42, free - 150)); return [12, y, clamp(free - y, 90, 150)]; } return [26, 176, clamp(free - 176, 90, Math.min(250, H * 0.38))]; }; // left, top, size: always below the buttons and clear of the compass
+const radar = new Radar($('radar')); $('radarBtn').onclick = () => { radar.on = !radar.on; radar.at = 0; radarBox = null; $('radar').classList.toggle('show', radar.on); $('radarBtn').setAttribute('aria-pressed', radar.on); };
+function scan(g, f, now) {
+  if (!radar.on || f.cage) return; const o = world.off, mate = g.links.mate(net.id), birds = [...g.birds.values()].filter(b => b.base && !b.stale).map(b => { const s = g.arena.side(b.id); return { pos: b.base, yaw: b.yaw || 0, name: b.look.name, mate: b.id === mate, hex: s ? s.team ? '#6db4ff' : '#ff6b5e' : b.id === mate ? '#ffe08a' : '#8fe3ff' }; });
+  const s = g.snacks.it, finds = g.beasts.list.filter(b => !b.out && Math.hypot(b.x - o.x - f.pos.x, b.z - o.z - f.pos.z) < 2600).map(b => ({ x: b.x - o.x, z: b.z - o.z, hex: '#b06cff' })); if (s && !s.gone) finds.push({ x: s.x - o.x, z: s.z - o.z, hex: '#ff5a48' }); // the same colours as the compass
+  radar.draw(now, world, f, { birds, spots: g.targets.list, finds, threats: g.hazards.flatMap(h => h.parts.map(p => p.pos)), cages: g.arena.live.map(b => ({ x: b.x - o.x, z: b.z - o.z, r: b.r })) }, governor.now.lite ? 90 : 32);
+}
+/** The Poop Cam's place, nudged clear of the radar when that is open. */
+const poopLens = () => { const [x, y, s] = lensSpot(); if (!radar.on || game.flyer.cage) return [x, y, s]; const r = radarBox ||= $('radar').getBoundingClientRect(); if (H < 500) return [r.right + 12, y, s]; if (W < 760) { const top = r.bottom + 12; return y > top ? [x, y, s] : [x, top, clamp(H - 260 - top, 90, s)]; } const room = r.top - 14 - y; return room < 110 ? [r.right + 14, y, s] : [x, y, Math.min(s, room)]; };
+const lensSpot = () => { if (H < 500) return [124, 104, Math.min(140, H - 210)]; const free = H - (W <= 900 ? 240 : 134) - 20; if (W < 760) { const y = Math.max(150, Math.min(H * 0.42, free - 150)); return [12, y, clamp(free - y, 90, 150)]; } return [26, 176, clamp(free - 176, 90, Math.min(250, H * 0.38))]; }; // left, top, size: always below the buttons and clear of the compass
 const poopCam = new THREE.PerspectiveCamera(58, 1, 0.6, 60000);
 let last = performance.now();
 function flyFrame(dt, now) {
@@ -657,7 +666,7 @@ function flyFrame(dt, now) {
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x + world.off.x), r(f.pos.y), r(f.pos.z + world.off.z), r(f.yaw), r(f.pitch), r(f.roll), f.mode === 'down' ? 0 : r(f.speed), r(f.flap), r(f.tuck)] }); }
   const ready = !g.over && poopWait() === 0 && f.mode === 'fly', shot = ready ? predict(world, g.me.root.position, g.lob != null ? lobVelocity(f, g.lob) : dropVelocity(f)) : null, aim = g.lobAt = shot?.hit, beast = aim && !f.cage && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && !f.cage && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(ready && (!f.cage || g.lob != null), aim, open); g.arena.update(dt, t, world.off, camera.position, id => id === net.id ? g.me.root.position : typeof id === 'string' ? g.hazards.find(h => h.kind === 'rivals')?.parts[+id.slice(1)]?.pos : g.birds.get(id)?.root.position, g.specks); g.poop.update(dt, camera.position); g.hats.update(dt, world, f.pos, g.targets.all); const labels = g.beasts.update(dt, t, world, camera, W, H, beast, beastFx), snack = g.snacks.it; if (g.snacks.update(dt, t, world.off, camera, W, H, f.mode === 'fly' ? f.pos : null, crumbs) && t - (snack.asked || -9) > 1) { snack.asked = t; net.send({ t: 'eat', id: snack.id }); } if (snack?.label) labels.push(snack.label); g.targets.update(camera, W, H, target, labels);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - Math.min(1, cd / g.reload)); }
-  hud(t); post.render(g.scene, camera);
+  hud(t); scan(g, f, now); post.render(g.scene, camera);
   const filming = (g.arena.film(poopCam, dt, world) || g.poop.film(poopCam, dt) && !g.flyer.cage) && !g.over?.shown, label = $('poopCam'); label.classList.toggle('show', !!filming);
   if (filming) {
     const [x, y, s] = poopLens(); label.style.left = `${x + s / 2}px`; label.style.top = `${y + s}px`; g.terrain.aim(poopCam); g.clouds.mesh.visible = false; peek(g, poopCam, x, y, s, !g.replay.now); g.clouds.mesh.visible = true;
