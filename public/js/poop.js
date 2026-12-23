@@ -5,6 +5,7 @@ import { AIR } from './sky.js';
 import { apart } from './citylist.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Zp = new THREE.Vector3(0, 0, 1), clamp = THREE.MathUtils.clamp;
+const SEG = 64; // steps round the aiming ring
 const fmt = n => n.toLocaleString('en-US');
 
 /** Where something let go at `from` with velocity `vel` will land. */
@@ -26,7 +27,10 @@ export class Droppings {
   constructor(scene, world, specks, sound) {
     Object.assign(this, { scene, world, specks, sound }); this.air = []; this.marks = [];
     this.white = new THREE.MeshBasicMaterial(); this.geo = new THREE.SphereGeometry(1, 14, 10);
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); this.ring.renderOrder = 9; this.ring.frustumCulled = false; this.ring.visible = false; scene.add(this.ring);
+    // The aiming ring is draped over the ground, vertex by vertex. A second one on the same points fills up with the throw.
+    const mat = () => new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), pos = new THREE.BufferAttribute(new Float32Array((SEG + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage), idx = []; for (let i = 0; i < SEG; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const band = m => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setIndex(idx); const r = new THREE.Mesh(g, m); r.frustumCulled = false; r.renderOrder = 9; return r; };
+    this.ring = band(mat()); this.power = band(mat()); this.power.renderOrder = 10; this.ring.add(this.power); this.ring.visible = false; scene.add(this.ring);
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), this.ring.material); this.ring.add(this.dot); this.dot.renderOrder = 9;
   }
   #normal(x, z, y = -1e9) { const w = this.world; if (Math.max(y, w.surface(x, z)) > w.land(x, z) + 1) return new THREE.Vector3(0, 1, 0); const e = 3, n = new THREE.Vector3(w.surface(x - e, z) - w.surface(x + e, z), 2 * e, w.surface(x, z - e) - w.surface(x, z + e)); return n.normalize(); }
@@ -41,10 +45,14 @@ export class Droppings {
     cam.position.copy(w.cam); cam.up.set(0, 1, 0); cam.lookAt(at.clone().lerp(w.hit, down ? 1 : 0.12).add({ x: 0, y: w.big && down ? 10 : 0, z: 0 })); cam.updateMatrixWorld(); return true;
   }
   shift(d, world) { this.world = world; for (const p of this.air) { p.from.sub(d); p.hit.sub(d); } for (const s of this.marks) s.m.position.sub(d); if (this.watch) { this.watch.hit.sub(d); this.watch.cam?.sub(d); } }
-  aim(show, spot, gold) {
-    this.ring.visible = show; if (!show) return; const n = this.#normal(spot.x, spot.z, spot.y); this.ring.position.copy(spot).addScaledVector(n, 0.6); this.ring.quaternion.setFromUnitVectors(Zp, n); this.ring.scale.setScalar(gold ? 5.5 : 4.5);
-    const snow = this.world.kind(spot.x, spot.z) === 'snow'; // white on white would vanish, so on snow it is a soft slate: faint, but there
+  /** Lay the ring where the next one will land. `charge` is how hard it is being thrown (null for a plain drop), `eye` the camera. */
+  aim(show, spot, gold, charge = null, eye = null) {
+    this.ring.visible = show; if (!show) return; const w = this.world, held = charge != null, r = Math.max(gold ? 5.5 : 4.5, held && eye ? Math.min(75, spot.distanceTo(eye) * 0.095) : 0), P = this.ring.geometry.attributes.position, onDeck = spot.y > w.surface(spot.x, spot.z) + 1;
+    for (let i = 0; i <= SEG; i++) { const a = i / SEG * Math.PI * 2, c = Math.sin(a), s = Math.cos(a); for (const [k, q] of [[0, held ? 0.84 - Math.min(0.12, r / 600) : 0.8], [1, 1]]) { const x = c * r * q, z = s * r * q, y = onDeck ? 0 : clamp(w.surface(spot.x + x, spot.z + z) - spot.y, -r, r); P.setXYZ(i * 2 + k, x, y + 0.6, z); } } P.needsUpdate = true;
+    this.ring.position.copy(spot); const n = this.#normal(spot.x, spot.z, spot.y); this.dot.position.copy(n).multiplyScalar(0.6); this.dot.quaternion.setFromUnitVectors(Zp, n); this.dot.scale.setScalar(r); this.power.visible = held; if (held) this.power.geometry.setDrawRange(0, Math.round(charge * SEG) * 6);
+        const snow = this.world.kind(spot.x, spot.z) === 'snow'; // white on white would vanish, so on snow it is a soft slate: faint, but there
     this.ring.material.color.set(snow ? (gold ? '#e39a1c' : '#4c6d8f') : gold ? '#ffc845' : '#ffffff').multiplyScalar(snow ? 1 : gold ? 1.6 : 1.1); this.ring.material.opacity = snow ? (gold ? 0.85 : 0.6) : gold ? 0.95 : 0.5;
+    this.power.material.color.copy(this.ring.material.color); this.power.material.opacity = snow ? 0.85 : 1; if (held) this.ring.material.opacity *= 0.7;
   }
   update(dt, cam) {
     this.white.color.copy(AIR.uSunCol.value).multiplyScalar(0.3).add(AIR.uAmb.value).addScalar(0.12);
