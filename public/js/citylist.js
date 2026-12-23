@@ -25,6 +25,11 @@ export const MODELS = [
   { kind: 'fenway', reach: 85, lat: 42.3465, lon: -71.0972, clear: 118, az: 180, landmark: /^Fenway Park$/ },
   { kind: 'santa', lat: 79.72145, lon: -75.74365, clear: 40, az: 302 }, // hides somewhere new each round, see santaSpot
   { kind: 'rudolph', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
+  { kind: 'snowman', lat: 79.755757, lon: -75.970205, clear: 10, az: 320 },
+  { kind: 'elf', lat: 79.756535, lon: -75.968555, clear: 10, az: 215, look: 'snow' },
+  { kind: 'elf', lat: 79.754668, lon: -75.977265, clear: 10, az: 302, look: 'gift' },
+  { kind: 'elf', lat: 79.752921, lon: -75.977993, clear: 10, az: 330, look: 'cane' },
+  { kind: 'elf', lat: 79.755511, lon: -75.954605, clear: 10, az: 290, look: 'train' },
   { kind: 'harrisons', lat: 42.68003, lon: -71.12442, clear: 17, az: 240 },
   { kind: 'obelisk', lat: 38.88948, lon: -77.03524, clear: 25, az: 0, landmark: /^Washington Monument/ },
   { kind: 'sagrada', reach: 48, lat: 41.4036, lon: 2.17436, clear: 62, az: 135, name: 'Sagrada Família', landmark: /Sagrada Fam|Expiatory Church of the Holy Family/ },
@@ -40,6 +45,11 @@ export const LOCALS = [
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
   { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.72145, lon: -75.74365, pts: 1000000, secret: true },
   { id: 'local-rudolph', name: 'Rudolph', type: 'right on the shiny nose', lat: 79.753665, lon: -75.965668, pts: 5000 },
+  { id: 'local-snowman', name: 'Snowman', type: 'carrot and all', lat: 79.755757, lon: -75.970205, pts: 1000 },
+  { id: 'local-jingle', name: 'Jingle the Elf', type: 'busy building a snowman', lat: 79.756535, lon: -75.968555, pts: 1000 },
+  { id: 'local-pepper', name: 'Pepper the Elf', type: 'wrapping up', lat: 79.754668, lon: -75.977265, pts: 1000 },
+  { id: 'local-minty', name: 'Minty the Elf', type: 'on candy cane duty', lat: 79.752921, lon: -75.977993, pts: 1000 },
+  { id: 'local-twinkle', name: 'Twinkle the Elf', type: 'testing the toys', lat: 79.755511, lon: -75.954605, pts: 1000 },
   { id: 'local-florabama', name: 'Flora-Bama', type: 'beach bar on the state line', lat: 30.28112, lon: -87.51802, pts: 5000 },
   { id: 'local-weirhill', name: 'Weir Hill', type: 'hill', lat: 42.6936, lon: -71.1042, pts: 420, big: true },
 ];
