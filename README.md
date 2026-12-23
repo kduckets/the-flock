@@ -52,7 +52,7 @@ Drop one poop every 5 seconds. The server works out what is really at that spot 
 
 - **Slow machines:** the picture steps down (`public/js/governor.js`) only when frames measurably run late, and back up when there is room. Add `?quality=high` or `?quality=light` to the address to fix it.
 - **Flock Cam:** big or funny hits, creatures, crashes, sandwiches and good runs of tricks are replayed for everyone from another angle. What earns a replay is set in `public/js/replay.js`, and the people and things behind the lucky hits are in `public/js/moments.js`.
-- **Winning:** the first player to 10,000 points wins. The game stops, everyone sees the winner and the final scores, and the winner picks where the next round is (or flies the same place again). If they leave or take more than 60 seconds, the runner-up picks, and so on down the board and round again until someone does. The target is `GOAL` in `public/js/scoring.js`.
+- **Winning:** the first player to 10,000 points wins. The game stops, everyone sees the winner and the final scores, and the winner picks where the next round is (or carries on from where they are). If they leave or take more than 60 seconds, the runner-up picks, and so on down the board and round again until someone does. The target is `GOAL` in `public/js/scoring.js`.
 - **The crown:** whoever has the most points wears a crown, over any hat, until someone pulls ahead.
 - **Aim:** drops must land close to count, within about 45 to 100 m of a landmark (closer for the valuable ones) or anywhere on a wide one. See `landmarkReach` in `public/js/scoring.js`.
 - **The first pick:** whoever arrives first has 60 seconds to choose too. A spot they have tapped counts; otherwise the flock goes to one of the pins at random.

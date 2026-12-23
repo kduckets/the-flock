@@ -14,7 +14,7 @@ import { predict, dropVelocity, Droppings, Landmarks } from './poop.js';
 import { ScoreBoard, why } from './scores.js';
 import { COOLDOWN, GRAVITY } from './scoring.js';
 import { groups, middle, leader, LINK } from './groups.js';
-import { TILE } from './geo.js';
+import { TILE, toEarth } from './geo.js';
 import { City } from './city.js';
 import { Hazard } from './hazards.js';
 import { DOWN, LEAD } from './hazardlist.js';
@@ -135,7 +135,8 @@ $('winPick').onclick = () => { // the winner opens the globe
   if (!game || picking || !game.over) return; picking = true; trickMenu(false); board.close(); if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); globe.reset(); globe.selected = null; globe.custom.v = null; for (const q of globe.pins) q.el.classList.remove('on'); $('fly').disabled = true; $('pickName').textContent = 'Nowhere yet'; $('pickNote').textContent = 'Choose a spot on the globe';
   $('teamsRow').hidden = true; $('chooseTitle').textContent = 'Where to next?'; $('chooseText').textContent = 'The whole flock goes with you, and everyone starts again on zero.'; $('back').textContent = 'Not yet'; stage('choose');
 };
-$('winStay').onclick = () => net.send({ t: 'move', place: game.place });
+function endedAt(g, f) { const e = toEarth(g.place, f.pos.x + world.off.x, f.pos.z + world.off.z); return { lat: clamp(e.lat, -79.9, 79.9), lon: e.lon }; } // the map stops at 80
+$('winStay').onclick = () => net.send({ t: 'move', place: game.over?.from || game.place }); // carries on from where this bird was when the round ended
 /** Back to the bird builder without leaving the flock: the bird glides on in formation and everyone sees the new look. */
 $('rebird').onclick = () => {
   if (!game || picking) return; picking = 'dress'; if (game.flyer.mode === 'fly') game.flyer.auto = true; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
@@ -145,7 +146,7 @@ function undress() { lobby.remove(turntable); $('wantMic').parentNode.style.disp
 function stopPicking() { const was = picking; picking = false; if (was === 'dress') { undress(); if (game) { game.me.setLook(look); net.send({ t: 'look', bird: look }); roster(); } } if (game) stage('fly'); }
 /** Someone won. The game stops where it is, and after a moment to see the winning hit, everyone gets a good look at the winner. */
 function won(m) {
-  const g = game, f = g.flyer; if (picking === 'dress') stopPicking(); g.over = { ...m, until: performance.now() + m.left * 1000, at: g.over?.at ?? performance.now() + 2600, shown: g.over?.shown, champ: g.over?.champ }; hold = null; g.lob = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
+  const g = game, f = g.flyer; if (picking === 'dress') stopPicking(); g.over = { ...m, until: performance.now() + m.left * 1000, at: g.over?.at ?? performance.now() + 2600, shown: g.over?.shown, champ: g.over?.champ, from: g.over?.from ?? { ...endedAt(g, f), name: $('placeName').textContent.replace(/^Beyond /, '') } }; hold = null; g.lob = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
   g.arena.sync([]); f.orbit = null; if (f.cage) f.cageOut(); document.body.classList.remove('caged'); f.homing = false; f.auto = true; for (const h of g.hazards.splice(0)) h.dispose(); g.beasts.set([]); g.snacks.set(null); if (g.over.shown) podium();
 }
 function podium() {
