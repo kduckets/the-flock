@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AIR, AIR_GLSL } from './sky.js';
 import { mercX, mercY, toMerc, latOf, metres } from './geo.js';
-import { CITY_ZOOM, CITY_VERSION, MODELS, apart, styleAt } from './citylist.js';
+import { CITY_ZOOM, CITY_VERSION, MODELS, apart, styleAt, santaSpot } from './citylist.js';
 import { MAKE } from './monuments.js';
 
 const GRID = 256, G = 97, N = 2 ** CITY_ZOOM, TALL = 32, STRETCH = 1.3; // metres that count as tall; how much taller than life
@@ -39,7 +39,7 @@ export class City {
   /** Point everything at the current map. */
   use(world) {
     this.world = world; for (const m of [this.near, this.far]) m.uniforms.uLit = world.uniforms.uLit; world.deck = (x, z) => this.deck(x + world.off.x, z + world.off.z); world.roof = (x, z) => this.roof(x + world.off.x, z + world.off.z); for (const t of this.tiles.values()) this.#put(t);
-    for (const m of this.monuments) m.mesh.removeFromParent(); this.monuments = []; for (const [n, m] of MODELS.entries()) { const x = (mercX(m.lon) - mercX(this.place.lon)) / this.k, z = (mercY(m.lat) - mercY(this.place.lat)) / this.k, lx = x - world.off.x, lz = z - world.off.z; if (Math.max(Math.abs(lx), Math.abs(lz)) > 5900) continue; const made = (this.made ||= {})[n] ||= MAKE[m.kind](this.mpu, m), y = made.sea ? 0 : made.level ? Math.max(world.land(lx, lz), ...Array.from({ length: 16 }, (_, i) => world.land(lx + Math.sin(i / 2.55) * made.level * (i % 2 ? 1 : 0.5), lz + Math.cos(i / 2.55) * made.level * (i % 2 ? 1 : 0.5)))) : made.foot ? Math.max(world.land(lx, lz) - made.top(0) * 0.6, Math.min(...Array.from({ length: 12 }, (_, i) => world.land(lx + Math.sin(i / 1.91) * made.foot, lz + Math.cos(i / 1.91) * made.foot)))) : world.land(lx, lz); made.mesh.position.set(lx, y, lz); this.scene.add(made.mesh); this.monuments.push({ ...made, x, y, z, az: m.az }); }
+    for (const m of this.monuments) m.mesh.removeFromParent(); this.monuments = []; for (const [n, base] of MODELS.entries()) { const m = base.kind === 'santa' ? { ...base, ...santaSpot(this.place.start) } : base; const x = (mercX(m.lon) - mercX(this.place.lon)) / this.k, z = (mercY(m.lat) - mercY(this.place.lat)) / this.k, lx = x - world.off.x, lz = z - world.off.z; if (Math.max(Math.abs(lx), Math.abs(lz)) > 5900) continue; const made = (this.made ||= {})[n] ||= MAKE[m.kind](this.mpu, m), y = made.sea ? 0 : made.level ? Math.max(world.land(lx, lz), ...Array.from({ length: 16 }, (_, i) => world.land(lx + Math.sin(i / 2.55) * made.level * (i % 2 ? 1 : 0.5), lz + Math.cos(i / 2.55) * made.level * (i % 2 ? 1 : 0.5)))) : made.foot ? Math.max(world.land(lx, lz) - made.top(0) * 0.6, Math.min(...Array.from({ length: 12 }, (_, i) => world.land(lx + Math.sin(i / 1.91) * made.foot, lz + Math.cos(i / 1.91) * made.foot)))) : world.land(lx, lz); made.mesh.position.set(lx, y, lz); this.scene.add(made.mesh); this.monuments.push({ ...made, x, y, z, az: m.az }); }
   }
   #origin(i, j) { return [(i / N - mercX(this.place.lon)) / this.k, (j / N - mercY(this.place.lat)) / this.k]; }
   #put(t) { for (const m of [t.tall, t.low]) if (m) { m.position.set(t.x - this.world.off.x, 0, t.z - this.world.off.z); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.updateMatrix(); } }

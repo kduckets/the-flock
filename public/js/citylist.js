@@ -23,18 +23,23 @@ export const MODELS = [
   { kind: 'cntower', lat: 43.64257, lon: -79.38708, clear: 45, az: 17, landmark: /^CN Tower/ },
   { kind: 'arch', reach: 100, lat: 38.62456, lon: -90.185, clear: 115, az: 17.6, landmark: /^Gateway Arch/ },
   { kind: 'fenway', reach: 85, lat: 42.3465, lon: -71.0972, clear: 118, az: 180, landmark: /^Fenway Park$/ },
-  { kind: 'santa', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
+  { kind: 'santa', lat: 79.72145, lon: -75.74365, clear: 40, az: 302 }, // hides somewhere new each round, see santaSpot
+  { kind: 'rudolph', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
   { kind: 'harrisons', lat: 42.68003, lon: -71.12442, clear: 17, az: 240 },
   { kind: 'obelisk', lat: 38.88948, lon: -77.03524, clear: 25, az: 0, landmark: /^Washington Monument/ },
   { kind: 'sagrada', reach: 48, lat: 41.4036, lon: 2.17436, clear: 62, az: 135, name: 'Sagrada Família', landmark: /Sagrada Fam|Expiatory Church of the Holy Family/ },
   { kind: 'basil', lat: 55.75251, lon: 37.62307, clear: 42, az: 60, landmark: /^(St\.|Saint) Basil/ },
   { kind: 'burj', reach: 45, lat: 25.1412, lon: 55.18555, clear: 70, az: 140, name: 'Burj Al Arab', landmark: /Burj Al Arab/ },
 ];
-/** Local places with their own fixed points. `big` ones (hills, parks) are easier to hit. */
+/** Santa's hiding places: hollows with hills around them, a good flight from the North Pole pin. Each round he is in one of them. */
+const HIDEOUTS = [[79.72145, -75.74365], [79.82669, -76.25635], [79.82669, -76], [79.67848, -75.88785], [79.71573, -76.28839], [79.75285, -75.51935], [79.8182, -76.44861], [79.67561, -76.3685]];
+export const santaSpot = start => { const [lat, lon] = HIDEOUTS[Math.floor((start || 0) / 7) % HIDEOUTS.length]; return { lat, lon }; };
+/** Local places with their own fixed points. `secret` ones have no beam or radar dot, and no label until you are close. `big` ones (hills, parks) are easier to hit. */
 export const LOCALS = [
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 9900 },
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
-  { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.753665, lon: -75.965668, pts: 1000000 },
+  { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.72145, lon: -75.74365, pts: 1000000, secret: true },
+  { id: 'local-rudolph', name: 'Rudolph', type: 'right on the shiny nose', lat: 79.753665, lon: -75.965668, pts: 5000 },
   { id: 'local-florabama', name: 'Flora-Bama', type: 'beach bar on the state line', lat: 30.28112, lon: -87.51802, pts: 5000 },
   { id: 'local-weirhill', name: 'Weir Hill', type: 'hill', lat: 42.6936, lon: -71.1042, pts: 420, big: true },
 ];

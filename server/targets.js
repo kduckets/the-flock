@@ -4,7 +4,7 @@ import path from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
-import { MODELS, LOCALS, apart } from '../public/js/citylist.js';
+import { MODELS, LOCALS, apart, santaSpot } from '../public/js/citylist.js';
 import { famePoints, ease, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach, DATA_CENTER } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
@@ -23,7 +23,7 @@ function centers(place, x = 0, z = 0, half = 5000) {
   for (let i = a - 1; i <= a + 1; i++) for (let j = o - 1; j <= o + 1; j++) for (const [id, name, la, lo, size] of CENTERS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo); if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: 'data center', unique: false, pts: DATA_CENTER, r: Math.max(landmarkReach(DATA_CENTER), Math.min(70, size * 0.9 / mpu)) }); }
   return out;
 }
-const locals = place => LOCALS.map(({ id, name, type, pts, lat, lon, big }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, r: landmarkReach(pts, big) }; });
+const locals = place => LOCALS.map(l => l.secret ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, r: landmarkReach(pts, big) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {
@@ -60,7 +60,7 @@ export class Targets {
   async square(place, [i, j]) {
     if (!i && !j) return this.landmarks(place);
     const c = toEarth(place, i * CELL, j * CELL); if (Math.abs(c.lat) > 84) return []; const half = CELL / 2;
-    return (await this.landmarks({ ...c, z: place.z ?? mapZoom(place.lat) })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= half).map(l => ({ ...l, x: l.x + i * CELL, z: l.z + j * CELL })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) > HOME);
+    return (await this.landmarks({ ...c, z: place.z ?? mapZoom(place.lat), start: place.start })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= half).map(l => ({ ...l, x: l.x + i * CELL, z: l.z + j * CELL })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) > HOME);
   }
   /** The town whose borders this point is really inside, or null. One lookup a second at most, as the map service asks. */
   async inside(place, x, z) {
@@ -77,7 +77,7 @@ export class Targets {
   }
   /** Landmarks around a destination. Popular places ship with the game; the rest are looked up once. */
   landmarks(place) {
-    const file = `${place.lat.toFixed(2)}_${place.lon.toFixed(2)}`, key = `${place.lat.toFixed(4)}_${place.lon.toFixed(4)}_${place.z ?? ''}`; let job = this.areas.get(key);
+    const file = `${place.lat.toFixed(2)}_${place.lon.toFixed(2)}`, key = `${place.lat.toFixed(4)}_${place.lon.toFixed(4)}_${place.z ?? ''}${place.lat > 79 ? '_' + santaSpot(place.start).lon + santaSpot(place.start).lat : ''}`; let job = this.areas.get(key);
     if (!job) {
       job = (async () => {
         for (const dir of [this.bundled, path.join(this.cache, 'landmarks')]) { try { return pickLandmarks(place, JSON.parse(await fs.readFile(path.join(dir, file + '.json'), 'utf8'))); } catch {} }
