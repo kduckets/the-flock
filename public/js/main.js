@@ -46,7 +46,8 @@ const resize = () => { W = innerWidth; H = innerHeight; post.size(W, H, sharp())
 addEventListener('resize', resize);
 /** Fit the picture to what this machine can draw. Level 0 changes nothing. */
 function fit(v = governor.now) { post.fit(v); if (!game) return; game.terrain.fit(v); game.clouds.share = v.clouds; if (game.city) { game.city.reach = v.reach; game.city.at = 0; } }
-const governor = new Governor(v => { fit(v); resize(); }, { fixed: { high: 0, light: 3 }[params.get('quality')], guess: guessLevel(renderer.getContext()), store: (() => { try { return localStorage; } catch { return null; } })() });
+let refit = null; // a new quality level waits for the start of the next frame: resizing wipes the canvas, so it must be drawn on again before anyone sees it
+const governor = new Governor(v => { refit = v; }, { fixed: { high: 0, light: 3 }[params.get('quality')], guess: guessLevel(renderer.getContext()), store: (() => { try { return localStorage; } catch { return null; } })() });
 
 const sunLamp = new THREE.DirectionalLight(), skyLamp = new THREE.HemisphereLight();
 function light(scene) { // keep the birds under the same light as the landscape
@@ -267,7 +268,7 @@ function begin(m) {
   for (const b of game.birds.values()) moveRemote(b, 0.016); flyer.flock = company(); if (flyer.flock.size === 1 && !flyer.flock.stray && flyer.flock.other) flyer.flock = { ...flyer.flock, lead: flyer.flock.other, onRoute: near2(game.path.at(flockTime()).pos, flyer.flock.other) }; // land beside your friends, wherever they are
   flyer.spawn(flockTime(), mySlot()); $('placeName').textContent = m.place.name; stage('fly'); micState(); roster(); sound.chime([440, 587, 740, 880], 0.08);
   const alone = !m.birds.length; alarm(`First to ${fmt(m.goal)} points wins!`, moved ? `Welcome to ${m.place.name}. A new round starts now.` : alone ? "You're flying solo. Go anywhere you like." : 'You joined the flock', 6500); moved = null; game.king = m.crown;
-  if (!touch) world.sharpen(); lobby.remove(turntable);
+  if (!touch) world.sharpen(renderer); lobby.remove(turntable);
 }
 const flockTime = () => (net.now() - game.place.start) / 1000;
 const ranks = () => [net.id, ...game.birds.keys()].sort();
@@ -309,9 +310,10 @@ function travel(co) {
 /** Switch to a freshly loaded map. Everything keeps its real position; only the numbers change. */
 function moveMap(w) {
   const g = game, old = world, d = new THREE.Vector3(w.off.x - old.off.x, 0, w.off.z - old.off.z), before = g.terrain; world = w;
-  g.terrain = new Terrain(renderer, w, w); g.scene.remove(before.group); g.scene.add(g.terrain.group); g.path = new FlockPath(w, g.route); g.flyer.shift(d, w, g.path); g.me.root.position.sub(d); g.clouds.shift(d.x, d.z, cloudBase(w));
+  g.terrain = new Terrain(renderer, w, w); if (governor.level) g.terrain.fit(governor.now); g.scene.remove(before.group); g.scene.add(g.terrain.group); g.path = new FlockPath(w, g.route); g.flyer.shift(d, w, g.path); g.me.root.position.sub(d); g.clouds.shift(d.x, d.z, cloudBase(w));
   for (const b of g.birds.values()) { b.base?.sub(d); b.root.position.sub(d); b.ribbons.shift(d); } g.ribbons.shift(d); g.specks.shift(d); g.arena.shift(d); g.poop.shift(d, w); g.city?.use(w); g.built = 1; g.targets.shift(w); camera.position.sub(d);
-  before.dispose(); old.dispose(); if (!touch) w.sharpen();
+  setTimeout(() => { before.dispose(); old.dispose(); }, 1500); // once the new land has been drawn: it shares the old one's compiled shaders
+  if (!touch) setTimeout(() => { if (world === w) w.sharpen(renderer); }, 400);
 }
 
 function addBird({ id, n, bird, muted, s, down, total }, keep) {
@@ -647,7 +649,7 @@ function lobbyFrame(dt, now) {
   lobbyClouds.update(camera.position); post.final.uniforms.uRush.value = 0; post.render(lobby, camera);
 }
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now; renderer.info.reset();
+  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now; renderer.info.reset(); if (refit) { const v = refit; refit = null; fit(v); resize(); }
   if (game && !picking) { camera.clearViewOffset(); flyFrame(dt, now); } else lobbyFrame(dt, now);
   if (document.hidden) governor.pause(); else governor.tick(raw, !!game?.city?.loading);
 }

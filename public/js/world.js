@@ -25,6 +25,14 @@ const photoTex = cv => {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 };
 
+const frameGone = () => new Promise(r => { requestAnimationFrame(r); setTimeout(r, 60); });
+/** Hand a big photo to the graphics card a strip per frame, so flying never waits for it. */
+async function feed(renderer, img, gone = () => false) {
+  const n = img.width, step = Math.ceil(n / 16), t = new THREE.DataTexture(null, n, n); t.source.dataReady = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; renderer.initTexture(t); t.generateMipmaps = false;
+  for (let y = 0; y < n; y += step) { await frameGone(); if (gone()) { t.dispose(); return null; } const c = new OffscreenCanvas(n, Math.min(step, n - y)); c.getContext('2d').drawImage(img, 0, -y); const bit = c.transferToImageBitmap(), s = new THREE.Texture(bit); /* Firefox uploads the wrong rows from a cropped ImageBitmap */ s.flipY = false; s.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = y + step >= n; renderer.copyTextureToTexture(s, t, null, new THREE.Vector2(0, y)); s.dispose(); bit.close(); }
+  await frameGone(); return t;
+}
+
 /** Load the land around `off`, a whole number of tiles from where the flock first set off. */
 export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
   const { mx, my } = toMerc(place, off.x, off.z), z = place.z ?? mapZoom(place.lat), lat = latOf(my), where = { mx, my, z };
@@ -64,11 +72,11 @@ export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
     /** The highest thing here: land, water or a roof. */
     surface(x, zz) { const h = land(x, zz); return this.roof ? Math.max(h, this.roof(x, zz)) : h; },
     /** Swap in sharper satellite imagery once the player is already flying. */
-    async sharpen() {
-      try { const old = uniforms.uP0.value, img = await ask('sharp', where); if (this.gone) return img.close(); uniforms.uP0.value = photoTex(img); old.dispose(); old.image.close(); } catch {}
+    async sharpen(renderer) {
+      try { const old = uniforms.uP0.value, img = await ask('sharp', where); if (this.gone) return img.close(); let t; try { t = await feed(renderer, img, () => this.gone); if (t) img.close(); } catch { t = photoTex(img); } if (!t) return img.close(); if (this.gone) return t.dispose(); uniforms.uP0.value = t; old.dispose(); old.image.close?.(); } catch (e) { console.warn('photo', e.message); }
     },
     /** Hand the new textures to the graphics card one per frame, so the switch itself is instant. */
-    async warm(renderer) { for (const u of Object.values(uniforms)) if (u.value?.isTexture) { renderer.initTexture(u.value); await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 60); }); } },
+    async warm(renderer) { for (const k of ['uP0', 'uP1']) { const old = uniforms[k].value; try { uniforms[k].value = await feed(renderer, old.image); old.dispose(); old.image.close?.(); } catch { renderer.initTexture(old); } } for (const u of Object.values(uniforms)) if (u.value?.isTexture && u !== uniforms.uP0 && u !== uniforms.uP1) { renderer.initTexture(u.value); await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 60); }); } },
     dispose() { this.gone = true; for (const u of Object.values(uniforms)) { u.value?.dispose?.(); u.value?.image?.close?.(); } },
   };
 }

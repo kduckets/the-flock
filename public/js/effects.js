@@ -12,7 +12,7 @@ export class Ribbons {
     this.scene = scene; this.trails = [0, 1].map(() => {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LEN * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(LEN * 2), 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(LEN * 2), 1).setUsage(THREE.DynamicDrawUsage));
       const i = []; for (let k = 0; k < LEN - 1; k++) i.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2); g.setIndex(i);
-      const m = new THREE.Mesh(g, Ribbons.mat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: AIR, vertexShader: 'attribute float alpha, glow; varying float vA, vG; void main(){ vA = alpha; vG = glow; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vA, vG; uniform vec3 uSunCol, uAmb; void main(){ vec3 hot = mix(vec3(3.2, .7, .05), vec3(4.2, 2.3, .35), vG); gl_FragColor = vec4(mix(uSunCol * .45 + uAmb * .7 + .1, hot, smoothstep(0., .35, vG)), vA); }' }));
+      const m = new THREE.Mesh(g, Ribbons.mat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: AIR, vertexShader: 'attribute float alpha, glow; varying float vA, vG; varying vec3 vP; void main(){ vA = alpha; vG = glow; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vA, vG; varying vec3 vP; uniform vec3 uSunCol, uAmb; void main(){ vec3 hot = mix(vec3(3.2, .7, .05), vec3(4.2, 2.3, .35), vG); gl_FragColor = vec4(mix(uSunCol * .45 + uAmb * .7 + .1, hot, smoothstep(0., .35, vG)), vA * smoothstep(3., 12., length(vP - cameraPosition))); }' }));
       m.frustumCulled = false; m.renderOrder = 6; scene.add(m); return { m, pts: [] };
     }); this.v = new THREE.Vector3(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3();
   }
@@ -30,7 +30,8 @@ export class Ribbons {
         const c = tr.pts[Math.min(k, tr.pts.length - 1)], n = tr.pts[Math.min(k + 1, tr.pts.length - 1)]; if (k < tr.pts.length) c.t += dt;
         this.a.copy(n.p).sub(c.p); this.b.copy(cam).sub(c.p); this.v.crossVectors(this.a, this.b).normalize().multiplyScalar(0.014 + c.t * 0.014 + Math.min(1, c.g * 1.6) * (0.07 + c.t * 0.05));
         P.setXYZ(k * 2, c.p.x + this.v.x, c.p.y + this.v.y, c.p.z + this.v.z); P.setXYZ(k * 2 + 1, c.p.x - this.v.x, c.p.y - this.v.y, c.p.z - this.v.z);
-        const fade = c.a * Math.max(0, 1 - k / (LEN - 2)) * Math.min(1, k / 3) * THREE.MathUtils.smoothstep(this.b.length(), 2.5, 8) * 0.8; G.setX(k * 2, c.g); G.setX(k * 2 + 1, c.g); A.setX(k * 2, fade); A.setX(k * 2 + 1, fade);
+        const fade = c.a * Math.max(0, 1 - k / (LEN - 2)) * Math.min(1, k / 3) * 0.8; // the shader fades it near the camera, pixel by pixel: a trail passing the lens must not flash
+        G.setX(k * 2, c.g); G.setX(k * 2 + 1, c.g); A.setX(k * 2, fade); A.setX(k * 2 + 1, fade);
       } P.needsUpdate = A.needsUpdate = G.needsUpdate = true; tr.m.visible = tr.pts.some(x => x.a > 0.01);
     });
   }
@@ -54,7 +55,7 @@ export class Specks { // spray and loose feathers
 
 /** Draws the scene multisampled, then hands one resolved copy to the rest of the chain. */
 class ScenePass extends Pass {
-  constructor() { super(); this.needsSwap = false; this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: this.rt.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, v); }' })); }
+  constructor() { super(); this.needsSwap = false; this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: this.rt.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ vec4 c = texture2D(t, v); gl_FragColor = c.r + c.g + c.b < 1e4 && c.r + c.g + c.b > -1. ? c : vec4(0., 0., 0., 1.); }' })); } // one broken pixel would otherwise spread through the glow and flash
   setSize(w, h) { this.rt.setSize(w, h); }
   render(r, _, read) { r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.camera); r.setRenderTarget(read); this.quad.render(r); }
 }

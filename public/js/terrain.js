@@ -5,6 +5,7 @@ import { AIR, AIR_GLSL } from './sky.js';
 
 const LEAF = 192, GRID = 32, RANGE = 2.6, MAX = 700;
 
+const CELLS = {}; // tree layouts, nearest first: always the same, so worked out once
 export class Terrain {
   constructor(renderer, world, place) {
     this.renderer = renderer; this.world = world; this.group = new THREE.Group();
@@ -120,7 +121,7 @@ export class Terrain {
     for (let p of parts) { if (p.index) p = p.toNonIndexed(); pos.push(...p.attributes.position.array); nor.push(...p.attributes.normal.array); }
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    const at = Array.from({ length: n * n }, (_, i) => [i % n - n / 2, (i / n | 0) - n / 2]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b)), cell = new Float32Array(at.flat()); // nearest first, so distant ones can be left out
+    const { at, cell } = CELLS[n] ||= (() => { const at = Array.from({ length: n * n }, (_, i) => [i % n - n / 2, (i / n | 0) - n / 2]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); return { at, cell: new Float32Array(at.flat()) }; })(); // nearest first, so distant ones can be left out
     g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 2)); g.userData.count = k => { const r = Math.min(span * sp / 2 * k, to) / sp + 1.5; let c = at.findIndex(a => Math.hypot(...a) > r); return c < 0 ? n * n : c; }; g.instanceCount = g.userData.count(1);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
