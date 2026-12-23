@@ -1,11 +1,11 @@
 // Works out what is really at a point on the map. Landmarks come from Wikidata, everything else from OpenStreetMap.
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
 import { MODELS, LOCALS, apart } from '../public/js/citylist.js';
-import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach } from '../public/js/scoring.js';
+import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach, DATA_CENTER } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
 const YES = /statue|sculpture|monument|building|skyscraper|tower|bridge|church|cathedral|basilica|chapel|mosque|temple|synagogue|abbey|monastery|museum|castle|fort|palace|stadium|arena|ballpark|lighthouse|windmill|volcano|mountain|summit|peak|butte|canyon|island|lake|glacier|waterfall|fjord|beach|cave|park|zoo|garden|aquarium|amusement|airport|aerodrome|railway station|metro station|dam|ruins|archaeological|square|hotel|library|opera|theat|shipwreck|observatory|trail|aerial tram|cable car|pier|market|lodge|cabin|landform|plateau|valley|tree|roller coaster|ferris|fountain|gate|arch|tunnel|house|villa|mansion|racetrack|circuit|museum ship|studio|power station|prison|rock formation|viewpoint/i;
@@ -15,6 +15,14 @@ const BIG = /mountain|volcano|summit|peak|canyon|island|lake|glacier|park|airpor
 
 const HOME = 5000, CELL = 6000; // the area around the starting point, and the squares beyond it
 
+// Real data centers, sorted into one-degree squares so only nearby ones are ever looked at. scripts/datacenters.mjs refreshes the list.
+const CENTERS = new Map(); try { for (const d of JSON.parse(readFileSync(new URL('../data/datacenters.json', import.meta.url), 'utf8'))) { const k = Math.floor(d[2]) + ',' + Math.floor(d[3]); CENTERS.has(k) ? CENTERS.get(k).push(d) : CENTERS.set(k, [d]); } } catch (e) { console.warn('data centers', e.message); }
+/** Data centers within `half` units of (x, z). Anywhere on the building counts. */
+function centers(place, x = 0, z = 0, half = 5000) {
+  const { lat, lon } = toEarth(place, x, z), a = Math.floor(lat), o = Math.floor(lon), mpu = metres(place.lat, place.z), out = [];
+  for (let i = a - 1; i <= a + 1; i++) for (let j = o - 1; j <= o + 1; j++) for (const [id, name, la, lo, size] of CENTERS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo); if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: 'data center', unique: false, pts: DATA_CENTER, r: Math.max(landmarkReach(DATA_CENTER), Math.min(70, size * 0.9 / mpu)) }); }
+  return out;
+}
 const locals = place => LOCALS.map(({ id, name, type, pts, lat, lon, big }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, r: landmarkReach(pts, big) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
@@ -25,11 +33,11 @@ export function pickLandmarks(place, rows) {
     byId.set(id, { id, name: model?.name || name, x, z, links, type: types.split('|')[0], big: BIG.test(types), model, ...(model?.half ? { az: model.az, half: model.half / metres(place.lat, place.z) } : {}) });
   }
   const all = [...byId.values()].sort((a, b) => b.links - a.links), count = {}; for (const l of all) count[l.type] = (count[l.type] || 0) + 1;
-  const kept = locals(place).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= 5000);
+  const kept = [...locals(place).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= 5000), ...centers(place)], room = kept.length + 90;
   for (const l of all) {
     if (!l.model && kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 22)) continue; // one target per spot
     l.unique = count[l.type] === 1; l.pts = Math.round(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1) / 10) * 10; const solid = l.model || MODELS.find(m => { if (!m.base && !m.reach) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - l.x, p.z - l.z) < 14; }), wide = solid?.reach || solid?.base / 2 || 0; l.r = Math.max(landmarkReach(l.pts, l.big && !solid), wide / metres(place.lat, place.z)); // anywhere on a wide landmark is a hit
-    kept.push(l); if (kept.length >= 90) break;
+    kept.push(l); if (kept.length >= room) break;
   }
   return kept;
 }
@@ -99,7 +107,7 @@ export class Targets {
 
   /** What does (x, z) hit? `ground` is the surface the player's game saw. */
   async hit(place, x, z, ground, random = Math.random) {
-    const own = locals(place).filter(l => apart(l, x, z) < l.r); // known without asking anyone, however far the flock has flown
+    const own = [...locals(place), ...centers(place, x, z, 80)].filter(l => apart(l, x, z) < l.r); // known without asking anyone, however far the flock has flown
     const near = (own.length ? own : await Promise.race([this.square(place, this.squares(x, z)[0]), new Promise(r => setTimeout(r, 3000, []))])).map(l => ({ l, d: apart(l, x, z) })).filter(h => h.d < h.l.r).sort((a, b) => b.l.pts / (1 + b.d / 40) - a.l.pts / (1 + a.d / 40))[0];
     if (near) return { key: near.l.id, what: near.l.name, kind: 'landmark', pts: near.l.pts, unique: near.l.unique, type: near.l.type };
     let found = null, floor = GROUND[ground] ? ground : 'land', town = false;
