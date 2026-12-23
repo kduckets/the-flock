@@ -56,7 +56,7 @@ Drop one poop every 5 seconds. The server works out what is really at that spot 
 - **The crown:** whoever has the most points wears a crown, over any hat, until someone pulls ahead.
 - **Aim:** drops must land close to count, within about 45 to 100 m of a landmark (closer for the valuable ones) or anywhere on a wide one. See `landmarkReach` in `public/js/scoring.js`.
 - **The first pick:** whoever arrives first has 60 seconds to choose too. A spot they have tapped counts; otherwise the flock goes to one of the pins at random.
-- **Gathering:** a new game takes off 30 seconds after the place is picked, so friends can get in. Everyone who is in can fly about together in a small lobby in the clouds. Whoever picked can press Start now. `GATHER_SECONDS=0 npm start` skips the wait.
+- **Gathering:** a new game takes off 30 seconds after the place is picked, so friends can get in. Everyone who is in can fly about together in a small lobby in the clouds. The same happens after a winner picks the next place. With nobody else around there is no wait. Whoever picked can press Start now. `GATHER_SECONDS=0 npm start` skips the wait.
 - **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
 
 All the numbers and jokes are in `public/js/scoring.js`.

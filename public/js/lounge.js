@@ -41,7 +41,7 @@ class Guest {
   follow(dt) { this.want.addScaledVector(this.vel, dt * 0.8); this.pos.addScaledVector(this.vel, dt).lerp(this.want, 1 - Math.exp(-dt * 8)); const k = 1 - Math.exp(-dt * 10), s = this.to; this.yaw = wrap(this.yaw + wrap(s[3] - this.yaw) * k); this.pitch = lerp(this.pitch, s[4], k); this.roll = lerp(this.roll, s[5], k); this.flap = s[6]; }
   draw(dt, eye) {
     const b = this.bird; b.root.position.copy(this.pos); b.root.rotation.set(this.pitch, this.yaw, this.roll); b.trick.apply(dt, b.root, this.yaw); this.call = Math.max(0, this.call - dt * 2.4);
-    b.animate(dt, { flap: this.flap, bank: this.roll, pitch: this.pitch, mouth: Math.sin(Math.min(1, this.call) * Math.PI) }); this.ribbons.update(b, b.trick.power * 0.7, eye, dt);
+    b.animate(dt, { flap: this.flap, bank: this.roll, pitch: this.pitch, mouth: Math.max((this.talk || 0) * 1.3, Math.sin(Math.min(1, this.call) * Math.PI)) }); this.ribbons.update(b, b.trick.power * 0.7, eye, dt);
   }
   leave(scene) { scene.remove(this.bird.root); this.ribbons.dispose(); this.el?.remove(); }
 }
@@ -54,10 +54,14 @@ export class Lounge {
   }
   /** Who is in: `[{ id, bird }]`, in the order they joined. */
   crew(list, me) {
-    this.id = me; list.forEach(({ id, bird }, i) => {
-      if (id === me || this.guests.has(id)) return; const g = new Guest(this.scene, bird, i); g.el = document.createElement('div'); g.el.className = 'tag'; g.el.append(document.createElement('span')); g.el.firstChild.textContent = bird.name; this.tags.append(g.el); this.guests.set(id, g);
+    this.id = me; list.forEach(({ id, bird, muted }, i) => {
+      if (id === me) return; const old = this.guests.get(id); if (old) { old.muted = muted; return; } const g = new Guest(this.scene, bird, i); g.el = document.createElement('div'); g.el.className = 'tag'; g.el.append(document.createElement('span')); g.el.firstChild.textContent = bird.name; this.tags.append(g.el); g.muted = muted; this.guests.set(id, g);
     });
     for (const [id, g] of this.guests) if (!list.some(o => o.id === id)) { g.leave(this.scene); this.guests.delete(id); }
+  }
+  /** Beaks move and names light up with whoever is talking. */
+  voices(voice, camera) {
+    this.me.talk = voice.level; for (const [id, g] of this.guests) { g.talk = g.muted ? 0 : voice.peers.get(id)?.level || 0; g.el.classList.toggle('talk', g.talk > 0.12); const v = this.v.copy(g.pos).applyMatrix4(camera.matrixWorldInverse), d = v.length(); voice.place(id, d, d > 0.1 ? clamp(v.x / d, -1, 1) * 0.7 : 0); }
   }
   hear(m) {
     if (m.b) for (const [id, s] of Object.entries(m.b)) this.guests.get(id)?.hear(s, this.t);

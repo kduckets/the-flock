@@ -187,3 +187,5 @@ body:not(.caged) #hud:has(#radar.show) #help { opacity: 0; }
 .lounge .wait { justify-content: flex-start; padding-top: clamp(16px, 4vh, 40px); } .lounge .wait h2 { font-size: clamp(28px, 3.4vw, 46px); margin-bottom: 6px; } .lounge .wait .bar { display: none; } .lounge[data-stage=wait] #tags { display: block; }
 .lounge #waitLeft { margin-top: 6px; } .lounge #waitBtns { position: fixed; left: 0; right: 0; bottom: max(20px, env(safe-area-inset-bottom)); flex-direction: row-reverse; justify-content: center; gap: 12px; } .lounge #waitBtns button { margin: 0; }
 @media (max-height: 480px) { .lounge .wait h2 { font-size: 24px; margin: 0; } .lounge .wait p, .lounge #waitLeft { font-size: 15px; margin: 2px 0 0; } }
+#waitMic { display: none; } .lounge #waitMic { display: block; min-width: 92px; box-shadow: inset 0 0 0 calc(var(--v, 0) * 5px) var(--sun); } #waitMic.off { opacity: .75; }
+@media (max-width: 480px) { .lounge #waitBtns { gap: 8px; } .lounge #waitBtns button { padding-left: 14px; padding-right: 14px; white-space: nowrap; } .lounge #waitMic { min-width: 80px; } }
