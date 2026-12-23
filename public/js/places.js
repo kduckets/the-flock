@@ -6,6 +6,8 @@ export const PLACES = [
   { name: 'North Andover', town: true, lat: 42.69, lon: -71.124, pin: [48.3, -71.5], note: "Home of Harrison's Roast Beef" },
   { name: 'Huntsville', town: true, lat: 34.718, lon: -86.63, note: 'Rocket City, Alabama' },
   { name: 'Orange Beach', town: true, lat: 30.303, lon: -87.588, pin: [29.4, -88], note: 'White sand and the Flora-Bama' },
+  { name: 'Salt Lake City', town: true, lat: 40.776, lon: -111.905, note: 'Temple spires under the Wasatch' },
+  { name: 'British Columbia', lat: 49.306, lon: -123.14, note: 'Vancouver, between the mountains and the sea' },
   { name: 'New York Harbor', lat: 40.695, lon: -74.03, note: 'The Statue of Liberty is worth a fortune' },
   { name: 'Nā Pali Coast', lat: 22.15, lon: -159.62, note: 'Green cliffs over the Pacific' },
   { name: 'Torres del Paine', lat: -50.98, lon: -73.02, note: 'Patagonian spires and lakes' },
