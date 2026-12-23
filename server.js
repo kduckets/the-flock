@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
 import { HAZARDS, FIRST, GAP, DOWN, RIVALS, VEER, veerTo } from './public/js/hazardlist.js';
-import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts } from './public/js/beastlist.js';
+import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts, drawKinds } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { Battles } from './server/battles.js';
 import { Allies } from './server/allies.js';
@@ -299,13 +299,13 @@ const beastEvery = Number(process.env.BEAST_SECONDS) || 0, soon = ([a, b]) => (b
 setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
     if (f.over) continue; const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.beastAt = null; continue; } const clock = flockClock(f); f.beasts = (f.beasts || []).filter(b => clock - b.at < STAY);
-    f.beastAt ||= now + soon(BEAST_FIRST); if (now < f.beastAt) continue; f.beastAt = now + 8000; const who = up[crypto.randomInt(up.length)]; if (f.beasts.filter(b => Math.hypot(b.x - who.last[1], b.z - who.last[3]) < 3000).length >= MOST) continue;
-    const kinds = Object.keys(BEASTS).filter(k => !(f.seen || []).includes(k)).map(k => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map(k => k[1]); f.sight = { n: crypto.randomInt(1e9), id: who.id, kinds }; send(who, { t: 'sight', n: f.sight.n, kinds });
+    f.beastAt ||= now + soon(BEAST_FIRST); if (now < f.beastAt) continue; f.beastAt = now + (beastEvery || 20) * 1000; const who = up[crypto.randomInt(up.length)]; if (f.beasts.filter(b => Math.hypot(b.x - who.last[1], b.z - who.last[3]) < 3000).length >= MOST) continue;
+    const kinds = drawKinds(f.seen || []); f.sight = { n: crypto.randomInt(1e9), id: who.id, kinds }; send(who, { t: 'sight', n: f.sight.n, kinds }); // if none of these suits the land or water here, nothing turns up this time
   }
 }, 1000);
 function sighted(f, me, m) {
   const s = f.sight; if (!s || s.n !== m.n || s.id !== me.id || !me.last || !s.kinds.includes(m.kind) || !Number.isFinite(m.x) || !Number.isFinite(m.z) || Math.hypot(m.x - me.last[1], m.z - me.last[3]) > 2000) return;
-  f.sight = null; f.beastAt = Date.now() + soon(BEAST_GAP); f.seen = [m.kind, ...(f.seen || [])].slice(0, 3); const b = { id: s.n, kind: m.kind, x: m.x, z: m.z, at: flockClock(f), seed: crypto.randomInt(1e6) }; (f.beasts ||= []).push(b); cast(f, { t: 'beast', b });
+  f.sight = null; f.beastAt = Date.now() + soon(BEAST_GAP); f.seen = [m.kind]; const b = { id: s.n, kind: m.kind, x: m.x, z: m.z, at: flockClock(f), seed: crypto.randomInt(1e6) }; (f.beasts ||= []).push(b); cast(f, { t: 'beast', b });
 }
 /** The creature a drop landed on, if any. It is gone from then on, so only the first hit counts. */
 function strike(f, x, z) {

@@ -10,12 +10,17 @@ export const BEASTS = {
   yeti: { name: 'Yeti', what: 'a yeti', pts: 4500, note: 'Abominable aim. Well done', cry: 'Rrraugh!', roam: 12, pace: 0.2 },
   jackalope: { name: 'Jackalope', what: 'a jackalope', pts: 3500, note: 'Small, fast and now furious', cry: 'Eep!', roam: 15, pace: 0.3 },
   unicorn: { name: 'Unicorn', what: 'a unicorn', pts: 5000, note: 'Its horn did not help', cry: 'Neigh!', roam: 15, pace: 0.24 },
+  chupacabra: { name: 'Chupacabra', what: 'a chupacabra', pts: 5500, note: 'The goats send their thanks', cry: 'Skreeee!', roam: 14, pace: 0.26 },
   clyde: { name: 'Clyde', what: 'Clyde', pts: 6500, note: 'He was having such a nice day', cry: 'Hey! Not again!', roam: 9, pace: 0.2 },
   dragon: { name: 'Dragon', what: 'a dragon', pts: 9000, note: 'You should probably leave', cry: 'ROAR!', roam: 5, pace: 0.16 },
   suzy: { name: 'Suzy', what: 'Suzy the giant black cat', pts: 7000, note: 'She will remember this', cry: 'MEOW!', roam: 14, pace: 0.16, big: 1.8, reach: 17 },
   nessie: { name: 'Loch Ness Monster', what: 'the Loch Ness Monster', pts: 7500, note: 'Finally, some proof', cry: 'Blub!', roam: 18, pace: 0.15, water: true },
   kraken: { name: 'Kraken', what: 'the Kraken', pts: 8000, note: 'Eight arms and not one umbrella', cry: 'Glorp!', roam: 6, pace: 0.15, water: true },
 };
+/** Which creatures to look for next, best first. The more one is worth, the less often it comes up: twice the points, a quarter as likely. */
+export function drawKinds(seen = [], n = 3) {
+  return Object.keys(BEASTS).filter(k => !seen.includes(k)).map(k => [Math.random() ** (BEASTS[k].pts / 1000) ** 2, k]).sort((a, b) => b[0] - a[0]).slice(0, n).map(k => k[1]);
+}
 /** Where a creature is at a moment on the flock's clock, in the flock's coordinates: a lazy figure of eight. */
 export function whereabouts(b, clock) {
   const { roam, pace } = BEASTS[b.kind], a = (clock - b.at) * pace + b.seed % 628 / 100; return { x: b.x + Math.sin(a) * roam, z: b.z + Math.sin(a * 2) * roam * 0.5 };
