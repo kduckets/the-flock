@@ -180,9 +180,9 @@ const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.read
 const timeLeft = f => { const id = chooser(f)?.id; if (!id) { f.turn = null; return null; } if (f.turn?.id !== id) f.turn = { id, at: Date.now() }; return (f.turn.at + PATIENCE - Date.now()) / 1000; };
 /** Set off for the first place of a game. `teams`: whole-flock cage matches instead of one on one. `lucky`: nobody picked in time. */
 function start(f, place, teams, lucky) { const p = cleanPlace(place); if (!p) return; f.by = chooser(f)?.id; f.opens = Date.now() + GATHER; f.place = { ...p, start: Date.now(), teams, lucky }; targets.landmarks(p); pushLobby(f); }
-const GATHER = Number(process.env.GATHER_SECONDS ?? 20) * 1000; // a new game waits this long before taking off, so friends can get in
+const GATHER = Number(process.env.GATHER_SECONDS ?? 30) * 1000; // a new game waits this long before taking off, so friends can get in
 const lobby = f => ({
-  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null, left: timeLeft(f), by: f.by, opens: f.place ? Math.max(0, (f.opens || 0) - Date.now()) / 1000 : 0, crew: [...f.clients.values()].filter(c => c.ready && !c.flying).map(c => c.bird.name),
+  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null, left: timeLeft(f), by: f.by, opens: f.place ? Math.max(0, (f.opens || 0) - Date.now()) / 1000 : 0, crew: [...f.clients.values()].filter(c => c.ready && !c.flying).sort((a, b) => a.ready - b.ready).map(c => c.bird.name),
   flying: [...f.clients.values()].filter(c => c.flying).map(c => c.bird.name),
 });
 const pushLobby = f => cast(f, lobby(f));
