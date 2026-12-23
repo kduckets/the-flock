@@ -5,7 +5,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
 import { MODELS, LOCALS, apart } from '../public/js/citylist.js';
-import { famePoints, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach, DATA_CENTER } from '../public/js/scoring.js';
+import { famePoints, ease, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach, DATA_CENTER } from '../public/js/scoring.js';
 
 const UA = { 'User-Agent': 'TheFlockGame/1.0 (multiplayer browser game with server-side cache)' };
 const YES = /statue|sculpture|monument|building|skyscraper|tower|bridge|church|cathedral|basilica|chapel|mosque|temple|synagogue|abbey|monastery|museum|castle|fort|palace|stadium|arena|ballpark|lighthouse|windmill|volcano|mountain|summit|peak|butte|canyon|island|lake|glacier|waterfall|fjord|beach|cave|park|zoo|garden|aquarium|amusement|airport|aerodrome|railway station|metro station|dam|ruins|archaeological|square|hotel|library|opera|theat|shipwreck|observatory|trail|aerial tram|cable car|pier|market|lodge|cabin|landform|plateau|valley|tree|roller coaster|ferris|fountain|gate|arch|tunnel|house|villa|mansion|racetrack|circuit|museum ship|studio|power station|prison|rock formation|viewpoint/i;
@@ -36,7 +36,7 @@ export function pickLandmarks(place, rows) {
   const kept = [...locals(place).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= 5000), ...centers(place)], room = kept.length + 90;
   for (const l of all) {
     if (!l.model && kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 22)) continue; // one target per spot
-    l.unique = count[l.type] === 1; l.pts = Math.round(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1) / 10) * 10; const solid = l.model || MODELS.find(m => { if (!m.base && !m.reach) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - l.x, p.z - l.z) < 14; }), wide = solid?.reach || solid?.base / 2 || 0; l.r = Math.max(landmarkReach(l.pts, l.big && !solid), wide / metres(place.lat, place.z)); // anywhere on a wide landmark is a hit
+    l.unique = count[l.type] === 1; l.pts = Math.round(ease(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1)) / 10) * 10; const solid = l.model || MODELS.find(m => { if (!m.base && !m.reach) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - l.x, p.z - l.z) < 14; }), wide = solid?.reach || solid?.base / 2 || 0; l.r = Math.max(landmarkReach(l.pts, l.big && !solid), wide / metres(place.lat, place.z)); // anywhere on a wide landmark is a hit
     kept.push(l); if (kept.length >= room) break;
   }
   return kept;
@@ -112,8 +112,8 @@ export class Targets {
     if (near) return { key: near.l.id, what: near.l.name, kind: 'landmark', pts: near.l.pts, unique: near.l.unique, type: near.l.type };
     let found = null, floor = GROUND[ground] ? ground : 'land', town = false;
     try { ({ found, floor, town } = await this.#ordinary(place, x, z, floor)); } catch (e) { console.warn('ordinary', e.message); }
-    if ((!found || found.pts < 130) && random() < FUNNY_CHANCE) {
-      const list = FUNNY[floor === 'sea' || floor === 'lake' || floor === 'river' ? 'water' : floor === 'snow' ? 'snow' : town ? 'town' : 'wild'], [what, pts] = list[Math.floor(random() * list.length)];
+    if ((!found || found.pts < 130) && random() < FUNNY_CHANCE) { // not one of the last few again
+      const list = FUNNY[floor === 'sea' || floor === 'lake' || floor === 'river' ? 'water' : floor === 'snow' ? 'snow' : town ? 'town' : 'wild'], fresh = list.filter(([w]) => !(this.lately ||= []).includes(w)), [what, pts] = fresh[Math.floor(random() * fresh.length)]; this.lately.push(what); if (this.lately.length > 6) this.lately.shift();
       return { what, kind: 'lucky', pts };
     }
     const m = toMerc(place, x, z); return found || { spot: [m.mx / m.k, m.my / m.k], what: GROUND[floor][1], kind: 'ground', pts: GROUND[floor][0] };

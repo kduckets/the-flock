@@ -17,7 +17,7 @@ import { groups } from './public/js/groups.js';
 import { City } from './server/city.js';
 import { CITY_ZOOM } from './public/js/citylist.js';
 import { toEarth } from './public/js/geo.js';
-import { GOAL, COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX } from './public/js/scoring.js';
+import { GOAL, COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX, worth } from './public/js/scoring.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -210,7 +210,7 @@ async function drop(flock, me, m) {
   if (bird || fighting) return; // hit a fighter on the way down, or came from one: only the fight counts
   if (scores.round(flock.name) !== round || flock.over) return; // that flight is over
   const h = strike(flock, m.hit[0], m.hit[2]) || found;
-  const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : Math.max(1, Math.round(h.pts * mult)); // lucky hits are people, not places, so they are never claimed
+  const owner = scores.claim(flock.name, me.pid, me.bird.name, h), pts = owner ? 0 : worth(h, mult); // lucky hits are people, not places, so they are never claimed
   const e = { what: h.what, kind: h.kind, type: h.type || undefined, base: h.pts, pts, mult, trick, unique: h.unique || undefined, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, place: me.where || place.name };
   const left = !owner && (h.key || h.spot) && me.bird.hat !== 'none' ? scores.hat(flock.name, { x: Math.round(m.hit[0] * 10) / 10, z: Math.round(m.hit[2] * 10) / 10, hat: me.bird.hat, color: me.bird.hatColor, mark: h.kind === 'landmark' ? h.key : undefined }) : undefined; // their hat stays on the spot
   const total = scores.add(flock.name, me.pid, me.bird, e); cast(flock, { t: 'splat', id: me.id, total, left, ...e, mark: h.kind === 'landmark' ? h.key : undefined, beast: h.beast, by: owner?.name || me.bird.name }); reached(flock, me, total);

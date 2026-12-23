@@ -39,13 +39,13 @@ Hitting another player with a flung poop starts a battle: one on one in a cage, 
 Drop one poop every 5 seconds. The server works out what is really at that spot on Earth and scores it.
 
 - **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
-- **Data centers** are worth 9,000 each, wherever they really are. `data/datacenters.json` lists every one OpenStreetMap knows; `node scripts/datacenters.mjs` refreshes it.
+- **Data centers** are worth 5,000 each, wherever they really are. `data/datacenters.json` lists every one OpenStreetMap knows; `node scripts/datacenters.mjs` refreshes it.
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
-- **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random.
+- **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random for 200 to 1,000, and never more, even with a trick.
 - **Creatures**, from Bigfoot to the Kraken, turn up nearby every minute or so and wander about: 3,500 to 9,000. So does a man called Clyde. They run off after the first hit, or after four minutes.
 - A **beef, heavy** floats by every few minutes. The first bird to fly into it eats it for 3,000 and a burst of speed. Timing is in `public/js/snacklist.js`; `SNACK_SECONDS=10 npm start` serves them fast.
 - **Buildings** are real OpenStreetMap footprints everywhere, with real heights where the map knows them and sensible guesses where it does not. Twenty-three landmarks are hand-made in `public/js/monuments.js` and `public/js/wonders.js`, from the Statue of Liberty to Tower Bridge; you can fly under the bridges and poop on their decks. Their positions are in `public/js/citylist.js`. Local colours and roofs are in `public/js/citylist.js`; add `?flat` to the address to compare without.
-- **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it.
+- **Tricks** multiply ×1.5 to ×4, plus ×0.5 for each trick chained before it. No single hit pays more than 9,900 (`HIT_MAX`), so nobody wins in one. The exception is Harrison's Roast Beef.
 - **First come, first served:** each spot pays out once per round, to whoever hits it first. After that it's worth nothing to anyone. Lucky hits are people, not places, so they always count.
 
 - **Slow machines:** the picture steps down (`public/js/governor.js`) only when frames measurably run late, and back up when there is room. Add `?quality=high` or `?quality=light` to the address to fix it.

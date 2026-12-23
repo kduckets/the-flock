@@ -12,7 +12,12 @@ export const TRICK_BONUS = {
 };
 export const CHAIN_BONUS = 0.5, CHAIN_MAX = 2; // extra per trick already landed in the same run
 
+export const HIT_MAX = 9900; // the most one hit can bring, tricks and all, so nobody wins in one. Only a target worth GOAL by itself (Harrison's) goes past it
+/** What a hit is worth once tricks are counted. */
+export const worth = (h, mult = 1) => { const p = Math.max(1, Math.round(h.pts * mult)); return h.kind === 'lucky' ? Math.min(LUCKY_MAX, p) : h.pts >= GOAL ? p : Math.min(HIT_MAX, p); };
 /** Fame is how many Wikipedia languages write about a landmark: the Statue of Liberty has about 160. */
+/** The very famous are eased off above 3,000, so the best of them come out around 8,500. */
+export const ease = pts => pts <= 3000 ? pts : 3000 + (pts - 3000) * 0.46;
 export const famePoints = links => Math.min(10000, Math.round((80 + 3 * links ** 1.55) / 10) * 10);
 
 // Ordinary things on the map: [points, what to call an unnamed one]. Keys are OpenMapTiles subclass, then class.
@@ -31,18 +36,23 @@ export const CHAINS = /mcdonald|burger king|subway|starbucks|kfc|dunkin|wendy|ta
 // What the ground is when nothing in particular was hit.
 export const GROUND = { sea: [5, 'open water'], lake: [15, 'a lake'], river: [20, 'a river'], snow: [20, 'fresh snow'], rock: [10, 'a rock'], wood: [12, 'a tree'], grass: [8, 'some grass'], farm: [15, 'a farm field'], road: [18, 'the road'], roof: [25, 'a rooftop'], sand: [25, 'the beach'], land: [8, 'the ground'] };
 
-// Rare and worth a lot.
+// Rare and silly: never more than LUCKY_MAX, tricks included. Each one has a scene in moments.js.
+export const LUCKY_MAX = 1000;
 export const FUNNY = {
-  town: [['Mr. Grady', 2000], ['a dad on the head', 1000], ['a wedding photo', 1500], ['a freshly washed convertible', 900], ["a businessman's phone, mid-call", 750], ['an ice cream cone, one lick in', 850], ['a street magician', 900], ["someone's clean laundry", 600], ['a parking warden', 950], ['a mime, who said nothing', 1100], ['a pigeon. Awkward.', 700], ['a man saying it is good luck', 777], ["a food critic's soup", 1200], ['a very expensive hat', 800], ['a live news reporter', 1300]],
-  wild: [['Mr. Grady', 2000], ['a hiker, mid-selfie', 850], ["a dad on the head. He's on holiday", 1000], ["a park ranger's hat", 800], ['a proposal, just as they said yes', 1500], ['a tent with the door open', 700], ["a birdwatcher's binoculars", 1200], ['a sandwich, briefly unattended', 650], ['a goat that did not react', 600], ['an influencer', 900], ['a meditation retreat', 950]],
-  water: [['a surprised dolphin', 1200], ["a fisherman's lunch", 800], ['a yacht owner in white trousers', 1100], ['a surfer, on the best wave of the day', 950], ['a paddleboarder', 700], ['a seagull. Professional courtesy.', 750], ['a cruise ship buffet', 1000]],
-  snow: [['Mr. Grady', 2000], ['a snowman, right in the carrot', 900], ['a skier at full speed', 1000], ["a mountaineer's flag", 1100], ['a mug of hot chocolate', 800]],
+  town: [['Mr. Grady', 1000], ['a dad on the head', 700], ['a wedding photo', 900], ['a freshly washed convertible', 500], ["a businessman's phone, mid-call", 450], ['an ice cream cone, one lick in', 400], ['a street magician', 550], ["someone's clean laundry", 300], ['a parking warden', 600], ['a mime, who said nothing', 650], ['a pigeon. Awkward.', 350], ['a man saying it is good luck', 777], ["a food critic's soup", 750], ['a very expensive hat', 450], ['a live news reporter', 850],
+    ['a hot dog cart', 350], ['a man asleep on a bench', 400], ['a chess player, one move from winning', 500], ['a living statue, who finally moved', 650], ["a busker's guitar case", 300], ['a birthday cake, candles lit', 800], ['a jogger, on for a personal best', 400], ['a pizza delivery', 350], ['a garden gnome, on holiday', 250]],
+  wild: [['Mr. Grady', 1000], ['a hiker, mid-selfie', 450], ["a dad on the head. He's on holiday", 700], ["a park ranger's hat", 400], ['a proposal, just as they said yes', 900], ['a tent with the door open', 350], ["a birdwatcher's binoculars", 700], ['a sandwich, briefly unattended', 300], ['a goat that did not react', 250], ['an influencer', 550], ['a meditation retreat', 600],
+    ['a picnic, just laid out', 450], ['a cow, who kept chewing', 250], ['a beekeeper', 500], ["a landscape painter's canvas", 650], ['a scarecrow', 200], ['a garden gnome, on holiday', 250]],
+  water: [['a surprised dolphin', 800], ["a fisherman's lunch", 350], ['a yacht owner in white trousers', 700], ['a surfer, on the best wave of the day', 600], ['a paddleboarder', 350], ['a seagull. Professional courtesy.', 300], ['a cruise ship buffet', 650],
+    ['a rubber duck', 200], ['a couple in a swan boat', 550], ['a scuba diver, just surfacing', 500], ['a message in a bottle', 750], ['a man on an inflatable flamingo', 450]],
+  snow: [['Mr. Grady', 1000], ['a snowman, right in the carrot', 450], ['a skier at full speed', 600], ["a mountaineer's flag", 700], ['a mug of hot chocolate', 350],
+    ['an igloo', 300], ['a snowboarder', 450], ['an ice fisherman', 550], ['a husky, mid-howl', 350]],
 };
-export const FUNNY_CHANCE = 0.22;
+export const FUNNY_CHANCE = 0.16;
 export const UNIQUE_BONUS = 1.5; // the only one around here
 /** How close a drop must land to count, in world units (about 5 metres each). The more it is worth, the closer. */
 const nearer = (pts, few, many, far, close) => far - (far - close) * Math.min(1, Math.max(0, Math.log(pts / few) / Math.log(many / few)));
-export const DATA_CENTER = 9000;  // any real data center
+export const DATA_CENTER = 5000;  // any real data center
 export const landmarkReach = (pts, big) => nearer(pts, 300, 10000, 14, 9) * (big ? 2.2 : 1); // big = mountains, lakes, parks
 export const thingReach = pts => nearer(pts, 20, 450, 8, 5.5);
 export const SPOT = 12;          // on plain ground, landing this close to an earlier splat counts as the same spot
