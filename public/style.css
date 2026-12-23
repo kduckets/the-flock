@@ -165,3 +165,6 @@ body:has(#battle.show) #toast { top: 122px; }
 #roster .bond, .tag.bond { --m: var(--bond); } #roster .traitor, .tag.traitor { --m: var(--cut); } #roster .bond.mine::before { color: var(--sun); } #roster .bond.theirs::before { opacity: .65; } #roster .traitor::before { color: #ff8a70; }
 .tag.bond span { color: var(--sun); } .tag.bond span::after, .tag.traitor span::after { margin-left: 7px; } .tag.traitor span::after { color: #ff8a70; }
 #lock.stab { color: #ff5a3c; } #lock.stab i { filter: drop-shadow(0 0 8px rgb(255 80 40 / .9)); }
+
+/* gathering before takeoff */
+#waitLeft { margin-top: 10px; font-size: 18px; font-variant-numeric: tabular-nums; } #waitGo { flex: none; margin-top: 24px; padding: 14px 34px; text-shadow: none; pointer-events: auto; } #waitGo[hidden] { display: none; } #waitGo + .quiet { margin-top: 12px; }

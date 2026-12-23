@@ -155,7 +155,8 @@ function podium() {
 /** Seconds left to pick before the turn passes to the next bird on the board. */
 setInterval(() => { // counting down to the first place of a game
   const left = !game && ready && !room.place && room.until ? Math.max(0, Math.ceil((room.until - performance.now()) / 1000)) : null, mine = room.chooser === net.id; if (left != null) late = true; const say = left == null ? '' : `${left} second${left === 1 ? '' : 's'} left to pick`;
-  if (!game) for (const [id, on] of [['pickLeft', mine], ['waitLeft', !mine]]) if ($(id).textContent !== (on ? say : '')) $(id).textContent = on ? say : ''; if (left === 0 && mine && !$('fly').disabled) $('fly').click(); // a spot already tapped counts
+  if (!game && room.place) { const g = gathering(), was = room.gathered; room.gathered = g; if (was && !g) route(); const v = g ? `Taking off in ${g} second${g === 1 ? '' : 's'}` : ''; if ($('waitLeft').textContent !== v) $('waitLeft').textContent = v; if (g && !ready) { $('who').textContent = `The flock takes off over ${room.place.name} in ${g} second${g === 1 ? '' : 's'}.`; $('next').textContent = `Join the flock (${g})`; } return; }
+  if (!game) for (const [id, on] of [['pickLeft', mine], ['waitLeft', !mine && !room.place]]) if ($(id).textContent !== (on ? say : '')) $(id).textContent = on ? say : ''; if (left === 0 && mine && !$('fly').disabled) $('fly').click(); // a spot already tapped counts
 }, 200);
 setInterval(() => { const o = game?.over, s = o?.shown && game.birds.size ? String(Math.max(0, Math.ceil((o.until - performance.now()) / 1000))) : ''; if (game) for (const id of ['winLeft', 'pickLeft']) { const e = $(id), v = id === 'pickLeft' && s ? `${s} seconds left to pick` : s; if (e.textContent !== v) e.textContent = v; } }, 200);
 function unpodium() { const o = game?.over; $('win').classList.remove('show'); document.body.classList.remove('over'); if (o?.champ) { game.scene.remove(o.champ.root); game.me.root.visible = true; } if (o) game.over = null; }
@@ -173,8 +174,8 @@ function route() { // decide which lobby screen fits the state of the flock
   if (room.place) prepare(room.place);
   if (game) return;
   if (!ready) return stage('design');
-  if (room.place) { $('waitTitle').textContent = room.place.name; $('waitText').textContent = moved ? `${moved}Everyone starts again on zero.` : room.place.lucky && late ? 'Time ran out, so the wind picked this one.' : 'Shaping the mountains and finding the wind…'; $('waitBack').style.display = 'none'; stage('wait'); return enter(); }
-  $('waitBar').parentNode.style.display = 'none'; $('waitBack').style.display = '';
+  if (room.place) { $('waitTitle').textContent = room.place.name; $('waitText').textContent = moved ? `${moved}Everyone starts again on zero.` : room.place.lucky && late ? 'Time ran out, so the wind picked this one.' : 'Shaping the mountains and finding the wind…'; const g = gathering(), crew = room.crew || []; if (g) $('waitText').textContent = `${room.place.lucky && late ? 'Time ran out, so the wind picked this one. ' : ''}${crew.length > 1 ? `${listed(crew)} are in` : 'Waiting for friends to join'}`; $('waitGo').hidden = !(g && room.by === net.id); $('waitBack').style.display = g ? '' : 'none'; stage('wait'); return enter(); }
+  $('waitBar').parentNode.style.display = 'none'; $('waitGo').hidden = true; $('waitBack').style.display = '';
   if (room.chooser === net.id) { $('teamsRow').hidden = false; if (globe.selected) $('fly').disabled = false; stage('choose'); }
   else { $('waitTitle').textContent = `${room.chooserName || 'Someone'} is choosing where to fly`; $('waitText').textContent = 'They got here first. You take off together as soon as they decide.'; stage('wait'); }
 }
@@ -183,10 +184,13 @@ function prepare(place, off) { // start loading as soon as the destination is kn
   loadKey = key; world = null; return loading = loadWorld(place, f => { $('waitBar').parentNode.style.display = ''; $('waitBar').style.transform = `scaleX(${f})`; }, off).then(w => { if (loadKey === key) world = w; return w; });
 }
 let whereAt = null; const snap = (x, z) => ({ x: Math.round(x / TILE) * TILE, z: Math.round(z / TILE) * TILE });
+const gathering = () => room.place && room.opensAt ? Math.max(0, Math.ceil((room.opensAt - performance.now()) / 1000)) : 0, listed = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
+$('waitGo').onclick = () => { $('waitGo').hidden = true; net.send({ t: 'go' }); };
 async function enter() {
   if (joining) return; joining = true;
   try {
-    await loading; const at = room.flying?.length ? await new Promise(r => { whereAt = r; net.send({ t: 'at' }); setTimeout(r, 2500, []); }) : [];
+    await loading; while (ready && room.place && gathering() > 0) await new Promise(r => setTimeout(r, 60)); // friends are still getting in
+    const at = room.flying?.length ? await new Promise(r => { whereAt = r; net.send({ t: 'at' }); setTimeout(r, 2500, []); }) : [];
     if (at.length && world) { const c = middle(groups(at).all[0]); if (Math.max(Math.abs(c.x - world.off.x), Math.abs(c.z - world.off.z)) > 4000) await prepare(room.place, snap(c.x, c.z)); } // they have wandered: load the land they are over now
     await new Promise(r => setTimeout(r, 60)); if (ready && room.place && world) net.send({ t: 'join', bird: look, token, k: world.k, start: room.place.start }); else { joining = false; if (ready && room.place && !game) setTimeout(route, 400); } }
   catch (e) { console.error(e); joining = false; loadKey = ''; $('waitTitle').textContent = 'The map would not load'; $('waitText').textContent = 'Check your connection. Trying again in a few seconds.'; setTimeout(route, 4000); }
@@ -195,7 +199,7 @@ async function enter() {
 function onMessage(m) {
   if (m.t === 'voice') return voice.hear(m.from, m.sound);
   if (m.t === 'hello') { told = null; voice.ice = m.ice; if (game) net.send({ t: 'join', bird: look, token, k: world.k, hidden: document.hidden, resume: { ...game.place, route: game.route } }); else if (ready) { joining = false; net.send({ t: 'ready', bird: look }); } }
-  else if (m.t === 'lobby') { room = m; room.until = m.left == null ? 0 : performance.now() + m.left * 1000; route(); if (game && m.place?.start === game.place.start) game.place = m.place; }
+  else if (m.t === 'lobby') { room = m; room.until = m.left == null ? 0 : performance.now() + m.left * 1000; room.opensAt = m.opens ? performance.now() + m.opens * 1000 : 0; route(); if (game && m.place?.start === game.place.start) game.place = m.place; }
   else if (m.t === 'moving') endFlight(m);
   else if (m.t === 'ended') ended();
   else if (m.t === 'gone' && !game) voice.drop(m.id);
