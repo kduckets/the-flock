@@ -23,6 +23,7 @@ export const MODELS = [
   { kind: 'cntower', lat: 43.64257, lon: -79.38708, clear: 45, az: 17, landmark: /^CN Tower/ },
   { kind: 'arch', reach: 100, lat: 38.62456, lon: -90.185, clear: 115, az: 17.6, landmark: /^Gateway Arch/ },
   { kind: 'fenway', reach: 85, lat: 42.3465, lon: -71.0972, clear: 118, az: 180, landmark: /^Fenway Park$/ },
+  { kind: 'santa', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
   { kind: 'harrisons', lat: 42.68003, lon: -71.12442, clear: 17, az: 240 },
   { kind: 'obelisk', lat: 38.88948, lon: -77.03524, clear: 25, az: 0, landmark: /^Washington Monument/ },
   { kind: 'sagrada', reach: 48, lat: 41.4036, lon: 2.17436, clear: 62, az: 135, name: 'Sagrada Família', landmark: /Sagrada Fam|Expiatory Church of the Holy Family/ },
@@ -33,6 +34,7 @@ export const MODELS = [
 export const LOCALS = [
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 9900 },
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
+  { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.753665, lon: -75.965668, pts: 1000000 },
   { id: 'local-florabama', name: 'Flora-Bama', type: 'beach bar on the state line', lat: 30.28112, lon: -87.51802, pts: 5000 },
   { id: 'local-weirhill', name: 'Weir Hill', type: 'hill', lat: 42.6936, lon: -71.1042, pts: 420, big: true },
 ];

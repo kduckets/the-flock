@@ -94,6 +94,7 @@ export class Terrain {
           vec3 bounce = uSunCol * alb * 0.07 * L.g;
           vec3 col = alb * (hemi * .82 + uSunCol * ndl * sunv * 0.62 + bounce);
           col += alb * uSunCol * snow * sunv * .10;
+          float Y = dot(col, vec3(.333)); if (Y > .62) col *= (.62 + .4 * (1. - exp(-(Y - .62) / .4))) / Y; // sunlit snow stays just under the level that glows and throws light shafts
           float wet = s.b * step(.5, 1.0 - m) + s.b * m;
           if (wet > 0.02) {
             vec2 wn = texture2D(uNoise, vP.xz / 60. + uTime * .012).gb + texture2D(uNoise, vP.zx / 34. - uTime * .015).gb - 1.0;

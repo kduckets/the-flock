@@ -26,4 +26,5 @@ export const PLACES = [
   { name: 'Pyramids of Giza', lat: 29.975, lon: 31.135, note: 'Four and a half thousand years old' },
   { name: 'Taj Mahal', lat: 27.172, lon: 78.042, note: 'White marble by the river' },
   { name: 'Milford Sound', lat: -44.62, lon: 167.88, note: 'Fjords and rainforest' },
+  { name: 'North Pole', lat: 79.75, lon: -76, pin: [85, -76], note: 'Snow, and someone in red' },
 ];

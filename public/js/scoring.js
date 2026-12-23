@@ -12,7 +12,7 @@ export const TRICK_BONUS = {
 };
 export const CHAIN_BONUS = 0.5, CHAIN_MAX = 2; // extra per trick already landed in the same run
 
-export const HIT_MAX = 9900; // the most one hit can bring, tricks and all, so nobody wins in one. Only a target worth GOAL by itself (Harrison's) goes past it
+export const HIT_MAX = 9900; // the most one hit can bring, tricks and all, so nobody wins in one. Only targets worth GOAL by themselves (Harrison's and Santa) go past it
 /** What a hit is worth once tricks are counted. */
 export const worth = (h, mult = 1) => { const p = Math.max(1, Math.round(h.pts * mult)); return h.kind === 'lucky' ? Math.min(LUCKY_MAX, p) : h.pts >= GOAL ? p : Math.min(HIT_MAX, p); };
 /** Fame is how many Wikipedia languages write about a landmark: the Statue of Liberty has about 160. */
