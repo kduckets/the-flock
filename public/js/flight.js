@@ -242,7 +242,7 @@ export class Flyer {
 }
 
 export class ChaseCam {
-  constructor(camera) { this.cam = camera; this.dir = new THREE.Vector3(0, 0, -1); this.zoom = 1; this.fov = 62; this.roll = 0; this.orbit = 0; this.shake = 0; this.bump = 0; this.up = 0; this.first = true; }
+  constructor(camera) { this.cam = camera; this.dir = new THREE.Vector3(0, 0, -1); this.zoom = 1; this.fov = 62; this.roll = 0; this.orbit = 0; this.shake = 0; this.jolt = 0; this.bump = 0; this.up = 0; this.first = true; }
   update(dt, f, world, aspect) {
     const tr = f.bird.trick; this.wide = (this.wide || 1) + ((tr.move ? tr.move.wide || 1.1 : 1) - (this.wide || 1)) * ease(3.5, dt); (this.follow ||= new THREE.Vector3()).lerp(tr.offset, ease(11, dt));
     const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.cage ? 0 : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.at && f.mode === 'fly') { fwd.y = -f.at[1] * 0.2; fwd.applyAxisAngle(THREE.Object3D.DEFAULT_UP, f.at[0] * 0.24); } else if (f.orbit && f.auto) fwd.lerp(f.orbit.pos.clone().sub(f.pos).normalize(), 0.88).normalize(); // circling, it watches the cage
@@ -253,6 +253,7 @@ export class ChaseCam {
     const cam = this.cam; cam.position.copy(f.pos).addScaledVector(dir, -d); cam.position.y += (1.75 - s * 0.4 + 3.4 * box) * this.zoom - this.bump;
     this.shake += ((f.speed > 105 ? (f.speed - 105) / 85 : 0) - this.shake) * ease(4, dt); const T = performance.now() / 1000;
     cam.position.x += Math.sin(T * 41) * 0.05 * this.shake; cam.position.y += Math.sin(T * 53 + 1) * 0.05 * this.shake;
+    if (this.jolt > 0.01) { this.jolt *= Math.exp(-dt * 7); cam.position.x += Math.sin(T * 67) * 0.3 * this.jolt; cam.position.y += Math.sin(T * 83 + 2) * 0.3 * this.jolt; } else this.jolt = 0; // a hit landing
     cam.position.y = Math.max(cam.position.y, world.land(cam.position.x, cam.position.z) + 1.4);
     if (world.roof && f.mode === 'down' && f.landed) { // narrow streets: look down from above instead
       const a = f.pos, b = cam.position; let shut = false; for (let i = 1; i <= 6; i++) if (world.roof(lerp(a.x, b.x, i / 5), lerp(a.z, b.z, i / 5)) > a.y + 1.5) shut = true; this.above = (this.above || 0) + ((shut ? 1 : 0) - (this.above || 0)) * ease(6, dt); b.lerp({ x: lerp(a.x, b.x, 0.12), y: a.y + 10, z: lerp(a.z, b.z, 0.12) }, this.above); }
@@ -261,6 +262,6 @@ export class ChaseCam {
     const o = this.follow; cam.position.y += o.y * 0.35; const near = Math.min(1, o.length() / 7) * 0.72; // the bigger the move, the more the camera watches the bird itself
     cam.lookAt(f.pos.clone().addScaledVector(dir, (14 + 28 * box) * (1 - (this.above || 0)))
       .add({ x: 0, y: -1.0, z: 0 }).lerp(f.pos.clone().add(o), near)); cam.rotateZ(this.roll);
-    const fov = 60 + (f.cage ? 8 : 0) + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const fov = 60 + (f.cage ? 8 : 0) + s * 30 + (aspect < 0.8 ? 12 : 0); this.fov += (fov - this.fov) * ease(3, dt); cam.fov = this.fov - 5 * Math.min(1, this.jolt); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
 }

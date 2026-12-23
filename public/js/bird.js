@@ -251,6 +251,8 @@ export class Bird {
     const H = this.sp.head, g = this.crown = new THREE.Group(); g.add(crownOn(this.hat, this.look.hat)); g.scale.setScalar(H); g.position.set(0, H * 0.62, H * 0.12); g.rotation.x = 0.12; this.head.add(g);
   }
   /** flap 0..1 effort, tuck 0..1, mouth 0..1, bank for tail steering. */
+  /** Knocked about by a hit; `out` sends it tumbling. */
+  hit(out = false) { this.reel = { t: 0, out, side: Math.random() < 0.5 ? -1 : 1 }; }
   animate(dt, { flap = 0.5, tuck = 0, mouth = 0, bank = 0, pitch = 0 } = {}) {
     const mv = this.trick.move; if (mv) { const p = Math.min(1, this.trick.power * 1.8); tuck = lerp(tuck, mv.tuck, p); flap = lerp(flap, 0.12, p); }
     this.pose = { flap, tuck, mouth, bank, pitch };
@@ -265,6 +267,7 @@ export class Bird {
     w.uFold.value = this.tuck * 0.92 + 0.34 * f * Math.max(0, Math.cos(p - 0.1)) ** 1.5 * (1 - this.tuck) + 0.02;
     w.uTwist.value = Math.cos(p) * -0.35 * f * (1 - this.tuck);
     this.body.position.y = -s * 0.085 * f * sp.size; this.body.rotation.x = Math.cos(p) * 0.03 * f;
+    if (this.reel) { const r = this.reel, L = r.out ? 1.15 : 0.7; r.t += dt; const u = Math.min(1, r.t / L), e = 1 - (1 - u) ** 3; this.body.rotation.z = r.side * (r.out ? Math.PI * 4 * e : Math.sin(u * 15) * 0.85 * (1 - u) ** 1.6); this.body.rotation.y = r.side * Math.sin(u * 11) * 0.4 * (1 - u); this.body.position.y -= Math.sin(u * Math.PI) * (r.out ? 0.9 : 0.35) * sp.size; if (u === 1) { this.body.rotation.z = this.body.rotation.y = 0; this.reel = null; } } // just been hit
     this.tail.rotation.z = clamp(-bank * 0.45, -0.5, 0.5); this.tail.rotation.x = clamp(-pitch * 0.35, -0.3, 0.3); this.tail.scale.x = lerp(1, 0.55, this.tuck) * (1 + Math.abs(bank) * 0.25);
     this.head.rotation.z = clamp(-bank * 0.55, -0.6, 0.6); this.head.rotation.y = clamp(-bank * 0.18, -0.3, 0.3);
     this.jaw.rotation.x = -this.mouth * 0.62; this.spin += dt * (6 + 30 * f);

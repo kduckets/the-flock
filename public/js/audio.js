@@ -16,7 +16,35 @@ export class Sound {
   /** Dip the music while anyone is speaking, then let it drift back. */
   duck(talking) { if (!this.ctx || talking === this.ducked) return; this.ducked = talking; this.music.gain.setTargetAtTime(talking ? MUSIC * 0.35 : MUSIC, this.ctx.currentTime, talking ? 0.35 : 1.6); }
   #env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
-  poop() { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(), m = c.createOscillator(), mg = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(75, t + 0.28); m.frequency.value = 34; mg.gain.value = 40; m.connect(mg).connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 520; this.#env(g, t, 0.02, 0.55, 0.3); o.connect(f).connect(g).connect(this.fx); o.start(t); m.start(t); o.stop(t + 0.4); m.stop(t + 0.4); const w = c.createOscillator(), wg = c.createGain(); w.frequency.setValueAtTime(1500, t + 0.3); w.frequency.exponentialRampToValueAtTime(420, t + 2.2); wg.gain.setValueAtTime(0.0001, t + 0.3); wg.gain.linearRampToValueAtTime(0.045, t + 0.5); wg.gain.exponentialRampToValueAtTime(0.0001, t + 2.2); w.connect(wg).connect(this.fx); w.start(t + 0.3); w.stop(t + 2.3); }
+  /** One swept tone: `line` is [[seconds, Hz], ...], loudest `a` seconds in, gone at the end. */
+  #sweep(t, line, peak, a, { type = 'sine', low = 0, pan = 0, hold = false } = {}) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(), end = line.at(-1)[0]; o.type = type; p.pan.value = pan; line.forEach(([at, hz], i) => i ? o.frequency.exponentialRampToValueAtTime(hz, t + at) : o.frequency.setValueAtTime(hz, t)); if (hold) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.linearRampToValueAtTime(peak * 0.45, t + end - 0.05); g.gain.linearRampToValueAtTime(0, t + end); } else this.#env(g, t, a, peak, end - a); // `hold` stays audible right to the end
+    if (low) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; o.connect(f).connect(g); } else o.connect(g); g.connect(p).connect(this.fx); o.start(t); o.stop(t + end + 0.05); return g;
+  }
+  /** Letting go. A tap (`charge` 0) is a short plop; a full hold is a deep thwoomp. The whistle follows the flight: up to the top of the arc (`peak`, 0 to 1 of the way) and down again, for as long as it is in the air (`time`). */
+  poop({ charge = 0, time = 1.4, peak = 0, flat = false, vol = 1, pan = 0 } = {}) {
+    const c = this.ctx; if (!c || vol < 0.03) return; const t = c.currentTime, q = charge, o = { pan };
+    this.#sweep(t, [[0, 230 - 90 * q], [0.055 + 0.05 * q, 640 - 170 * q], [0.1 + 0.08 * q, 520 - 150 * q]], (0.42 + 0.1 * q) * vol, 0.008, o); // the plop
+    this.#sweep(t, [[0, 175 - 25 * q], [0.09 + 0.14 * q, 58 - 14 * q], [0.16 + 0.3 * q, 40]], (0.38 + 0.42 * q) * vol, 0.006, o); // the weight behind it
+    if (q > 0.15) this.#sweep(t + 0.02, [[0, 120], [0.1, 330 + 120 * q], [0.2 + 0.16 * q, 150]], 0.2 * q * vol, 0.05, { type: 'sawtooth', low: 700, pan }); // air rushing out after it
+    const d = Math.min(3.2, Math.max(0.25, time)), at = t + 0.05, top = 760 + 520 * q, air = { pan, hold: true }; if (flat) return void this.#sweep(at, [[0, 620 + 200 * q], [d * 0.3, 980 + 260 * q], [d, 480]], 0.05 * vol, d * 0.25, air);
+    const up = Math.min(0.75, peak) * time; if (up > 0.12 && up < d - 0.15) this.#sweep(at, [[0, 430], [up, top], [d, 330]], (0.04 + 0.025 * q) * vol, up * 0.8, air); else this.#sweep(at, [[0, 1150], [d, 360]], 0.045 * vol, Math.min(0.25, d * 0.3), air);
+  }
+  /** Straining to throw further. Call every frame while holding, with null once let go; it fades by itself if the calls stop. */
+  wind(q) {
+    const c = this.ctx; if (!c || q == null && !this.winding) return; const t = c.currentTime;
+    if (!this.strain) { const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), w = c.createOscillator(), wg = c.createGain(), f = c.createBiquadFilter(); o.type = 'triangle'; o2.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = 0; w.connect(wg); wg.connect(o.frequency); wg.connect(o2.frequency); o.connect(f); o2.connect(f); f.connect(g).connect(this.fx); for (const x of [o, o2, w]) x.start(); this.strain = { o, o2, g, w, wg }; }
+    const { o, o2, g, w, wg } = this.strain; g.gain.cancelScheduledValues(t); this.winding = q != null; if (q == null) return void g.gain.setTargetAtTime(0, t, 0.012);
+    const hz = 120 * 2 ** (1.5 * q); o.frequency.setTargetAtTime(hz, t, 0.03); o2.frequency.setTargetAtTime(hz * 1.005, t, 0.03); w.frequency.setTargetAtTime(7 + 12 * q, t, 0.05); wg.gain.setTargetAtTime(hz * (0.02 + 0.05 * q), t, 0.05); g.gain.setTargetAtTime(0.05 + 0.07 * q, t, 0.04); g.gain.setTargetAtTime(0, t + 0.25, 0.04);
+  }
+  /** Poop meeting bird in a battle. `n` is how many that makes; the last one, `out`, is the big one. */
+  smack(n = 1, out = false, vol = 1, pan = 0) {
+    const c = this.ctx; if (!c || vol < 0.03) return; const t = c.currentTime, k = out ? 1 : 0.35 + 0.2 * n, o = { pan };
+    this.#sweep(t, [[0, 1500], [0.018, 420], [0.06, 170]], 0.5 * vol, 0.002, { type: 'triangle', pan }); // slap
+    this.#sweep(t, [[0, 240], [0.07, 90], [0.2 + 0.25 * k, 36]], (0.55 + 0.35 * k) * vol, 0.004, o); // thump
+    for (let i = 0; i < 3; i++) this.#sweep(t + 0.05 + i * 0.045, [[0, 380 - i * 70], [0.05, 160 - i * 25]], (0.24 - i * 0.05) * vol, 0.006, o); // wet bits
+    if (out) { this.#sweep(t + 0.09, [[0, 170], [0.9, 30]], 0.6 * vol, 0.03, o); this.#sweep(t + 0.12, [[0, 900], [0.75, 170]], 0.09 * vol, 0.05, { type: 'triangle', pan }); } // and down it goes
+  }
   splat(vol = 0.5, sea = false) { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.13); this.#env(g, t, 0.004, vol, 0.16); o.connect(g).connect(this.fx); o.start(t); o.stop(t + 0.3); }
   /** A soft, low thump. `deep` slows it down for something big landing far away. */
   bonk(vol = 0.5, deep = 1) { const c = this.ctx; if (!c || vol < 0.01) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(230 * deep, t); o.frequency.exponentialRampToValueAtTime(42 * deep + 12, t + 0.22 / deep); this.#env(g, t, 0.004, vol, 0.34 / deep); o.connect(g).connect(this.fx); o.start(t); o.stop(t + 0.5 / deep + 0.1); }
