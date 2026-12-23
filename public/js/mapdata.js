@@ -99,7 +99,7 @@ export async function buildMap({ mx, my, z, mpu, k }, tick) {
     s.sort((a, b) => a - b); k = Math.min(2.6, Math.max(1, 460 * mpu / Math.max(s[s.length * 0.985 | 0] - s[s.length * 0.03 | 0], 1))) / mpu;
   }
   const a = bake(h0, pc0, N0, INNER, k), b = bake(h1, pc1, N1, OUTER, k); let top = 0; for (let i = 0; i < a.out.length; i += 7) if (a.out[i] > top) top = a.out[i];
-  const small = (cv, n) => { const c = new OffscreenCanvas(n, n), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, n, n); g.globalCompositeOperation = 'color-dodge'; g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, n, n); return c.transferToImageBitmap(); }; // for the radar, brightened so it reads at a glance
-  return { a, b, k, top, m0: small(pc0, 1024), m1: small(pc1, 1024), p0: pc0.transferToImageBitmap(), p1: pc1.transferToImageBitmap() };
+  const small = (cv, n) => { const c = new OffscreenCanvas(n, n), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, n, n); g.globalCompositeOperation = 'color-dodge'; g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, n, n); const px = g.getImageData(0, 0, n, n), d = px.data; for (let i = 0; i < d.length; i += 4) d[i + 2] = Math.min(d[i + 2], d[i + 1] * 1.6 + 6); g.putImageData(px, 0, 0); /* open ocean comes as flat navy: match it to the rest of the sea */ return c.transferToImageBitmap(); }; // for the radar, brightened so it reads at a glance
+  return { a, b, k, top, m0: small(pc0, 1024), m1: small(pc1, 1536), p0: pc0.transferToImageBitmap(), p1: pc1.transferToImageBitmap() };
 }
 export const sharpPhoto = async ({ mx, my, z }) => (await mosaic('photo', z + 1, mx, my, 16, 4096)).transferToImageBitmap();

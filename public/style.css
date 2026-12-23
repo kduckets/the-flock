@@ -171,7 +171,7 @@ body:has(#battle.show) #toast { top: 122px; }
 
 /* radar */
 #radarBtn { padding: 6px 13px; border-radius: 13px; background: rgb(14 38 66 / .5); color: #fff; text-shadow: none; font-weight: 700; font-size: 15px; pointer-events: auto; } #radarBtn:hover { background: rgb(14 38 66 / .85); } #radarBtn[aria-pressed=true] { background: #fff; color: var(--ink); } #rebird, #radarBtn { display: inline-block; margin: 6px 6px 0 0; }
-#radar { display: none; left: 22px; bottom: 20px; width: 240px; height: 240px; border-radius: 50%; box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 6px 22px rgb(8 24 44 / .35); pointer-events: none; } #radar.show { display: block; } .caged #radar.show { display: none; } .caged #radarBtn { visibility: hidden; }
+#radar { display: none; left: 22px; bottom: 20px; width: 240px; height: 240px; border-radius: 50%; box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 6px 22px rgb(8 24 44 / .35); cursor: pointer; touch-action: manipulation; } #radar.show { display: block; } .caged #radar.show { display: none; } .caged #radarBtn { visibility: hidden; }
 body:not(.caged) #hud:has(#radar.show) #help { opacity: 0; }
 @media (max-width: 1180px) { #radar { bottom: 116px; width: 210px; height: 210px; } }
 @media (min-width: 761px) { body:not(.caged) #hud:has(#radar.show) #compass { visibility: hidden; } }
