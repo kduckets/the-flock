@@ -12,6 +12,7 @@ export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.
 export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
 const SLOW = 22; // how slow you get while holding the brake
 const FLIPS = 5, COAST = 10, COAST_SPEED = 165; // this many front flips in a row, for this many seconds of coasting this fast
+const DROP = [30, 260]; // how far you must dive for any turbo on the way up, and for the biggest one
 const DASH = 44; // sideways speed from a barrel roll
 const STRAFE = 40; // how fast you can dodge in a cage
 
@@ -114,7 +115,7 @@ export class Flyer {
   /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }, and `to`, the friends to head for when asked to go back. */
   update(dt, t, input, slot, others, flock) {
     this.flock = flock; this.home = flock.home ? { pos: flock.home } : null; this.dist = flock.home ? this.pos.distanceTo(flock.home) : 0;
-    this.safe = Math.max(0, (this.safe || 0) - dt); if (this.auto || this.cage) this.coast = 0; this.bird.coast = this.coast || 0;
+    this.safe = Math.max(0, (this.safe || 0) - dt); if (this.auto || this.cage) this.coast = 0; if (this.auto || this.cage || this.mode !== 'fly') this.dive = null; this.bird.coast = this.coast || 0;
     if (this.mode === 'gather') this.#gather(dt); else if (this.mode === 'down') this.#down(dt); else if (this.mode === 'return') this.#return(dt, t, slot);
     else {
       const active = input.x || input.y || input.flap || input.dive || input.slow;
@@ -125,7 +126,7 @@ export class Flyer {
     if (this.mode === 'fly' && !this.cage) this.#rise(dt); else this.hop = 0;
     if (this.mode !== 'down') this.#ground(dt);
     const b = this.bird; b.root.position.copy(this.pos); this.flare = (this.flare || 0) + ((input.slow && this.mode === 'fly' && !this.auto && this.speed > SLOW - 2 ? 0.2 + clamp((this.speed - SLOW) / 60, 0, 0.35) : 0) - (this.flare || 0)) * ease(5, dt); b.root.rotation.set(this.pitch + this.flare, this.yaw, this.roll); // leaning back on the air
-    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; this.flipAt = performance.now(); this.flips = (this.flips || 0) + 1; if (this.flips >= FLIPS && !this.cage) { this.flips = 0; this.auto = this.homing = false; this.idle = 0; this.coast = COAST; this.events.push('coast'); } if (this.cage || this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
+    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; this.flipAt = performance.now(); this.flips = (this.flips || 0) + 1; if (this.flips >= FLIPS && !this.cage) { this.flips = 0; this.auto = this.homing = false; this.idle = 0; this.coast = COAST; this.coastV = COAST_SPEED; this.events.push('coast'); } if (this.cage || this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
     if (!tr.kind) { if (tr.next) { const n = tr.next; tr.next = null; this.#begin(n); } else if (this.combo.length && (this.comboT -= dt) <= 0) this.combo = []; }
     b.animate(dt, { flap: this.flap, tuck: this.tuck, mouth: this.mouth || 0, bank: this.roll, pitch: this.pitch });
     if (b.beat && this.flap > 0.3) this.events.push('beat');
@@ -180,10 +181,15 @@ export class Flyer {
     const ceil = this.world.top + 720; if (this.pos.y > ceil) tp = Math.min(tp, -0.1 - (this.pos.y - ceil) / 300);
     const old = this.pitch; this.pitch += (tp - this.pitch) * ease(inp.dive ? 2.9 : 2.5, dt); this.g = (this.pitch - old) / Math.max(dt, 1e-3) * v / 60;
 
+    // Pull up out of a dive and the drop comes back as a turbo: the longer the dive, the bigger and longer the push.
+    if (this.pitch < -0.35) { this.dive ||= { top: this.pos.y, t: 0 }; this.dive.t = 0; } else if (this.dive) {
+      this.dive.t += dt; if (this.pitch > 0.1) { const p = clamp((this.dive.top - this.pos.y - DROP[0]) / (DROP[1] - DROP[0]), 0, 1), fell = this.dive.top - this.pos.y > DROP[0]; this.dive = null; if (fell && !inp.slow) { const secs = 2 + 5 * p; this.kick = Math.max(this.kick || 0, 18 + 62 * p); if (secs >= (this.coast || 0)) { this.coast = secs; this.coastV = 85 + 80 * p; } this.bird.boost = 1; this.turbo = p; this.events.push('turbo'); } }
+      else if (this.dive.t > 1.6) this.dive = null; // levelled off instead
+    }
     this.draft = 0; const f = forward(this.yaw, this.pitch);
     for (const o of others) { const dx = o.x - this.pos.x, dy = o.y - this.pos.y, dz = o.z - this.pos.z, d = Math.hypot(dx, dy, dz); if (d < 17 && d > 0.5 && (dx * f.x + dy * f.y + dz * f.z) / d > 0.25) this.draft = Math.max(this.draft, 1 - d / 17); }
     // Energy: height becomes speed, speed becomes height.
-    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); this.coast = Math.max(0, (this.coast || 0) - dt); const cruise = 47 + Math.max(rush * 58, ss(this.coast, 0, 2) * (COAST_SPEED - 47)) + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
+    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); this.coast = Math.max(0, (this.coast || 0) - dt); const cruise = 47 + Math.max(rush * 58, ss(this.coast, 0, 2) * ((this.coastV || COAST_SPEED) - 47)) + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
     let a = -Math.sin(this.pitch) * (this.pitch < 0 ? (inp.dive ? 66 : 42) : 30);
     a -= (v - cruise) * (v > cruise ? (inp.dive ? 0.10 : 0.17) : 0.55);
     if (inp.flap) a += 34 * (0.55 + 0.75 * Math.max(0, -Math.cos(this.bird.phase))) * clamp(1.5 - v / 105, 0, 1);

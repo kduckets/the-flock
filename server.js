@@ -404,7 +404,7 @@ wss.on('connection', (ws, req) => {
       case 'look': if (me.flying) { me.bird = cleanBird(m.bird); scores.rename(flock.name, me.pid, me.bird); cast(flock, { t: 'look', id: me.id, bird: me.bird }, me); } return; // changed their bird mid-flight
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) { cast(flock, { t: 'call', id: me.id }, me); allies.signal(flock, me, 'call'); } return;
-      case 'boost': { const side = /^roll/.test(me.trick?.k); if (me.flying && (side || me.trick?.k === 'frontflip') && Date.now() - me.trick.t < 4000) cast(flock, { t: 'boost', id: me.id, side: side || undefined, coast: !side && !!m.coast || undefined }, me); return; } // the golden trail of a burst of speed
+      case 'boost': { if (m.dive) { const now = Date.now(); if (me.flying && Number(m.dive) > 0 && now - (me.doveAt || 0) > 1000) { me.doveAt = now; cast(flock, { t: 'boost', id: me.id, coast: Math.min(7, Number(m.dive)) }, me); } return; } const side = /^roll/.test(me.trick?.k); if (me.flying && (side || me.trick?.k === 'frontflip') && Date.now() - me.trick.t < 4000) cast(flock, { t: 'boost', id: me.id, side: side || undefined, coast: !side && m.coast ? 10 : undefined }, me); return; } // the golden trail of a burst of speed
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();
         me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; battles.trick(me); cast(flock, { t: 'trick', id: me.id, k }, me); allies.signal(flock, me, k); return; }
       case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
