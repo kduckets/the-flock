@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
-import { HAZARDS, FIRST, GAP, DOWN, RIVALS, VEER, veerTo } from './public/js/hazardlist.js';
+import { HAZARDS, FIRST, GAP, DOWN, VEER, veerTo } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts, drawKinds } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
 import { Battles } from './server/battles.js';
@@ -201,7 +201,7 @@ async function fling(flock, me, m) {
   if (await battles.fling(flock, me, m)) lastDrop.set(me.pid, Date.now()); else send(me, { t: 'nopoop', wait: 0 });
 }
 /** The rival birds passing through right now, if `i` is one still flying. */
-const ravenUp = (flock, id, i) => { const h = flock.hazard, T = h && flockClock(flock) - h.at; return h?.kind === 'rivals' && h.id === id && Number.isInteger(i) && i >= 0 && i < RIVALS && !(h.fallen ||= []).includes(i) && T > -HAZARDS.rivals.before - 1 && T < HAZARDS.rivals.after + 1 ? h : null; };
+const ravenUp = (flock, id, i) => { const h = flock.hazard, T = h && flockClock(flock) - h.at; const k = HAZARDS[h?.kind]; return k?.pack && h.id === id && Number.isInteger(i) && i >= 0 && i < k.pack && !(h.fallen ||= []).includes(i) && T > -k.before - 1 && T < k.after + 1 ? h : null; };
 function ravenDown(flock, id, i, by) { const h = ravenUp(flock, id, i); if (h) { h.fallen.push(i); cast(flock, { t: 'ravendown', h: id, i, id: by }); } }
 /** Thrown at a rival bird. Everyone sees the same ones in the same place, so the thrower says where it will be. */
 function atRaven(flock, me, m) {

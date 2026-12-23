@@ -80,7 +80,7 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 
 ## Obstacles
 
-Every couple of minutes something crosses the flock's path: balloons, a helicopter, a plane, rival birds, a falling satellite or meteors. Everyone sees the same thing at the same moment.
+Every couple of minutes something crosses the flock's path: balloons, a helicopter, a plane, rival birds, a drone swarm, a falling satellite or meteors. Everyone sees the same thing at the same moment.
 
 - Getting hit means a crash landing and 20 seconds on the ground, then the wind carries you back to the flock.
 - A crash costs what the spot you land on is worth, but never takes you below zero.
