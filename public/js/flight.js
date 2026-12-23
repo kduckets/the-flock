@@ -11,6 +11,7 @@ export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.
 
 export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
 const SLOW = 22; // how slow you get while holding the brake
+const FLIPS = 5, COAST = 10, COAST_SPEED = 165; // this many front flips in a row, for this many seconds of coasting this fast
 const DASH = 44; // sideways speed from a barrel roll
 const STRAFE = 40; // how fast you can dodge in a cage
 
@@ -90,7 +91,7 @@ export class Flyer {
   }
   /** Knocked out of the sky. The clock keeps running even if the tab is in the background. */
   crash(seconds) {
-    this.bird.trick.stop(); this.rush = 0; this.combo = []; this.mode = 'down'; this.auto = this.homing = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
+    this.bird.trick.stop(); this.rush = this.coast = 0; this.combo = []; this.mode = 'down'; this.auto = this.homing = false; this.landed = false; this.crashed = true; this.upAt = performance.now() + seconds * 1000; this.warned = false; this.grace = GRACE;
     this.vel.multiplyScalar(0.55); this.vel.y = Math.max(this.vel.y, 4); this.spinX = 7 + Math.random() * 4; this.spinZ = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4); this.tumble = 0; this.flap = 0.5; this.lift = 0;
   }
   get downFor() { return this.mode === 'down' ? Math.max(0, (this.upAt - performance.now()) / 1000) : 0; }
@@ -108,12 +109,12 @@ export class Flyer {
   }
   /** Start a trick, or queue it if one is under way so moves flow into each other. */
   doTrick(kind) { if (!TRICKS[kind] || this.mode !== 'fly' || this.cage && TRICKS[kind].about) return; const tr = this.bird.trick; if (!tr.kind) this.#begin(kind); else if (tr.q > 0.35) tr.next = kind; }
-  #begin(kind) { this.bird.trick.start(kind); if (TRICKS[kind].about) { this.auto = this.homing = false; this.about = this.yaw; } this.idle = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
+  #begin(kind) { this.bird.trick.start(kind); if (TRICKS[kind].about) { this.auto = this.homing = false; this.about = this.yaw; } this.idle = 0; if (kind !== 'frontflip' || performance.now() - (this.flipAt || 0) > 2000) this.flips = 0; this.combo.push(kind); this.comboT = 1.1; this.speed = Math.min(190, this.speed + 6 + Math.min(this.combo.length, 5) * 2); this.events.push('trick'); }
 
   /** `flock` says who this bird is with: { size, stray, home, lead, onRoute, reachable }, and `to`, the friends to head for when asked to go back. */
   update(dt, t, input, slot, others, flock) {
     this.flock = flock; this.home = flock.home ? { pos: flock.home } : null; this.dist = flock.home ? this.pos.distanceTo(flock.home) : 0;
-    this.safe = Math.max(0, (this.safe || 0) - dt);
+    this.safe = Math.max(0, (this.safe || 0) - dt); if (this.auto || this.cage) this.coast = 0; this.bird.coast = this.coast || 0;
     if (this.mode === 'gather') this.#gather(dt); else if (this.mode === 'down') this.#down(dt); else if (this.mode === 'return') this.#return(dt, t, slot);
     else {
       const active = input.x || input.y || input.flap || input.dive || input.slow;
@@ -124,7 +125,7 @@ export class Flyer {
     if (this.mode === 'fly' && !this.cage) this.#rise(dt); else this.hop = 0;
     if (this.mode !== 'down') this.#ground(dt);
     const b = this.bird; b.root.position.copy(this.pos); this.flare = (this.flare || 0) + ((input.slow && this.mode === 'fly' && !this.auto && this.speed > SLOW - 2 ? 0.2 + clamp((this.speed - SLOW) / 60, 0, 0.35) : 0) - (this.flare || 0)) * ease(5, dt); b.root.rotation.set(this.pitch + this.flare, this.yaw, this.roll); // leaning back on the air
-    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; if (this.cage || this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
+    const tr = b.trick, did = tr.move; tr.apply(dt, b.root, this.yaw); if (did?.kick && !tr.kind && this.mode === 'fly') { this.kick = did.kick; this.flipAt = performance.now(); this.flips = (this.flips || 0) + 1; if (this.flips >= FLIPS && !this.cage) { this.flips = 0; this.auto = this.homing = false; this.idle = 0; this.coast = COAST; this.events.push('coast'); } if (this.cage || this.auto && !this.homing) this.kick = 0; else { b.boost = 1; this.events.push('boost'); } } // out of it with a burst of speed
     if (!tr.kind) { if (tr.next) { const n = tr.next; tr.next = null; this.#begin(n); } else if (this.combo.length && (this.comboT -= dt) <= 0) this.combo = []; }
     b.animate(dt, { flap: this.flap, tuck: this.tuck, mouth: this.mouth || 0, bank: this.roll, pitch: this.pitch });
     if (b.beat && this.flap > 0.3) this.events.push('beat');
@@ -139,7 +140,7 @@ export class Flyer {
     this.pitch += (0 - this.pitch) * ease(5, dt); this.roll += (0 - this.roll) * ease(6, dt); this.flap += (0.7 * (1 - s) - this.flap) * ease(6, dt); this.tuck = this.lift = this.draft = this.g = 0;
   }
   /** Into a cage for a battle: swept to a corner, then left to dodge from there. `c` is { pos, r, yaw }, `at` { pos, yaw }. */
-  cageIn(c, at, seconds, hold = 0) { this.bird.trick.stop(); this.combo = []; this.rush = 0; Object.assign(this, { cage: c, corner: at, mode: seconds > 0.2 ? 'gather' : 'fly', auto: false, homing: false, crashed: false, gt: 0, gT: seconds, hold, since: performance.now(), from: this.pos.clone(), fromYaw: this.yaw, warned: false, grace: GRACE }); if (seconds <= 0.2) { this.pos.copy(at.pos); this.yaw = at.yaw; } }
+  cageIn(c, at, seconds, hold = 0) { this.bird.trick.stop(); this.combo = []; this.rush = this.coast = 0; Object.assign(this, { cage: c, corner: at, mode: seconds > 0.2 ? 'gather' : 'fly', auto: false, homing: false, crashed: false, gt: 0, gT: seconds, hold, since: performance.now(), from: this.pos.clone(), fromYaw: this.yaw, warned: false, grace: GRACE }); if (seconds <= 0.2) { this.pos.copy(at.pos); this.yaw = at.yaw; } }
   /** Out of the match: lifted through the bars, then left circling the cage to watch. */
   knockedOut() {
     const { pos: c, r } = this.cage, n = this.pos.clone().sub(c).setY(0); if (n.lengthSq() < 1) n.set(1, 0, 0); n.normalize(); const pos = c.clone().addScaledVector(n, r + 55); pos.y += r * 0.12;
@@ -182,12 +183,12 @@ export class Flyer {
     this.draft = 0; const f = forward(this.yaw, this.pitch);
     for (const o of others) { const dx = o.x - this.pos.x, dy = o.y - this.pos.y, dz = o.z - this.pos.z, d = Math.hypot(dx, dy, dz); if (d < 17 && d > 0.5 && (dx * f.x + dy * f.y + dz * f.z) / d > 0.25) this.draft = Math.max(this.draft, 1 - d / 17); }
     // Energy: height becomes speed, speed becomes height.
-    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); const cruise = 47 + rush * 58 + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
+    const rush = clamp(this.rush || 0, 0, 1); this.rush = Math.max(0, (this.rush || 0) - dt); this.coast = Math.max(0, (this.coast || 0) - dt); const cruise = 47 + Math.max(rush * 58, ss(this.coast, 0, 2) * (COAST_SPEED - 47)) + this.draft * 24 + clamp(1 - low / 14, 0, 1) * 10;
     let a = -Math.sin(this.pitch) * (this.pitch < 0 ? (inp.dive ? 66 : 42) : 30);
     a -= (v - cruise) * (v > cruise ? (inp.dive ? 0.10 : 0.17) : 0.55);
     if (inp.flap) a += 34 * (0.55 + 0.75 * Math.max(0, -Math.cos(this.bird.phase))) * clamp(1.5 - v / 105, 0, 1);
     if (this.kick > 0) { const k = Math.min(this.kick, 80 * dt); this.kick -= k; a += k / Math.max(dt, 1e-3); }
-    if (inp.slow) { a = Math.min(a, (SLOW - v) * 1.7); this.kick = this.rush = 0; } // wings out, braking
+    if (inp.slow) { a = Math.min(a, (SLOW - v) * 1.7); this.kick = this.rush = this.coast = 0; } // wings out, braking
     this.speed = clamp(v + a * dt, 20, 190);
     this.lift += ((inp.flap ? 7.5 : 0) - this.lift) * ease(3, dt);
     const want = inp.flap ? 1 : inp.slow ? 0.72 : inp.dive ? 0 : clamp(0.16 + Math.max(0, this.pitch) * 1.5 + (44 - this.speed) * 0.035 - Math.max(0, this.speed - 60) * 0.02, 0.0, 0.95);

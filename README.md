@@ -30,7 +30,7 @@ Run one instance only. Flocks live in that process's memory.
 
 ## Controls
 
-W/S rise and descend, A/D turn (or drag). Space poops (hold it to fling at a bird in view), R flaps, Shift dives, X slows down (left trigger on a gamepad), V opens the radar (a map from above, off by default), double-tapping a touch screen does a front flip, Q/E barrel roll, 1 to 7 do the other tricks (7 is a U-turn) (T lists them), F flies you back to the flock, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down (also a switch in the bird builder, and remembered). Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
+W/S rise and descend, A/D turn (or drag). Space poops (hold it to fling at a bird in view), R flaps, Shift dives, X slows down (left trigger on a gamepad), five front flips in a row start a 10-second full speed coast, V opens the radar (a map from above, off by default), double-tapping a touch screen does a front flip, Q/E barrel roll, 1 to 7 do the other tricks (7 is a U-turn) (T lists them), F flies you back to the flock, L opens the scores, B changes your bird without leaving the flock, C calls, M mutes, N toggles sound, I swaps up and down (also a switch in the bird builder, and remembered). Scroll zooms, right-drag looks around. Gamepads and touch work too. The compass turns with your bird, and its gold dot points to the flock and its purple dot to the nearest creature.
 
 ## Points
 

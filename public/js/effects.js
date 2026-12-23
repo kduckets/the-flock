@@ -18,7 +18,7 @@ export class Ribbons {
   }
   /** `bird.boost` (1 fading to 0) turns the trails wide and golden: a burst of speed. */
   update(bird, strength, cam, dt) {
-    const hot = bird.boost || 0; bird.boost = Math.max(0, hot - dt / 2); strength = Math.max(strength, Math.min(1.6, hot * 3));
+    if (bird.coast > 0) { bird.coast -= dt; bird.boost = Math.max(bird.boost || 0, Math.min(0.8, bird.coast / 2)); } const hot = bird.boost || 0; bird.boost = Math.max(0, hot - dt / 2); strength = Math.max(strength, Math.min(1.6, hot * 3));
     const sp = bird.sp, { uA, uB, uFold } = bird.w, L = sp.wing.span, j = L * 0.42;
     this.trails.forEach((tr, q) => {
       const s = q ? -1 : 1, reach = (L - j) * Math.cos(uFold.value * 1.5);
