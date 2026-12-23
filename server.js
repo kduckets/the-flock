@@ -228,7 +228,7 @@ function stop(flock, won) {
   flock.over = { ...won, picker: won.pid, since: Date.now() + 2600, tried: [won.pid] }; flock.battles = []; flock.beasts = []; for (const k of ['scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt']) flock[k] = null;
 }
 const byPid = (flock, pid) => [...flock.clients.values()].find(c => c.flying && c.pid === pid);
-const PATIENCE = (Number(process.env.PICK_SECONDS) || 30) * 1000; // how long the winner has to pick before the next bird on the board gets to
+const PATIENCE = (Number(process.env.PICK_SECONDS) || 60) * 1000; // how long the winner has to pick before the next bird on the board gets to
 const over = f => { const o = f.over, p = byPid(f, o.picker); return { t: 'won', id: byPid(f, o.pid)?.id ?? null, name: o.name, bird: o.bird, total: o.total, goal, rows: o.rows, picker: p?.id ?? null, pickerName: p?.bird.name ?? null, left: Math.max(0, o.since + PATIENCE - Date.now()) / 1000 }; };
 const mayChoose = (flock, me) => me.flying && flock.over?.picker === me.pid;
 setInterval(() => {
