@@ -171,12 +171,17 @@ setInterval(() => {
   for (const f of flocks.values()) {
     const busy = [...f.clients.values()].some(c => (c.flying || c.moving || c.ready) && !asleep(c)); if (busy || !f.place) f.emptyAt = null; else if (Date.now() - (f.emptyAt ||= Date.now()) > EMPTY) { f.emptyAt = null; endGame(f); }
     const id = chooser(f)?.id; if (!f.place && f.asked !== id) { f.asked = id; pushLobby(f); } // whoever was choosing has wandered off
+    if (id && timeLeft(f) <= -1.5) start(f, { ...PLACES[Math.random() * PLACES.length | 0] }, false, true); // time is up: the wind chooses (the wait past zero lets a spot already tapped on the globe arrive first)
   }
 }, 1000);
 // The first player to finish their bird chooses the destination; if they leave, the next one does.
 const chooser = f => f.place ? null : [...f.clients.values()].filter(c => c.ready && !asleep(c)).sort((a, b) => a.ready - b.ready)[0];
+/** Seconds the player choosing where to fly has left. The clock starts when their turn does. */
+const timeLeft = f => { const id = chooser(f)?.id; if (!id) { f.turn = null; return null; } if (f.turn?.id !== id) f.turn = { id, at: Date.now() }; return (f.turn.at + PATIENCE - Date.now()) / 1000; };
+/** Set off for the first place of a game. `teams`: whole-flock cage matches instead of one on one. `lucky`: nobody picked in time. */
+function start(f, place, teams, lucky) { const p = cleanPlace(place); if (!p) return; f.place = { ...p, start: Date.now(), teams, lucky }; targets.landmarks(p); pushLobby(f); }
 const lobby = f => ({
-  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null,
+  t: 'lobby', place: f.place, chooser: chooser(f)?.id ?? null, chooserName: chooser(f)?.bird?.name ?? null, left: timeLeft(f),
   flying: [...f.clients.values()].filter(c => c.flying).map(c => c.bird.name),
 });
 const pushLobby = f => cast(f, lobby(f));
@@ -231,7 +236,7 @@ function stop(flock, won) {
   flock.over = { ...won, picker: won.pid, since: Date.now() + 2600, tried: [won.pid] }; flock.battles = []; flock.beasts = []; for (const k of ['scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt']) flock[k] = null;
 }
 const byPid = (flock, pid) => [...flock.clients.values()].find(c => c.flying && c.pid === pid);
-const PATIENCE = (Number(process.env.PICK_SECONDS) || 60) * 1000; // how long the winner has to pick before the next bird on the board gets to
+const PATIENCE = (Number(process.env.PICK_SECONDS) || 60) * 1000; // how long anyone has to pick a place: after a win the next bird on the board gets a turn, at the start of a game it goes somewhere at random
 const over = f => { const o = f.over, p = byPid(f, o.picker); return { t: 'won', id: byPid(f, o.pid)?.id ?? null, name: o.name, bird: o.bird, total: o.total, goal, rows: o.rows, picker: p?.id ?? null, pickerName: p?.bird.name ?? null, left: Math.max(0, o.since + PATIENCE - Date.now()) / 1000 }; };
 const mayChoose = (flock, me) => me.flying && flock.over?.picker === me.pid;
 setInterval(() => {
@@ -353,9 +358,7 @@ wss.on('connection', (ws, req) => {
         me.ready = 0; return pushLobby(flock);
       case 'place': {
         if (chooser(flock) !== me) return;
-        const p = cleanPlace(m.place); if (!p) return;
-        flock.place = { ...p, start: Date.now(), teams: !!m.teams }; targets.landmarks(p); // teams: whole-flock cage matches instead of one on one
-        return pushLobby(flock);
+        return start(flock, m.place, !!m.teams);
       }
       case 'join': {
         if (m.resume && m.hidden && !flock.place && chooser(flock)) return send(me, { t: 'ended' }); // a forgotten tab waking up must not take over someone's fresh start

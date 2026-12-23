@@ -117,7 +117,7 @@ $('name').value = look.name; $('name').oninput = e => { look.name = e.target.val
 /* -------------------------------------------------------- who goes where */
 
 const sound = new Sound(), voice = new Voice(sound, (to, d) => net.send({ t: 'rtc', to, d }), { silent: id => !!game?.birds.get(id)?.muted, send: (ids, bytes) => net.voice(ids, bytes) });
-let room = {}, ready = false, wantMic = true, world = null, loading = null, loadKey = '', game = null, joining = false, picking = false, moved = null, told = null, closed = false, myPid = null;
+let room = {}, ready = false, wantMic = true, world = null, loading = null, loadKey = '', game = null, joining = false, picking = false, moved = null, told = null, closed = false, late = false, myPid = null;
 const away = () => document.hidden || picking; // not looking at the sky: hold formation and stay out of trouble
 const token = (() => { try { return localStorage.flockToken ||= crypto.getRandomValues(new Uint32Array(4)).join('-'); } catch { return ''; } })(); // remembers your score on this browser
 const board = new ScoreBoard(() => net.send({ t: 'scores' }));
@@ -153,7 +153,11 @@ function podium() {
   $('winWait').textContent = me ? 'Where should the next round be?' : o.pickerName ? `${o.pickerName} is picking where to fly next` : 'Picking where to fly next'; $('winRow').hidden = !me; $('win').classList.add('show'); document.body.classList.add('over');
 }
 /** Seconds left to pick before the turn passes to the next bird on the board. */
-setInterval(() => { const o = game?.over, s = o?.shown && game.birds.size ? String(Math.max(0, Math.ceil((o.until - performance.now()) / 1000))) : ''; for (const id of ['winLeft', 'pickLeft']) { const e = $(id), v = id === 'pickLeft' && s ? `${s} seconds left to pick` : s; if (e.textContent !== v) e.textContent = v; } }, 200);
+setInterval(() => { // counting down to the first place of a game
+  const left = !game && ready && !room.place && room.until ? Math.max(0, Math.ceil((room.until - performance.now()) / 1000)) : null, mine = room.chooser === net.id; if (left != null) late = true; const say = left == null ? '' : `${left} second${left === 1 ? '' : 's'} left to pick`;
+  if (!game) for (const [id, on] of [['pickLeft', mine], ['waitLeft', !mine]]) if ($(id).textContent !== (on ? say : '')) $(id).textContent = on ? say : ''; if (left === 0 && mine && !$('fly').disabled) $('fly').click(); // a spot already tapped counts
+}, 200);
+setInterval(() => { const o = game?.over, s = o?.shown && game.birds.size ? String(Math.max(0, Math.ceil((o.until - performance.now()) / 1000))) : ''; if (game) for (const id of ['winLeft', 'pickLeft']) { const e = $(id), v = id === 'pickLeft' && s ? `${s} seconds left to pick` : s; if (e.textContent !== v) e.textContent = v; } }, 200);
 function unpodium() { const o = game?.over; $('win').classList.remove('show'); document.body.classList.remove('over'); if (o?.champ) { game.scene.remove(o.champ.root); game.me.root.visible = true; } if (o) game.over = null; }
 /** The winner, up close, gliding along in place of your own bird. */
 function showcase(dt, now, f) {
@@ -169,7 +173,7 @@ function route() { // decide which lobby screen fits the state of the flock
   if (room.place) prepare(room.place);
   if (game) return;
   if (!ready) return stage('design');
-  if (room.place) { $('waitTitle').textContent = room.place.name; $('waitText').textContent = moved ? `${moved}Everyone starts again on zero.` : 'Shaping the mountains and finding the wind…'; $('waitBack').style.display = 'none'; stage('wait'); return enter(); }
+  if (room.place) { $('waitTitle').textContent = room.place.name; $('waitText').textContent = moved ? `${moved}Everyone starts again on zero.` : room.place.lucky && late ? 'Time ran out, so the wind picked this one.' : 'Shaping the mountains and finding the wind…'; $('waitBack').style.display = 'none'; stage('wait'); return enter(); }
   $('waitBar').parentNode.style.display = 'none'; $('waitBack').style.display = '';
   if (room.chooser === net.id) { $('teamsRow').hidden = false; if (globe.selected) $('fly').disabled = false; stage('choose'); }
   else { $('waitTitle').textContent = `${room.chooserName || 'Someone'} is choosing where to fly`; $('waitText').textContent = 'They got here first. You take off together as soon as they decide.'; stage('wait'); }
@@ -191,7 +195,7 @@ async function enter() {
 function onMessage(m) {
   if (m.t === 'voice') return voice.hear(m.from, m.sound);
   if (m.t === 'hello') { told = null; voice.ice = m.ice; if (game) net.send({ t: 'join', bird: look, token, k: world.k, hidden: document.hidden, resume: { ...game.place, route: game.route } }); else if (ready) { joining = false; net.send({ t: 'ready', bird: look }); } }
-  else if (m.t === 'lobby') { room = m; route(); if (game && m.place?.start === game.place.start) game.place = m.place; }
+  else if (m.t === 'lobby') { room = m; room.until = m.left == null ? 0 : performance.now() + m.left * 1000; route(); if (game && m.place?.start === game.place.start) game.place = m.place; }
   else if (m.t === 'moving') endFlight(m);
   else if (m.t === 'ended') ended();
   else if (m.t === 'gone' && !game) voice.drop(m.id);

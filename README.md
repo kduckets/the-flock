@@ -55,6 +55,7 @@ Drop one poop every 5 seconds. The server works out what is really at that spot 
 - **Winning:** the first player to 10,000 points wins. The game stops, everyone sees the winner and the final scores, and the winner picks where the next round is (or flies the same place again). If they leave or take more than 60 seconds, the runner-up picks, and so on down the board and round again until someone does. The target is `GOAL` in `public/js/scoring.js`.
 - **The crown:** whoever has the most points wears a crown, over any hat, until someone pulls ahead.
 - **Aim:** drops must land close to count, within about 45 to 70 m of a landmark (closer for the valuable ones) or anywhere on a wide one. See `landmarkReach` in `public/js/scoring.js`.
+- **The first pick:** whoever arrives first has 60 seconds to choose too. A spot they have tapped counts; otherwise the flock goes to one of the pins at random.
 - **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
 
 All the numbers and jokes are in `public/js/scoring.js`.
