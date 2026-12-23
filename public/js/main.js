@@ -369,7 +369,8 @@ canvas.addEventListener('pointermove', e => {
   if (!game || picking) { if (document.body.dataset.stage === 'choose') globe.drag(dx * 800 / H, dy * 800 / H); else turnV = dx * 0.6; if (document.body.dataset.stage === 'design') turn += dx * 0.009; }
   else if (pt.orbit) game.cam.orbit -= dx * 0.006; else { stick.x = clamp((pt.x - pt.sx) / r, -1, 1); stick.y = clamp((pt.sy - pt.y) / r, -1, 1); }
 });
-const release = e => { if (!pt || e.pointerId !== pt.id) return; if ((!game || picking) && document.body.dataset.stage === 'choose' && Math.hypot(e.clientX - pt.sx, e.clientY - pt.sy) < 6) { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), camera); globe.click(r); } pt = null; Object.assign(stick, { on: false, x: 0, y: 0 }); };
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') canvas.style.cursor = document.body.dataset.stage === 'choose' && globe.hover(e.clientX, e.clientY) ? 'pointer' : ''; });
+const release = e => { if (!pt || e.pointerId !== pt.id) return; if ((!game || picking) && document.body.dataset.stage === 'choose' && Math.hypot(e.clientX - pt.sx, e.clientY - pt.sy) < 6) { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), camera); globe.tap(e.clientX, e.clientY, e.pointerType === 'touch', r); } pt = null; Object.assign(stick, { on: false, x: 0, y: 0 }); };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release); canvas.addEventListener('contextmenu', e => e.preventDefault());
 // Two quick taps anywhere on a touch screen: front flip, with its burst of speed. Works with a second finger while the first one steers.
 const downs = new Map(); let tapped = null;

@@ -27,11 +27,18 @@ export class Globe {
   setMap(cv) { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; this.map.value = t; }
   choose(p, turn) { this.selected = p; this.custom.v = PLACES.includes(p) ? null : toVec(p.lat, p.lon, 1.005); for (const q of this.pins) q.el.classList.toggle('on', q.p === p); if (turn) { this.tl = THREE.MathUtils.clamp(p.lat * 0.8, -60, 60); this.to = p.lon; } this.onPick(p); }
   drag(dx, dy) { this.to -= dx * 0.28; this.tl = THREE.MathUtils.clamp(this.tl + dy * 0.28, -75, 75); this.touched = true; }
+  /** The marker or name under a point on the screen. Worked out here, not left to the buttons, because phones pull a tap towards any button close by. */
+  under(x, y, touch) {
+    const live = this.pins.filter(q => q.at), near = live.map(q => ({ q, d: Math.hypot(q.at[0] - x, q.at[1] - y) })).sort((a, b) => a.d - b.d)[0]; if (near?.d < (touch ? 13 : 9)) return near.q;
+    return live.find(q => { const s = q.el.lastChild; if (s.style.visibility === 'hidden') return false; const r = s.getBoundingClientRect(); return x > r.left && x < r.right && y > r.top && y < r.bottom; });
+  }
+  hover(x, y) { const q = this.under(x, y); for (const p of this.pins) p.el.classList.toggle('near', p === q); return !!q; }
+  tap(x, y, touch, ray) { const q = this.under(x, y, touch); if (q) this.choose(q.p, true); else this.click(ray); }
   click(ray) { const hit = ray.intersectObject(this.ball)[0]; if (!hit) return; const n = this.spin.worldToLocal(hit.point.clone()).normalize(), lat = Math.asin(n.y) * 180 / Math.PI, lon = Math.atan2(n.x, n.z) * 180 / Math.PI; if (Math.abs(lat) > 78) return; this.choose({ name: coordName(lat, lon), lat, lon, note: 'Somewhere only your flock knows' }, false); }
   /** Give each name a free side of its pin, or hide it until there is room. The chosen place goes first. */
   #labels(w) {
-    const live = this.pins.filter(q => q.at).sort((a, b) => (b.p === this.selected) - (a.p === this.selected)), used = live.map(q => ({ q, x0: q.at[0] - 9, x1: q.at[0] + 9, y0: q.at[1] - 9, y1: q.at[1] + 9 }));
-    for (const q of live) { const s = q.el.lastChild; q.wide ||= s.offsetWidth; const [x, y] = q.at, W = q.wide, spots = [[14, -11], [-14 - W, -11], [-W / 2, -33], [-W / 2, 12], [-10, 12]], order = [q.side ?? 0, 0, 1, 2, 3, 4];
+    const live = this.pins.filter(q => q.at).sort((a, b) => (b.p === this.selected) - (a.p === this.selected)), used = live.map(q => ({ q, x0: q.at[0] - 6, x1: q.at[0] + 6, y0: q.at[1] - 6, y1: q.at[1] + 6 }));
+    for (const q of live) { const s = q.el.lastChild; q.wide ||= s.offsetWidth; const [x, y] = q.at, W = q.wide, spots = [[10, -11], [-10 - W, -11], [-W / 2, -29], [-W / 2, 8], [-8, 8]], order = [q.side ?? 0, 0, 1, 2, 3, 4];
       const side = order.find(i => { const [a, b] = spots[i], r = { x0: x + a, x1: x + a + W, y0: y + b + 2, y1: y + b + 20 }; if (r.x0 < 4 || r.x1 > w - 4 || used.some(u => u.q !== q && r.x0 < u.x1 && r.x1 > u.x0 && r.y0 < u.y1 && r.y1 > u.y0)) return false; used.push({ q, ...r }); return true; });
       if (side === q.side && q.set) continue; q.set = true; q.side = side; s.style.visibility = side === undefined ? 'hidden' : ''; if (side !== undefined) { s.style.left = spots[side][0] + 'px'; s.style.top = spots[side][1] + 'px'; } }
   }
