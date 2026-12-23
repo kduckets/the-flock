@@ -2,21 +2,23 @@
 import * as THREE from 'three';
 import { paint, box, solid } from './hazards.js';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), { lerp } = THREE.MathUtils, TAU = Math.PI * 2;
-const limb = (a, b, r0, r1, hex, sides = 6) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), sides).translate(0, d.length() / 2, 0); return paint(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(a.x, a.y, a.z), hex); };
+export const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
+const UP = V(0, 1, 0), { lerp } = THREE.MathUtils;
+export const limb = (a, b, r0, r1, hex, sides = 6) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), sides).translate(0, d.length() / 2, 0); return paint(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(a.x, a.y, a.z), hex); };
 const bar = (a, b, w, hex) => { const d = b.clone().sub(a), l = d.length(); return paint(new THREE.BoxGeometry(w, l, w).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), hex); };
 const flat = g => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; }; // crisp edges for square shapes
-const cyl = (r1, r0, h, x, y, z, hex, n = 16) => { const g = new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z); return paint(n <= 8 && r0 > 4 ? flat(g) : g, hex); }; // y is its foot
-const turn = (pts, hex, n = 28, x = 0, y = 0, z = 0) => paint(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).translate(x, y, z), hex);
-const smooth = (pts, k = 24) => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(k).map(p => [Math.max(0, p.x), p.y]);
-const tube = (pts, r, hex, n = 40) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 5), hex);
+export const cyl = (r1, r0, h, x, y, z, hex, n = 16) => { const g = new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z); return paint(n <= 8 && r0 > 4 ? flat(g) : g, hex); }; // y is its foot
+export const turn = (pts, hex, n = 28, x = 0, y = 0, z = 0) => paint(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).translate(x, y, z), hex);
+export const smooth = (pts, k = 24) => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(k).map(p => [Math.max(0, p.x), p.y]);
+export const ball = (x, y, z, rx, ry, rz, hex) => paint(new THREE.SphereGeometry(1, 18, 12).scale(rx, ry, rz).translate(x, y, z), hex);
+export const tube = (pts, r, hex, n = 40) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 5), hex);
 const ONION = smooth([[0.82, 0], [1.02, 0.16], [1.06, 0.36], [0.84, 0.62], [0.4, 0.84], [0.1, 1], [0, 1.16]]);
 const onion = (r, h, x, y, z, hex, n = 26) => turn(ONION.map(([a, b]) => [a * r, b * h]), hex, n, x, y, z);
 const recolour = (g, f) => { const p = g.attributes.position, c = g.attributes.color, k = new THREE.Color(); for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3; k.set(f(x, y, z)); for (let j = 0; j < 3; j++) c.setXYZ(i + j, k.r, k.g, k.b); } return g; };
 const grid = (f, nu, nv, hex) => { const p = []; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = f(i / nu, j / nv), b = f((i + 1) / nu, j / nv), c = f((i + 1) / nu, (j + 1) / nv), d = f(i / nu, (j + 1) / nv); for (const q of [a, b, c, a, c, d]) p.push(q.x, q.y, q.z); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return paint(g, hex); };
 
 /** Wrap parts up as a landmark. `tops` = [[radius, height], …] says how high it stands at each distance from the middle. */
-function done(parts, mpu, m, { big = 1.3, tall = 1, glow = '#ffd9a0', night = 0.4, rough = 0.75, tops = [], deck = null, pad = null, ...more } = {}) {
+export function done(parts, mpu, m, { big = 1.3, tall = 1, glow = '#ffd9a0', night = 0.4, rough = 0.75, tops = [], deck = null, pad = null, ...more } = {}) {
   if (pad) parts.push(box(pad[0], 60, pad[1], pad[2], 0, -30, 0)); // foundations, for slopes
   const g = new THREE.Group(), a = solid(parts, { roughness: rough }), s = big / mpu; a.material.emissive = new THREE.Color(glow); a.material.emissiveIntensity = 0; g.add(a); g.scale.set(s, s * tall, s); const az = (m.az || 0) * Math.PI / 180; g.rotation.y = Math.atan2(Math.sin(az), -Math.cos(az)); g.userData.night = n => { a.material.emissiveIntensity = n * night; };
   return { mesh: g, top: d => { const k = tops.find(([r]) => d / s < r); return k ? k[1] * s * tall : -1e9; }, r: (tops.at(-1)?.[0] || 0) * s, level: pad && Math.max(pad[0], pad[1]) * 0.42 * s, deck: deck && { half: deck[0] * s, wide: deck[1] * s, y: deck[2] * s * tall }, ...more };

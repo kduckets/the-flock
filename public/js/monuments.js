@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { paint, box, solid } from './hazards.js';
 import { WONDERS } from './wonders.js';
+import { EGG_MODELS } from './eggs.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const limb = (a, b, r0, r1, hex, sides = 14) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), sides).translate(0, d.length() / 2, 0); return paint(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())).translate(a.x, a.y, a.z), hex); };
@@ -57,4 +58,4 @@ function pyramid(mpu, { base, height, cap }) {
   return { mesh: g, top: d => { const k = 1 - d / s / (base * 0.55); return k > 0 ? height * k * s : -1e9; }, r: base * 0.6 * s, foot: base * 0.72 * s };
 }
 
-export const MAKE = { liberty, eiffel, christ, pyramid, ...WONDERS };
+export const MAKE = { liberty, eiffel, christ, pyramid, ...WONDERS, ...EGG_MODELS };

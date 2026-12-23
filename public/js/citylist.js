@@ -1,7 +1,40 @@
 // How 3D buildings look around the world, and which spots have a hand-made model instead. Shared by browser and server.
-export const CITY_ZOOM = 14, CITY_VERSION = 3; // raise the version when what is left out of the map changes
+export const CITY_ZOOM = 14, CITY_VERSION = 4; // raise the version when what is left out of the map changes
+/** Hidden characters, each found in one part of the world only. The farther from the listed places, the more they are worth. Their models are in eggs.js. */
+export const EGGS = [
+  { kind: 'lobster', name: 'Larry the Lobstah', type: 'wicked good shot', lat: 42.27855, lon: -70.875, pts: 2500, az: 200 },
+  { kind: 'mime', name: 'Pierre the Mime', type: 'he had nothing to say about it', lat: 48.83901, lon: 2.20729, pts: 2500, az: 60 },
+  { kind: 'mummy', name: 'The Mummy on Vacation', type: 'that will take some unwrapping', lat: 29.79305, lon: 31.18886, pts: 2500, az: 20 },
+  { kind: 'dropbear', name: 'The Drop Bear', type: 'for once, something dropped on him', lat: -33.66762, lon: 151.19542, pts: 3000, az: 170 },
+  { kind: 'kiwi', name: 'Bruce the Giant Kiwi', type: 'he never saw a bird do that before', lat: -44.75731, lon: 168.01602, pts: 3000, az: 330 },
+  { kind: 'llama', name: 'Llama del Rey', type: 'no prob-llama', lat: -13.28, lon: -72.45114, pts: 3000, az: 320 },
+  { kind: 'capybara', name: 'Chill Capybara', type: 'still completely relaxed', lat: -22.985, lon: -43.41343, pts: 2500, az: 90 },
+  { kind: 'tanuki', name: 'The Tanuki', type: 'he will put it on his tab', lat: 35.47093, lon: 138.62, pts: 3000, az: 120 },
+  { kind: 'puffin', name: 'Puffin in a Sweater', type: 'dry clean only', lat: 64.85027, lon: -23.04542, pts: 3000, az: 300 },
+  { kind: 'camel', name: 'Cool Camel', type: 'right on the sunglasses', lat: 25.05793, lon: 55.41886, pts: 3000, az: 310 },
+  { kind: 'penguin', name: 'Sir Reginald Penguin', type: 'how terribly rude', lat: -54.32601, lon: -36.34886, pts: 3500, az: 310 },
+  { kind: 'yak', name: 'Yakety Yak', type: "don't talk back", lat: 27.89708, lon: 86.81741, pts: 3500, az: 50 },
+  { kind: 'prospector', name: 'Prospector Pete', type: 'that is not gold', lat: 36.22277, lon: -112.26398, pts: 3000, az: 130 },
+  { kind: 'jerseydevil', name: 'The Jersey Devil', type: 'deep in the Pine Barrens', lat: 39.75, lon: -74.55, pts: 5000, az: 30 },
+  { kind: 'mothman', name: 'Mothman', type: 'of Point Pleasant, West Virginia', lat: 38.92555, lon: -82.07771, pts: 5500, az: 180 },
+  { kind: 'alien', name: 'The Roswell Visitor', type: 'he comes in peace, or did', lat: 33.54809, lon: -104.74657, pts: 5000, az: 180 },
+  { kind: 'haggis', name: 'The Wild Haggis', type: 'of the Scottish Highlands', lat: 57.08249, lon: -3.65343, pts: 5500, az: 180 },
+  { kind: 'vampire', name: 'Count Batula', type: 'of Transylvania', lat: 45.5292, lon: 25.36229, pts: 5500, az: 180 },
+  { kind: 'moose', name: 'Sergeant Moose', type: 'that is a very polite sorry', lat: 51.45285, lon: -116.19657, pts: 5000, az: 180 },
+  { kind: 'fennec', name: 'Fennec of the Sahara', type: 'all ears', lat: 21.11012, lon: -11.40458, pts: 7000, az: 180 },
+  { kind: 'deathworm', name: 'The Mongolian Death Worm', type: 'straight down the hatch', lat: 43.76421, lon: 102.29657, pts: 7500, az: 180 },
+  { kind: 'mokele', name: 'Mokele-mbembe', type: 'last seen in the Congo', lat: 1.37144, lon: 17.14084, pts: 7500, az: 180 },
+  { kind: 'lemur', name: 'King of the Lemurs', type: 'of Madagascar', lat: -18.7065, lon: 44.75687, pts: 7000, az: 180 },
+  { kind: 'tortoise', name: 'Turbo the Tortoise', type: 'fastest in the Galápagos', lat: -0.63741, lon: -90.38343, pts: 7000, az: 180 },
+  { kind: 'komodo', name: 'Chef Komodo', type: 'of Komodo Island', lat: -8.55868, lon: 119.46831, pts: 7000, az: 180 },
+  { kind: 'mammoth', name: 'The Last Mammoth', type: 'of Wrangel Island', lat: 71.20737, lon: 179.18627, pts: 9000, az: 180 },
+  { kind: 'polarbear', name: 'Gelato Bear', type: 'extra topping', lat: 78.19719, lon: 15.99542, pts: 8000, az: 180 },
+  { kind: 'postman', name: 'The Loneliest Postman', type: 'on the most remote island with people on it', lat: -37.066, lon: -12.315, pts: 9500, az: 180 },
+  { kind: 'castaway', name: 'The Castaway of Point Nemo', type: 'farther from land than anyone', lat: -48.88, lon: -123.39, pts: 9900, az: 180 },
+];
 /** Landmarks a plain block would ruin. `reach` = metres from the middle that count as hitting a wide one. `clear` = metres of map buildings to leave out around each. */
 export const MODELS = [
+  ...EGGS.map(({ kind, lat, lon, az }) => ({ kind, lat, lon, az, clear: 40, egg: true })),
   { kind: 'liberty', lat: 40.68925, lon: -74.0445, clear: 75 },
   { kind: 'eiffel', reach: 60, lat: 48.85837, lon: 2.29448, clear: 80 },
   { kind: 'christ', lat: -22.95171, lon: -43.21215, clear: 260, landmark: /^Christ the Redeemer/ }, // on the summit as the elevation data has it
@@ -43,6 +76,7 @@ const HIDEOUTS = [[79.72145, -75.74365], [79.82669, -76.25635], [79.82669, -76],
 export const santaSpot = start => { const [lat, lon] = HIDEOUTS[Math.floor((start || 0) / 7) % HIDEOUTS.length]; return { lat, lon }; };
 /** Local places with their own fixed points. `secret` ones have no beam or radar dot, and no label until you are close. `shy` ones are on the radar, but have no beam and only a short-range label. `big` ones (hills, parks) are easier to hit. */
 export const LOCALS = [
+  ...EGGS.map(({ kind, name, type, lat, lon, pts }) => ({ id: 'egg-' + kind, name, type, lat, lon, pts, secret: true })),
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 9900 },
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
   { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.72145, lon: -75.74365, pts: 1000000, secret: true },
