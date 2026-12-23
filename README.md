@@ -41,7 +41,7 @@ Hitting another player with a flung poop starts a battle: one on one in a cage, 
 Drop one poop every 5 seconds. The server works out what is really at that spot on Earth and scores it.
 
 - **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
-- **Data centers** are worth 5,000 each, wherever they really are. `data/datacenters.json` lists every one OpenStreetMap knows; `node scripts/datacenters.mjs` refreshes it.
+- **Data centers** are worth 4,000 each, wherever they really are. `data/datacenters.json` lists every one OpenStreetMap knows; `node scripts/datacenters.mjs` refreshes it.
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
 - **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random for 200 to 1,000, and never more, even with a trick.
 - **Creatures**, from Bigfoot to the Kraken, turn up nearby every minute or so and wander about: 3,500 to 9,000. So does a man called Clyde. They run off after the first hit, or after four minutes.

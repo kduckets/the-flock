@@ -52,7 +52,7 @@ export const FUNNY_CHANCE = 0.16;
 export const UNIQUE_BONUS = 1.5; // the only one around here
 /** How close a drop must land to count, in world units (about 5 metres each). The more it is worth, the closer. */
 const nearer = (pts, few, many, far, close) => far - (far - close) * Math.min(1, Math.max(0, Math.log(pts / few) / Math.log(many / few)));
-export const DATA_CENTER = 5000;  // any real data center
+export const DATA_CENTER = 4000;  // any real data center
 export const landmarkReach = (pts, big) => nearer(pts, 300, 10000, 14, 9) * (big ? 2.2 : 1) + nearer(pts, 200, 1500, 6, 0); // big = mountains, lakes, parks. The last part goes easy on targets in the hundreds
 export const thingReach = pts => nearer(pts, 20, 450, 8, 5.5);
 export const SPOT = 12;          // on plain ground, landing this close to an earlier splat counts as the same spot
