@@ -24,12 +24,14 @@ export const MODELS = [
   { kind: 'arch', reach: 100, lat: 38.62456, lon: -90.185, clear: 115, az: 17.6, landmark: /^Gateway Arch/ },
   { kind: 'fenway', reach: 85, lat: 42.3465, lon: -71.0972, clear: 118, az: 180, landmark: /^Fenway Park$/ },
   { kind: 'santa', lat: 79.72145, lon: -75.74365, clear: 40, az: 302 }, // hides somewhere new each round, see santaSpot
-  { kind: 'rudolph', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
-  { kind: 'snowman', lat: 79.755757, lon: -75.970205, clear: 10, az: 320 },
-  { kind: 'elf', lat: 79.756535, lon: -75.968555, clear: 10, az: 215, look: 'snow' },
-  { kind: 'elf', lat: 79.754668, lon: -75.977265, clear: 10, az: 302, look: 'gift' },
-  { kind: 'elf', lat: 79.752921, lon: -75.977993, clear: 10, az: 330, look: 'cane' },
-  { kind: 'elf', lat: 79.755511, lon: -75.954605, clear: 10, az: 290, look: 'train' },
+  { kind: 'rudolph', lat: 79.714097, lon: -75.886703, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
+  { kind: 'northpole', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the pole and the cabin, near the start. Everyone else is scattered
+  { kind: 'sleigh', lat: 79.744093, lon: -75.846649, clear: 30, az: 250 },
+  { kind: 'snowman', lat: 79.742666, lon: -76.078964, clear: 10, az: 320 },
+  { kind: 'elf', lat: 79.725534, lon: -76.151062, clear: 10, az: 215, look: 'snow' },
+  { kind: 'elf', lat: 79.765465, lon: -75.85466, clear: 10, az: 302, look: 'gift' },
+  { kind: 'elf', lat: 79.779689, lon: -76.030899, clear: 10, az: 330, look: 'cane' },
+  { kind: 'elf', lat: 79.749796, lon: -76.199127, clear: 10, az: 290, look: 'train' },
   { kind: 'harrisons', lat: 42.68003, lon: -71.12442, clear: 17, az: 240 },
   { kind: 'obelisk', lat: 38.88948, lon: -77.03524, clear: 25, az: 0, landmark: /^Washington Monument/ },
   { kind: 'sagrada', reach: 48, lat: 41.4036, lon: 2.17436, clear: 62, az: 135, name: 'Sagrada Família', landmark: /Sagrada Fam|Expiatory Church of the Holy Family/ },
@@ -39,17 +41,18 @@ export const MODELS = [
 /** Santa's hiding places: hollows with hills around them, a good flight from the North Pole pin. Each round he is in one of them. */
 const HIDEOUTS = [[79.72145, -75.74365], [79.82669, -76.25635], [79.82669, -76], [79.67848, -75.88785], [79.71573, -76.28839], [79.75285, -75.51935], [79.8182, -76.44861], [79.67561, -76.3685]];
 export const santaSpot = start => { const [lat, lon] = HIDEOUTS[Math.floor((start || 0) / 7) % HIDEOUTS.length]; return { lat, lon }; };
-/** Local places with their own fixed points. `secret` ones have no beam or radar dot, and no label until you are close. `big` ones (hills, parks) are easier to hit. */
+/** Local places with their own fixed points. `secret` ones have no beam or radar dot, and no label until you are close. `shy` ones are on the radar, but have no beam and only a short-range label. `big` ones (hills, parks) are easier to hit. */
 export const LOCALS = [
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 9900 },
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
   { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.72145, lon: -75.74365, pts: 1000000, secret: true },
-  { id: 'local-rudolph', name: 'Rudolph', type: 'right on the shiny nose', lat: 79.753665, lon: -75.965668, pts: 5000 },
-  { id: 'local-snowman', name: 'Snowman', type: 'carrot and all', lat: 79.755757, lon: -75.970205, pts: 1000 },
-  { id: 'local-jingle', name: 'Jingle the Elf', type: 'busy building a snowman', lat: 79.756535, lon: -75.968555, pts: 1000 },
-  { id: 'local-pepper', name: 'Pepper the Elf', type: 'wrapping up', lat: 79.754668, lon: -75.977265, pts: 1000 },
-  { id: 'local-minty', name: 'Minty the Elf', type: 'on candy cane duty', lat: 79.752921, lon: -75.977993, pts: 1000 },
-  { id: 'local-twinkle', name: 'Twinkle the Elf', type: 'testing the toys', lat: 79.755511, lon: -75.954605, pts: 1000 },
+  { id: 'local-rudolph', name: 'Rudolph', type: 'right on the shiny nose', lat: 79.714097, lon: -75.886703, pts: 5000, shy: true },
+  { id: 'local-snowman', name: 'Snowman', type: 'carrot and all', lat: 79.742666, lon: -76.078964, pts: 1000, shy: true },
+  { id: 'local-jingle', name: 'Jingle the Elf', type: 'busy building a snowman', lat: 79.725534, lon: -76.151062, pts: 1000, shy: true },
+  { id: 'local-pepper', name: 'Pepper the Elf', type: 'wrapping up', lat: 79.765465, lon: -75.85466, pts: 1000, shy: true },
+  { id: 'local-minty', name: 'Minty the Elf', type: 'on candy cane duty', lat: 79.779689, lon: -76.030899, pts: 1000, shy: true },
+  { id: 'local-twinkle', name: 'Twinkle the Elf', type: 'testing the toys', lat: 79.749796, lon: -76.199127, pts: 1000, shy: true },
+  { id: 'local-sleigh', name: 'Dasher and Dancer', type: 'parked by the sleigh', lat: 79.744093, lon: -75.846649, pts: 1000, shy: true },
   { id: 'local-florabama', name: 'Flora-Bama', type: 'beach bar on the state line', lat: 30.28112, lon: -87.51802, pts: 5000 },
   { id: 'local-weirhill', name: 'Weir Hill', type: 'hill', lat: 42.6936, lon: -71.1042, pts: 420, big: true },
 ];

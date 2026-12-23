@@ -23,7 +23,7 @@ function centers(place, x = 0, z = 0, half = 5000) {
   for (let i = a - 1; i <= a + 1; i++) for (let j = o - 1; j <= o + 1; j++) for (const [id, name, la, lo, size] of CENTERS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo); if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: 'data center', unique: false, pts: DATA_CENTER, r: Math.max(landmarkReach(DATA_CENTER), Math.min(70, size * 0.9 / mpu)) }); }
   return out;
 }
-const locals = place => LOCALS.map(l => l.secret ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, r: landmarkReach(pts, big) }; });
+const locals = place => LOCALS.map(l => l.secret ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret, shy }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, shy, r: landmarkReach(pts, big) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {

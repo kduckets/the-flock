@@ -157,7 +157,7 @@ const cleanRoute = r => r && ['x', 'z', 'yaw', 't'].every(k => Number.isFinite(r
 async function near(flock, me, x, z) {
   const place = flock.place; for (const s of targets.squares(x, z, 1500)) {
     const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key);
-    targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half, secret }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, secret, by: c[id]?.name })) }); });
+    targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half, secret, shy }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, secret, shy, by: c[id]?.name })) }); });
   }
   const turn = me.whereN = (me.whereN || 0) + 1, away = Math.max(Math.abs(x), Math.abs(z)), home = PLACES.find(p => p.name === place.name)?.town ? 250 : 1500; // a town's name only holds inside its borders; a scenic spot's reaches further
   let where = place.name; if (away >= home) { let town, failed = false; try { town = await targets.inside(place, x, z); } catch { failed = true; } if (failed && me.where) return; where = town || (away < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`); }
@@ -384,7 +384,7 @@ wss.on('connection', (ws, req) => {
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
         send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, battles: battles.list(flock), hats: scores.hats(flock.name), crown: flock.kingId ?? null, allies: allies.view(flock) }); battles.back(flock, me); if (allies.mate(flock, me) || flock.traitors?.includes(me.pid)) allies.tell(flock);
         if (!flock.over && scores.winner(flock.name)?.rows) stop(flock, scores.winner(flock.name)); if (flock.over) send(me, over(flock)); // the server restarted after someone won, or they came back to a finished round
-        const here = flock.place; Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { if (!me.flying || flock.place !== here) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half, secret }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, secret, by: c[id]?.name })) }); });
+        const here = flock.place; Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { if (!me.flying || flock.place !== here) return; const c = scores.claims(flock.name); send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half, secret, shy }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, secret, shy, by: c[id]?.name })) }); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
         return pushLobby(flock);
       }
