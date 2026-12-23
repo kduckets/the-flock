@@ -11,6 +11,7 @@ export const PLACES = [
   { name: 'British Columbia', lat: 49.306, lon: -123.14, note: 'Vancouver, between the mountains and the sea' },
   { name: 'New York Harbor', lat: 40.695, lon: -74.03, note: 'The Statue of Liberty is worth a fortune' },
   { name: 'Nā Pali Coast', lat: 22.15, lon: -159.62, note: 'Green cliffs over the Pacific' },
+  { name: 'Medellín', town: true, lat: 6.279, lon: -75.587, note: 'The city of eternal spring, deep in the Andes' },
   { name: 'Torres del Paine', lat: -50.98, lon: -73.02, note: 'Patagonian spires and lakes' },
   { name: 'Rio de Janeiro', lat: -22.95, lon: -43.19, note: 'Domes, bays and beaches' },
   { name: 'Lofoten Islands', lat: 68.10, lon: 13.30, note: 'Arctic peaks, straight from the sea' },
