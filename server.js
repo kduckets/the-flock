@@ -300,7 +300,7 @@ setInterval(() => {
   const now = Date.now(); for (const f of flocks.values()) {
     if (f.over) continue; const up = [...f.clients.values()].filter(c => c.flying && c.last && !(c.down > now)); if (!up.length) { f.beastAt = null; continue; } const clock = flockClock(f); f.beasts = (f.beasts || []).filter(b => clock - b.at < STAY);
     f.beastAt ||= now + soon(BEAST_FIRST); if (now < f.beastAt) continue; f.beastAt = now + (beastEvery || 20) * 1000; const who = up[crypto.randomInt(up.length)]; if (f.beasts.filter(b => Math.hypot(b.x - who.last[1], b.z - who.last[3]) < 3000).length >= MOST) continue;
-    const kinds = drawKinds(f.seen || []); f.sight = { n: crypto.randomInt(1e9), id: who.id, kinds }; send(who, { t: 'sight', n: f.sight.n, kinds }); // if none of these suits the land or water here, nothing turns up this time
+    const kinds = drawKinds(f.seen || [], 3, f.place.lat > 78); f.sight = { n: crypto.randomInt(1e9), id: who.id, kinds }; send(who, { t: 'sight', n: f.sight.n, kinds }); // if none of these suits the land or water here, nothing turns up this time
   }
 }, 1000);
 function sighted(f, me, m) {

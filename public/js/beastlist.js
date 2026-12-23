@@ -15,14 +15,15 @@ export const BEASTS = {
   dragon: { name: 'Dragon', what: 'a dragon', pts: 9000, note: 'You should probably leave', cry: 'ROAR!', roam: 5, pace: 0.16 },
   suzy: { name: 'Suzy', what: 'Suzy the giant black cat', pts: 7000, note: 'She will remember this', cry: 'MEOW!', roam: 14, pace: 0.16, big: 1.8, reach: 17 },
   batcat: { name: 'Batcat', what: 'Batcat', pts: 7500, note: 'It has nine lives and a grudge', cry: 'Mreeeek!', roam: 18, pace: 0.24, big: 1.25, reach: 12 },
+  buddy: { name: 'Buddy the Elf', what: 'Buddy the Elf', pts: 6000, note: 'He still wants to hug you', cry: 'I love poop!', roam: 16, pace: 0.2, big: 2, reach: 16, pole: true, odds: 3000 }, // only up north, where he is easier to find than his points suggest
   tuna: { name: 'Wicked Tuna', what: 'a wicked tuna', pts: 4500, note: 'They felt that in Gloucester', cry: 'Fish on!', roam: 20, pace: 0.24, water: true, big: 1.3, reach: 13 },
   moby: { name: 'Moby Dick', what: 'Moby Dick', pts: 6000, note: 'Ahab would be proud', cry: 'Thar I blow!', roam: 18, pace: 0.12, water: true, big: 1.7, reach: 18 },
   nessie: { name: 'Loch Ness Monster', what: 'the Loch Ness Monster', pts: 7500, note: 'Finally, some proof', cry: 'Blub!', roam: 18, pace: 0.15, water: true },
   kraken: { name: 'Kraken', what: 'the Kraken', pts: 8000, note: 'Eight arms and not one umbrella', cry: 'Glorp!', roam: 6, pace: 0.15, water: true },
 };
 /** Which creatures to look for next, best first. The more one is worth, the less often it comes up: twice the points, a quarter as likely. */
-export function drawKinds(seen = [], n = 3) {
-  return Object.keys(BEASTS).filter(k => !seen.includes(k)).map(k => [Math.random() ** (BEASTS[k].pts / 1000) ** 2, k]).sort((a, b) => b[0] - a[0]).slice(0, n).map(k => k[1]);
+export function drawKinds(seen = [], n = 3, pole = false) {
+  return Object.keys(BEASTS).filter(k => !seen.includes(k) && (pole || !BEASTS[k].pole)).map(k => [Math.random() ** ((BEASTS[k].odds || BEASTS[k].pts) / 1000) ** 2, k]).sort((a, b) => b[0] - a[0]).slice(0, n).map(k => k[1]);
 }
 /** Where a creature is at a moment on the flock's clock, in the flock's coordinates: a lazy figure of eight. */
 export function whereabouts(b, clock) {
