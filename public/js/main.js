@@ -258,7 +258,7 @@ function onMessage(m) {
 
 /** The flock is off somewhere new. Put this sky away; the lobby message that follows loads the next one. Voices stay connected. */
 function endFlight(m) {
-  moved = m.id === net.id ? 'Good choice. ' : m.name ? `${m.name} picked the next stop. ` : 'The flock has moved on. '; joining = false; const g = game; if (!g) return; hold = null; g.arena.dispose(); g.links.dispose(); g.hats.dispose(); document.body.classList.remove('caged'); for (const id of ['battle', 'lock']) $(id).classList.remove('show');
+  moved = m.id === net.id ? 'Good choice. ' : m.name ? `${m.name} picked the next stop. ` : 'The flock has moved on. '; joining = false; const g = game; if (!g) return; hold = null; sound.life(0); g.arena.dispose(); g.links.dispose(); g.hats.dispose(); document.body.classList.remove('caged'); for (const id of ['battle', 'lock']) $(id).classList.remove('show');
   if (picking === 'dress') undress(); unpodium(); picking = false; board.close(); $('flockCam').classList.remove('show'); $('poopCam').classList.remove('show'); trickMenu(false); controlList(false); keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); $('back').textContent = 'Back'; for (const id of ['warning', 'alarm', 'toast', 'splat']) $(id).classList.remove('show', 'down');
   for (const b of g.birds.values()) { b.ribbons.dispose(); b.el.remove(); } for (const h of g.hazards.splice(0)) h.dispose(); g.city?.dispose(); g.ribbons.dispose(); g.snacks.clear(); g.tag?.remove(); game = null; $('marks').textContent = ''; $('roster').textContent = '';
   g.scene.remove(g.terrain.group); g.terrain.dispose(); world?.dispose(); g.scene.traverse(o => { if (o !== sunLamp && o !== skyLamp) o.geometry?.dispose(); }); world = null; loadKey = ''; ready = true; stage('wait');
@@ -348,6 +348,11 @@ function addBird({ id, n, bird, muted, s, down, total }, keep) {
 }
 function removeBird(id, keep) { const b = game?.birds.get(id); if (!keep) voice.drop(id); if (!b) return; game.scene.remove(b.root); b.ribbons.dispose(); b.el.remove(); game.birds.delete(id); roster(); }
 
+/** How busy it is below, 0 to 1: streets full of buildings, or a crowd of targets. Sets how lively the music is. */
+function liveliness(g, p) {
+  const ramp = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, near = g.targets.list.reduce((n, l) => n + (!l.secret && !l.shy && Math.hypot(l.x - p.x, l.z - p.z) < 1500), 0);
+  return Math.max(ramp(g.city?.density(p) || 0, 0.05, 0.2), ramp(near, 38, 65) * 0.8);
+}
 /** Remote birds are drawn slightly in the past, then carried forward by their own velocity. */
 function moveRemote(b, dt) {
   const DELAY = 160, now = net.now() - game.place.start, at = now - DELAY, q = b.buf; while (q.length > 2 && q[1][0] <= at) q.shift(); if (!q.length) return; if (now - q[q.length - 1][0] > 5000) b.stale = true; else b.stale = false;
@@ -685,6 +690,7 @@ function flyFrame(dt, now) {
   const g = game, t = flockTime(), f = g.flyer; AIR.uTime.value = t % 20000;
   setTime(((t / DAY_SECONDS) + 0.035 + (params.has('time') ? Number(params.get('time')) : 0)) % 1, g.place.lat); light(g.scene); voice.meters();
   const others = []; for (const b of g.birds.values()) { moveRemote(b, dt); if (b.root.visible) others.push(b.root.position); }
+  if (now - (g.lifeAt || 0) > 1000) { g.lifeAt = now; sound.life(g.life = liveliness(g, f.pos)); }
   if (g.city) { g.city.update(f.pos, now); if (g.built && now - g.built > 700) { g.built = 0; g.path.clear(world.roof); g.targets.redraw(); } g.path.settle(dt); }
   g.myCall = Math.max(0, (g.myCall || 0) - dt * 2.4); f.mouth = Math.max(voice.level * 1.3, Math.sin(Math.min(1, g.myCall) * Math.PI)); const co = company(); f.update(dt, t, readInput(), mySlot(), others, co); travel(co); obstacles(t, dt);
   for (const e of f.events.splice(0)) ({ trick: () => { const k = f.combo[f.combo.length - 1], n = f.combo.length; net.send({ t: 'trick', k }); trickName(f.combo); g.replay.trick(net.id, k, now / 1000); if (n > 1) sound.chime([523, 587, 659, 784, 880, 1046].slice(Math.min(n - 2, 4), Math.min(n, 6)), 0.07); }, warn: () => sound.chime([660, 523], 0.1), dash: () => net.send({ t: 'boost' }), turbo: () => { const p = f.turbo; net.send({ t: 'boost', dive: Math.round((2 + 5 * p) * 10) / 10 }); const el = $('trickName'); el.children[0].textContent = 'Turbo'; el.children[1].textContent = ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); sound.chime([330, 440, 587, 784, 1046].slice(0, 2 + Math.round(p * 3)), 0.05); }, coast: () => { net.send({ t: 'boost', coast: true }); const el = $('trickName'); el.children[0].textContent = 'Full speed'; el.children[1].textContent = ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); sound.chime([392, 523, 659, 784, 1046, 1318], 0.06); }, boost: () => { net.send({ t: 'boost' }); sound.chime([523, 784], 0.05); }, rejoined: () => toast("You're back with your friends. Steer any time to break away."), landed: () => { const o = world.off; net.send({ t: 'landed', x: f.pos.x + o.x, z: f.pos.z + o.z, ground: world.kind(f.pos.x, f.pos.z) }); feathers(f.pos); g.specks.add(f.pos, new THREE.Vector3(0, 4, 0), 5, 0.35, 1.4, 12, 8); sound.bonk(0.25, 0.6); }, home: () => { sound.chime([523, 659, 784, 1046], 0.09); toast(g.birds.size ? 'Back with the flock' : 'Back in the air'); } })[e]?.();

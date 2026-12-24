@@ -56,10 +56,14 @@ export class City {
     t.busy = true; this.worker.postMessage({ key: t.key, url: `/tiles/city/${((t.i % N) + N) % N}/${t.j}?v=${CITY_VERSION}`, style: styleAt(t.lat, t.lon), size: this.size, V: this.V, mpu: this.mpu, tallFrom: TALL, ground, G });
   }
   #got({ key, out, err }) {
-    const t = this.tiles.get(key); this.busy--; if (!t) return; t.busy = false; if (err) { t.retry = performance.now() + 5000 * (t.fails = (t.fails || 0) + 1); return; } t.roof = out.roof; t.done = true;
+    const t = this.tiles.get(key); this.busy--; if (!t) return; t.busy = false; if (err) { t.retry = performance.now() + 5000 * (t.fails = (t.fails || 0) + 1); return; } t.roof = out.roof; t.done = true; if (t.roof) { let n = 0; for (const h of t.roof) if (h > -1e8) n++; t.built = n / t.roof.length; }
     if (out.tall) { t.tall = mesh(out.tall, this.far, this.size, out.top); this.scene.add(t.tall); } if (out.low) { t.low = mesh(out.low, this.near, this.size, out.top); t.low.visible = false; this.scene.add(t.low); } this.#put(t); this.changed?.();
   }
   #drop(t) { for (const m of [t.tall, t.low]) if (m) { this.scene.remove(m); m.geometry.dispose(); } this.tiles.delete(t.key); }
+  /** How built up it is round here: the share of ground under a roof. */
+  density(p, far = 1000) {
+    const x = p.x + this.world.off.x - this.size / 2, z = p.z + this.world.off.z - this.size / 2; let n = 0, sum = 0; for (const t of this.tiles.values()) if (t.done && Math.hypot(t.x - x, t.z - z) < far) { n++; sum += t.built || 0; } return n ? sum / n : 0;
+  }
   update(p, now) {
     for (const m of this.monuments) m.mesh.userData.night?.(AIR.uNight.value); const [n, f] = this.base.map(b => Math.min(b * this.reach, this.size * 7.5)); this.near.uniforms.uFar.value.set(n * 0.72, n); this.far.uniforms.uFar.value.set(f * 0.86, f); if (now - this.at < 300 || this.broken) return; this.at = now; this.busy ||= 0;
     const x = p.x + this.world.off.x, z = p.z + this.world.off.z, { mx, my } = toMerc(this.place, x, z); const s = this.size, ci = Math.floor(mx * N), cj = Math.floor(my * N), r = Math.ceil(f / s), gap = t => Math.hypot(Math.max(0, Math.abs(t.x + s / 2 - x) - s / 2), Math.max(0, Math.abs(t.z + s / 2 - z) - s / 2)), want = [];

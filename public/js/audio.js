@@ -10,7 +10,7 @@ export class Sound {
     // Voices and game sounds are levelled apart, so a loud splat never squashes someone talking. The last limiter only catches peaks.
     const end = lim({ threshold: -4, knee: 4, ratio: 20, attack: 0.002, release: 0.15 }, c.destination), trim = c.createGain(); trim.gain.value = 0.6; trim.connect(end); this.out = lim({ threshold: -14, knee: 12, ratio: 4, attack: 0.005, release: 0.25 }, end); this.fx = c.createGain(); this.fx.gain.value = this.on ? 1 : 0; this.fx.connect(lim({}, trim)); this.bed = c.createGain(); this.bed.gain.value = this.fx.gain.value; this.bed.connect(lim({}, trim)); // the music has a limiter of its own, so hits do not make it pump
     const ir = c.createBuffer(2, c.sampleRate * 2.5 | 0, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 2.6); }
-    this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = 0.5; this.rev.connect(rg).connect(this.bed); this.music = c.createGain(); this.music.gain.value = MUSIC; this.music.connect(this.bed); this.music.connect(this.rev); this.next = c.currentTime + 1; this.bar = 0; this.timer = setInterval(() => { this.#score(); this.#gaps(); }, 400);
+    this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = 0.5; this.rev.connect(rg).connect(this.bed); this.music = c.createGain(); this.music.gain.value = MUSIC; this.music.connect(this.bed); this.music.connect(this.rev); this.pulse = c.createGain(); this.pulse.gain.value = 0; const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 2400; this.pulse.connect(soft).connect(this.music); this.beat = c.createGain(); this.beat.gain.value = 0; this.beat.connect(this.bed); this.next = c.currentTime + 1; this.bar = 0; this.timer = setInterval(() => { this.#score(); this.#gaps(); }, 400);
   }
   /** When a new sound should begin. The audio thread works in blocks and may start the next one while a sound is still being put together; anything timed for `currentTime` then loses its first few milliseconds and clicks. */
   get now() { const c = this.ctx; return c.currentTime + Math.min(0.06, (c.baseLatency || 0.02) + 0.004); }
@@ -19,7 +19,10 @@ export class Sound {
   #gaps() { const n = this.ctx.playbackStats?.underrunEvents; if (n == null) return; this.gaps0 ??= n; if (n - this.gaps0 > 5 && !this.roomier) { this.roomier = true; try { localStorage.flockBuffer = 0.08; } catch {} } }
   toggle() { this.on = !this.on; for (const g of [this.fx, this.bed]) g?.gain.setTargetAtTime(this.on ? 1 : 0, this.ctx.currentTime, 0.15); return this.on; }
   /** Dip the music while anyone is speaking, then let it drift back. */
-  duck(talking) { if (!this.ctx || talking === this.ducked) return; this.ducked = talking; this.music.gain.setTargetAtTime(talking ? MUSIC * 0.35 : MUSIC, this.ctx.currentTime, talking ? 0.35 : 1.6); }
+  duck(talking) { if (!this.ctx || talking === this.ducked) return; this.ducked = talking; this.music.gain.setTargetAtTime(talking ? MUSIC * 0.35 : MUSIC, this.ctx.currentTime, talking ? 0.35 : 1.6); this.#beat(talking ? 0.35 : 1.6); }
+  /** How lively the place below is, 0 (wild) to 1 (a big city). The calm music never changes; a pulse fades in and out on top of it. */
+  life(k) { this.lively = k; if (!this.ctx) return; this.pulse.gain.setTargetAtTime(k, this.ctx.currentTime, 2.5); this.#beat(2.5); }
+  #beat(slow) { this.beat.gain.setTargetAtTime((this.lively || 0) * (this.ducked ? 0.35 : 1), this.ctx.currentTime, slow); }
   #env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   /** One swept tone: `line` is [[seconds, Hz], ...], loudest `a` seconds in, gone at the end. */
   #sweep(t, line, peak, a, { type = 'sine', low = 0, pan = 0, hold = false } = {}) {
@@ -56,10 +59,20 @@ export class Sound {
   /** A sting for a stab in the back. */
   stab() { const c = this.ctx; if (!c) return; [[196, 0], [185, 0.02], [98, 0.05], [311, 0.16], [277, 0.34]].forEach(([f, t]) => this.#note(f, this.now + t, 1.3, 0.12, 'triangle')); }
   chime(notes, vol = 0.12) { const c = this.ctx; if (!c) return; const t = this.now; notes.forEach((n, i) => this.#note(n, t + i * 0.13, 1.1, vol, 'triangle')); }
+  /** One bar of city: a rippling pluck on the same chord, a warm bass and a soft heartbeat underneath. */
+  #city(chord, D, t, len) {
+    const c = this.ctx, step = len / 32, k = this.lively, order = [0, 2, 1, 3, 2, 4, 3, 1], hz = n => D * 2 ** (n / 12);
+    for (let i = 0; i < 32; i++) {
+      const at = t + i * step; if (i % 2 === 0 || Math.random() < k * 0.85) this.#note(hz(chord[order[(i + (i >> 3)) % 8]] + 12), at, 0.5, (i % 4 ? 0.02 : 0.03), 'triangle', i % 2 ? 0.35 : -0.35, this.pulse);
+      if ([0, 3, 6].includes(i % 8)) this.#note(hz(chord[0]) / (chord[0] < 0 ? 1 : 2), at, 0.75, 0.05, 'triangle', 0, this.pulse);
+      if (i % 4 === 0 || (k > 0.6 && i % 4 === 2)) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(120, at); o.frequency.exponentialRampToValueAtTime(48, at + 0.12); this.#env(g, at, 0.006, i % 4 ? 0.05 : 0.1, 0.28); o.connect(g).connect(this.beat); o.start(at); o.stop(at + 0.5); }
+    }
+  }
   #note(f, t, d, v, type = 'sine', pan = 0, bus = null) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.value = f; p.pan.value = pan; this.#env(g, t, Math.min(0.05, d / 4), v, d); o.connect(g).connect(p); if (bus) p.connect(bus); else { p.connect(this.fx); p.connect(this.rev); } o.start(t); o.stop(t + d + 0.2); }
   #score() {
     const c = this.ctx; if (c.currentTime < this.next - 0.6 || document.hidden) return; const D = 146.83, chords = [[0, 7, 14, 16, 21], [-3, 4, 12, 16, 19], [-7, 5, 12, 14, 21], [-5, 7, 14, 17, 19]][this.bar++ % 4], t = Math.max(this.next, c.currentTime + 0.08), len = 8.5;
     chords.forEach((n, i) => { const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 620; o.type = 'sawtooth'; o2.type = 'sine'; o.frequency.value = D * 2 ** (n / 12); o2.frequency.value = o.frequency.value * 1.003; o.detune.value = (i % 2 ? 6 : -6); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.013, t + 3.2); g.gain.linearRampToValueAtTime(0.0001, t + len + 3); o.connect(f); o2.connect(f); f.connect(g); g.connect(this.music); for (const q of [o, o2]) { q.start(t); q.stop(t + len + 3.2); } });
+    if ((this.lively || 0) > 0.1) this.#city(chords, D, t, len);
     const scale = [12, 14, 16, 19, 21, 24, 26, 28]; for (let i = 0; i < 6; i++) if (Math.random() < 0.55) this.#note(D * 2 ** (scale[Math.random() * 8 | 0] / 12), t + 0.6 + i * 1.25 + (Math.random() < 0.3 ? 0.42 : 0), 2.4, 0.022 + Math.random() * 0.016, 'sine', Math.random() * 1.2 - 0.6, this.music);
     this.next = t + len;
   }
