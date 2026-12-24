@@ -12,8 +12,8 @@ export const forward = (yaw, pitch, out = new THREE.Vector3()) => out.set(-Math.
 export const FLOCK_SPEED = 46, WARN = 1200, HARD = 1800, GRACE = 10;
 const SLOW = 22; // how slow you get while holding the brake
 const CRUISE = 47; // easy flying speed
-const FLIPS = 5, COAST = 10, COAST_SPEED = 165; // this many front flips in a row, for this many seconds of coasting this fast
-const TOP = 320; // the most any pile of turbos adds up to
+const FLIPS = 5, COAST = 10, COAST_SPEED = 210; // this many front flips in a row, for this many seconds of coasting this fast
+const TOP = 500; // the most any pile of turbos adds up to
 const DROP = [30, 260]; // how far you must dive for any turbo on the way up, and for the biggest one
 const DASH = 44; // sideways speed from a barrel roll
 const STRAFE = 40; // how fast you can dodge in a cage
@@ -135,7 +135,7 @@ export class Flyer {
   }
 
   /** Something good was eaten: a burst of speed that lasts while you fly. */
-  fuel(seconds) { this.turbo(58, seconds, false); this.speed = Math.min(TOP, this.speed + 45); }
+  fuel(seconds) { this.turbo(75, seconds, false); this.speed = Math.min(TOP, this.speed + 45); }
   /** A burst of `v` more speed for `t` seconds. Every one still running adds to the others. */
   turbo(v, t, trail = true) { this.turbos.push({ v, t, trail }); }
   /** Seconds of golden trail left. */
@@ -189,7 +189,7 @@ export class Flyer {
 
     // Pull up out of a dive and the drop comes back as a turbo: the longer the dive, the bigger and longer the push.
     if (this.pitch < -0.35) { this.dive ||= { top: this.pos.y, t: 0 }; this.dive.t = 0; } else if (this.dive) {
-      this.dive.t += dt; if (this.pitch > 0.1) { const p = clamp((this.dive.top - this.pos.y - DROP[0]) / (DROP[1] - DROP[0]), 0, 1), fell = this.dive.top - this.pos.y > DROP[0]; this.dive = null; if (fell && !inp.slow) { const secs = 2 + 5 * p; this.kick = (this.kick || 0) + 18 + 62 * p; this.turbo(38 + 80 * p, secs); this.bird.boost = 1; this.fell = p; this.events.push('turbo'); } }
+      this.dive.t += dt; if (this.pitch > 0.1) { const p = clamp((this.dive.top - this.pos.y - DROP[0]) / (DROP[1] - DROP[0]), 0, 1), fell = this.dive.top - this.pos.y > DROP[0]; this.dive = null; if (fell && !inp.slow) { const secs = 2 + 5 * p; this.kick = (this.kick || 0) + 18 + 72 * p; this.turbo(38 + 115 * p, secs); this.bird.boost = 1; this.fell = p; this.events.push('turbo'); } }
       else if (this.dive.t > 1.6) this.dive = null; // levelled off instead
     }
     this.draft = 0; const f = forward(this.yaw, this.pitch);
@@ -260,10 +260,10 @@ export class ChaseCam {
     const tr = f.bird.trick; this.wide = (this.wide || 1) + ((tr.move ? tr.move.wide || 1.1 : 1) - (this.wide || 1)) * ease(3.5, dt); (this.follow ||= new THREE.Vector3()).lerp(tr.offset, ease(11, dt));
     const fwd = forward(f.yaw, f.mode === 'down' ? (f.landed ? -0.32 : -0.25) : f.cage ? 0 : f.pitch * 0.8), k = this.first ? 1 : ease(f.mode === 'return' ? 2.6 : 3.6, dt); this.first = false; if (f.cage && f.at && f.mode === 'fly') { fwd.y = -f.at[1] * 0.2; fwd.applyAxisAngle(THREE.Object3D.DEFAULT_UP, f.at[0] * 0.24); } else if (f.orbit && f.auto) fwd.lerp(f.orbit.pos.clone().sub(f.pos).normalize(), 0.88).normalize(); // circling, it watches the cage
     this.dir.lerp(fwd, k).normalize();
-    const s = clamp((f.speed - 40) / 110, 0, 1), box = this.box = (this.box || 0) + ((f.cage ? 1 : 0) - (this.box || 0)) * ease(2.5, dt), d = lerp((6.6 + s * 3.2) * f.bird.sp.size, 10, box) * this.zoom * this.wide * (aspect < 0.8 ? 1.35 : 1); // in a cage: higher and further back, looking straight across
+    const s = clamp((f.speed - 40) / 110, 0, 1), box = this.box = (this.box || 0) + ((f.cage ? 1 : 0) - (this.box || 0)) * ease(2.5, dt), hot = this.hot = (this.hot || 0) + (clamp((f.speed - 150) / 200, 0, 1) - (this.hot || 0)) * ease(2, dt), d = lerp((6.6 + s * 3.2 - hot * 3.6) * f.bird.sp.size, 10, box) * this.zoom * this.wide * (aspect < 0.8 ? 1.35 : 1); // in a cage: higher and further back, looking straight across
     this.bump += (f.lift * 0.03 - this.bump) * ease(5, dt);
     const dir = this.dir.clone(); if (this.orbit) dir.applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.orbit);
-    const cam = this.cam; cam.position.copy(f.pos).addScaledVector(dir, -d); cam.position.y += (1.75 - s * 0.4 + 3.4 * box) * this.zoom - this.bump;
+    const cam = this.cam; cam.position.copy(f.pos).addScaledVector(dir, -d); cam.position.y += (1.75 - s * 0.4 - hot * 0.35 + 3.4 * box) * this.zoom - this.bump;
     this.shake += (clamp((f.speed - 105) / 85, 0, 1.2) - this.shake) * ease(4, dt); const T = performance.now() / 1000;
     cam.position.x += Math.sin(T * 41) * 0.05 * this.shake; cam.position.y += Math.sin(T * 53 + 1) * 0.05 * this.shake;
     if (this.jolt > 0.01) { this.jolt *= Math.exp(-dt * 7); cam.position.x += Math.sin(T * 67) * 0.3 * this.jolt; cam.position.y += Math.sin(T * 83 + 2) * 0.3 * this.jolt; } else this.jolt = 0; // a hit landing

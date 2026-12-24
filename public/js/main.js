@@ -329,8 +329,9 @@ function travel(co) {
   const g = game, f = g.flyer, now = performance.now(), o = world.off, goal = (co.stray && f.grace < 5 || f.mode === 'down' && f.downFor < 9 && co.home) && f.dist > 4000 ? co.home : f.pos;
   if (f.auto && !f.homing && f.mode === 'fly' && co.first && !co.stray && !co.onRoute && now - (g.routeAt || -1e4) > 3000) { g.routeAt = now; const d = 60; net.send({ t: 'route', x: f.pos.x + o.x - Math.sin(f.yaw) * d, z: f.pos.z + o.z - Math.cos(f.yaw) * d, yaw: f.yaw }); }
   const x = f.pos.x + o.x, z = f.pos.z + o.z; if (!g.asked || Math.hypot(x - g.asked.x, z - g.asked.z) > 200 && now - g.asked.t > 4000) { g.asked = { x, z, t: now }; net.send({ t: 'near', x, z }); }
-  if (g.moving || now < (g.retry || 0) || Math.max(Math.abs(goal.x), Math.abs(goal.z)) < 4300) return;
-  const ahead = goal === f.pos ? 1200 : 0, off = snap(goal.x + o.x - Math.sin(f.yaw) * ahead, goal.z + o.z - Math.cos(f.yaw) * ahead); if (off.x === o.x && off.z === o.z) return;
+  const hurry = goal === f.pos ? Math.max(0, Math.min(1, (f.speed - 120) / 250)) : 0; // a stretch of map takes some 8 seconds to load, so at turbo speed ask early, for where the bird will be by then
+  if (g.moving || now < (g.retry || 0) || Math.max(Math.abs(goal.x), Math.abs(goal.z)) < 4300 - 2950 * hurry || hurry && goal.x * Math.sin(f.yaw) + goal.z * Math.cos(f.yaw) > 0) return;
+  const ahead = goal === f.pos ? 1200 + (Math.min(4000, f.speed * 8) - 1200) * hurry : 0, off = snap(goal.x + o.x - Math.sin(f.yaw) * ahead, goal.z + o.z - Math.cos(f.yaw) * ahead); if (off.x === o.x && off.z === o.z) return;
   g.moving = true; loadWorld({ ...g.place, k: world.k }, null, off).then(async w => { await w.warm(renderer); if (game === g) moveMap(w); else w.dispose(); }).catch(e => { console.warn('map', e.message); g.retry = performance.now() + 6000; }).finally(() => { g.moving = false; });
 }
 /** Switch to a freshly loaded map. Everything keeps its real position; only the numbers change. */
