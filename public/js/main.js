@@ -312,9 +312,10 @@ const near2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < WARN;
 function company() {
   const g = game, f = g.flyer, o = world.off, me = { id: net.id, n: g.n, x: f.pos.x, y: f.pos.y, z: f.pos.z, yaw: f.yaw, speed: f.speed, pts: g.pts }, all = [me];
   for (const b of g.birds.values()) { const s = b.buf[b.buf.length - 1]; if (!s || b.stale || b.downUntil > performance.now() || g.arena.of(b.id)) continue; const p = away() || !b.base ? { x: s[1] - o.x, y: s[2], z: s[3] - o.z } : b.base; all.push({ id: b.id, n: b.n, pts: b.pts, name: b.look.name, x: p.x, y: p.y, z: p.z, yaw: b.yaw ?? s[4], speed: b.speed }); }
+  const up = f.cage || f.crashed ? [] : all.slice(1).filter(b => b.y > AIRLESS), gap = b => Math.hypot(b.x - me.x, b.y - me.y, b.z - me.z), pal = up.sort((a, b) => (b.id === f.chase) - (a.id === f.chase) || gap(a) - gap(b))[0]; f.pal = pal ? { id: pal.id, name: pal.name, pos: new THREE.Vector3(pal.x, pal.y, pal.z) } : null; // someone to visit in space
   if (f.cage) { const foe = rival(); g.stray = false; return { size: 1, stray: false, home: foe?.base ? foe.base.clone() : null, label: foe?.look.name || '', lead: null, onRoute: false, reachable: true, first: false }; } // nobody leaves a battle early
   if (f.pos.y > AIRLESS && !f.crashed) { // in space everyone roams free. The nearest friend up here is worth pointing at
-    const up = all.slice(1).filter(b => b.y > AIRLESS), gap = b => Math.hypot(b.x - me.x, b.y - me.y, b.z - me.z), pal = up.sort((a, b) => gap(a) - gap(b))[0]; g.stray = false; g.back = null; return { to: null, size: 1, stray: false, home: pal ? new THREE.Vector3(pal.x, pal.y, pal.z) : null, label: pal?.name || 'Flock', lead: null, onRoute: false, reachable: false, first: false };
+    g.stray = false; g.back = null; return { to: null, size: 1, stray: false, home: pal ? new THREE.Vector3(pal.x, pal.y, pal.z) : null, label: pal?.name || 'Flock', lead: null, onRoute: false, reachable: false, first: false };
   } for (let i = all.length; --i;) if (all[i].y > AIRLESS) all.splice(i, 1); // and whoever is up there is not part of the flock down here
   if (f.orbit && !f.crashed) { g.stray = false; return { to: null, size: 1, stray: false, home: f.orbit.pos.clone(), label: 'Battle', lead: null, onRoute: false, reachable: true, first: false }; } // watching: free to go anywhere
   if (f.crashed) { // out of action: whoever is still flying is the flock to go back to
@@ -436,7 +437,8 @@ function goBack() {
   if (f.orbit) { f.homing = false; f.auto = true; return toast('Circling the cage. Steer any time to take over.', 3000); }
   if (f.homing) { f.homing = false; f.auto = false; return toast('You have control'); }
   if (f.pos.y > AIRLESS && f.space) { f.homing = true; f.auto = false; return toast('Flying you back to Earth. Steer any time to take over.', 5000); }
-  if (!f.flock?.to) return toast(game.birds.size ? 'Your friends are on the ground. Try again in a moment.' : "You're flying solo, so there's no flock to go back to.");
+  if (!f.flock?.to && f.pal) { f.chase = f.pal.id; f.homing = true; f.auto = false; return toast(`Flying you up to ${f.pal.name}. Steer any time to take over.`, 5000); }
+  if (!f.flock?.to) return toast(game.birds.size ? 'Nobody to fly to just now. Try again in a moment.' : "You're flying solo, so there's no flock to go back to.");
   f.homing = f.auto = true; if (f.dist > 170) toast(`Flying you back to ${f.flock.label === 'Flock' ? 'the flock' : f.flock.label}. Steer any time to take over.`, 5000);
 }
 document.addEventListener('pointerdown', e => { const c = $('credit'); if (c.open && !c.contains(e.target)) c.open = false; }); $('credit').addEventListener('toggle', () => document.activeElement?.blur?.());
@@ -477,7 +479,7 @@ function hud(t) {
   compass(game.flyer); battleHud(t); if (game.tally !== tally()) roster();
   const f = game.flyer, co = f.flock, w = $('warning'), v = new THREE.Vector3();
   $('stats').textContent = `${Math.round((f.cage ? f.vel.length() : f.speed) * 1.35)} km/h, ${Math.round(Math.max(0, f.pos.y) / world.k).toLocaleString()} m up`;
-  $('home').classList.toggle('on', !!f.homing); const up = f.pos.y > AIRLESS; $('home').classList.toggle('dim', !game.birds.size && !up); if (game.homeUp !== up) { game.homeUp = up; $('home').lastElementChild.textContent = up ? 'To Earth' : 'To flock'; } $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
+  $('home').classList.toggle('on', !!f.homing); const up = f.pos.y > AIRLESS; $('home').classList.toggle('dim', !game.birds.size && !up); const way = up ? 'To Earth' : f.pal && !f.flock?.to ? 'To friend' : 'To flock'; if (game.homeUp !== way) { game.homeUp = way; $('home').lastElementChild.textContent = way; } $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
   const away = f.mode === 'fly' && co.stray && !f.homing, back = f.mode === 'return', down = f.mode === 'down'; w.classList.toggle('show', away || back || down); w.classList.toggle('down', down);
   if (down) { w.children[0].textContent = f.landed ? `Back in the air in ${Math.ceil(f.downFor)}` : `Hit by ${game.by}!`; w.children[1].textContent = f.landed ? '' : 'Brace for landing'; w.children[2].style.display = f.landed ? '' : 'none'; w.querySelector('i').style.transform = `scaleX(${1 - f.downFor / DOWN})`; }
   if (away) { w.children[0].textContent = f.flock.tied ? 'The other group has more points' : "You're losing the flock"; w.children[1].textContent = f.grace > 0 ? `${f.flock.tied ? 'Rejoin them' : 'Turn back'}, or the wind will carry you to them in ${Math.ceil(f.grace)}` : 'The wind is coming for you'; w.children[2].style.display = ''; w.querySelector('i').style.transform = `scaleX(${f.grace / GRACE})`; }
@@ -612,7 +614,7 @@ function poop(throwing, tap, c = 0, peace) {
 }
 /** With no ground to fall to, it flies wherever you are looking, or to the planet you are beside. */
 function spacePoop() {
-  const f = game.flyer, s = game.space.aim(f.pos, forward(f.yaw, f.pitch)), r = v => v.toArray().map(Math.round); reloaded(); game.space.toss(s); net.send({ t: 'poop', planet: s.id || '', from: r(s.from), to: r(s.to), time: s.time }); sound.poop({ charge: 0.4, time: s.time, peak: 0.5 }); if (!s.id) toast('Lost in space', 2500);
+  const f = game.flyer, s = game.space.aim(f.pos, forward(f.yaw, f.pitch)), r = v => v.toArray().map(Math.round); reloaded(); game.space.toss(s, true); net.send({ t: 'poop', planet: s.id || '', from: r(s.from), to: r(s.to), time: s.time }); sound.poop({ charge: 0.4, time: s.time, peak: 0.5 }); if (!s.id) toast('Lost in space', 2500);
 }
 let splatT; function splat(m) {
   if (m.planet) { game.space.claims[m.planet] = m.by; if (game.space.high) { sound.splat(m.id === net.id ? 0.8 : 0.3); const cry = { cow: [170, 0.8, 'groan'], dog: [420, 0.18, 'squawk'], duck: [1250, 0.22, 'honk'], whale: [95, 1.4, 'groan'] }[m.planet] || (/^alien/.test(m.planet) && [m.what === 'the mothership' ? 80 : 980, m.what === 'the mothership' ? 1.3 : 0.35, m.what === 'the mothership' ? 'groan' : 'squawk']); if (cry) sound.call(cry, m.id === net.id ? 0.6 : 0.2); } }
@@ -705,7 +707,7 @@ let last = performance.now();
 /** Thin the air with height, and show what is above it. */
 const TO_SUN = new THREE.Vector3(), WHITE = new THREE.Color(3.2, 3.1, 2.95);
 function outThere(g, f, dt) {
-  const o = world.off, at = g.spaceAt ||= f.pos.y > 3000 ? { x: f.pos.x + o.x, z: f.pos.z + o.z } : null, was = g.space.high; if (at) { f.space ||= { centre: new THREE.Vector3() }; f.space.centre.set(at.x - o.x, 0, at.z - o.z); }
+  const o = world.off, at = g.spaceAt ||= f.pos.y > 3000 ? { x: f.pos.x + o.x, z: f.pos.z + o.z } : null, was = g.space.high; if (at) { f.space ||= { centre: new THREE.Vector3() }; f.space.centre.set(at.x - o.x, 0, at.z - o.z); } f.worlds = g.space;
   const k = Space.air(camera.position.y); g.space.update(dt, camera.position.y, f.space?.centre || f.pos, { x: 0, z: 0 }, camera, W, H, f.pos, flockTime()); const spat = g.space.bump(f, g.me.root); if (spat) { g.cam.first = true; sound.call([70, 1.2, 'groan'], 0.6); toast(`The black hole spat you out near ${spat}`, 5000); }
   if (g.space.struck && f.mode === 'fly' && !f.homing && performance.now() > (g.clipped || 0)) { g.clipped = performance.now() + 2500; f.speed *= 0.35; f.turbos = []; f.yaw += (Math.random() - 0.5) * 1.6; f.doTrick(Math.random() < 0.5 ? 'rollL' : 'rollR'); feathers(f.pos); sound.bonk(0.6, 0.7); } f.open = g.space.high ? g.space.open : 0; const far = g.space.high ? 600000 : 60000; if (camera.far !== far) { camera.far = far; camera.near = g.space.high ? 1.5 : 0.6; camera.updateProjectionMatrix(); } if (g.space.high !== was) { document.body.classList.toggle('space', g.space.high); if (!g.space.high) $('placeName').textContent = g.town; } if (g.space.high) { const w = g.space.where(); if ($('placeName').textContent !== w) $('placeName').textContent = w; }
   if (k > 0) { g.space.sunward(f.pos, TO_SUN); sunLamp.color.lerp(WHITE, k); sunLamp.position.lerp(TO_SUN, k); skyLamp.intensity = 2.7 * (1 - k) + 0.9 * k; skyLamp.color.lerp(COOL, k); skyLamp.groundColor.lerp(COOL, k); }
@@ -728,9 +730,9 @@ function flyFrame(dt, now) {
   const ready = !g.over && !g.space.high && poopWait() === 0 && f.mode === 'fly', shot = ready ? predict(world, g.me.root.position, g.lob != null ? lobVelocity(f, g.lob) : dropVelocity(f)) : null, aim = g.lobAt = shot?.hit, beast = aim && !f.cage && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && !f.cage && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(ready && (!f.cage || g.lob != null), aim, open, g.lob, camera.position); g.arena.update(dt, t, world.off, camera.position, id => id === net.id ? g.me.root.position : typeof id === 'string' ? g.hazards.find(h => h.info.pack)?.parts[+id.slice(1)]?.pos : g.birds.get(id)?.root.position, g.specks); g.poop.update(dt, camera.position); g.hats.update(dt, world, f.pos, g.targets.all); const labels = g.beasts.update(dt, t, world, camera, W, H, beast, beastFx), snack = g.snacks.it; if (g.snacks.update(dt, t, world.off, camera, W, H, f.mode === 'fly' ? f.pos : null, crumbs) && t - (snack.asked || -9) > 1) { snack.asked = t; net.send({ t: 'eat', id: snack.id }); } if (snack?.label) labels.push(snack.label); g.targets.update(camera, W, H, target, labels);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - Math.min(1, cd / g.reload)); }
   hud(t); scan(g, f, now); const back = g.space.hide(new Set([g.sky, g.me.root, ...[...g.birds.values()].filter(b => b.root.position.y > 3000).map(b => b.root)])); post.render(g.scene, camera); back();
-  const filming = (g.arena.film(poopCam, dt, world) || g.poop.film(poopCam, dt) && !g.flyer.cage) && !g.over?.shown, label = $('poopCam'); label.classList.toggle('show', !!filming);
+  const filming = (g.arena.film(poopCam, dt, world) || (g.space.high ? g.space.film(poopCam, dt) : g.poop.film(poopCam, dt)) && !g.flyer.cage) && !g.over?.shown, label = $('poopCam'); label.classList.toggle('show', !!filming);
   if (filming) {
-    const [x, y, s] = poopLens(); label.style.left = `${x + s / 2}px`; label.style.top = `${y + s}px`; g.terrain.aim(poopCam); g.clouds.mesh.visible = false; peek(g, poopCam, x, y, s, !g.replay.now); g.clouds.mesh.visible = true;
+    const [x, y, s] = poopLens(); label.style.left = `${x + s / 2}px`; label.style.top = `${y + s}px`; g.terrain.aim(poopCam); const was = g.clouds.mesh.visible, show = g.space.hide(new Set([g.sky, g.me.root, ...[...g.birds.values()].map(b => b.root)])); g.clouds.mesh.visible = false; peek(g, poopCam, x, y, s, !g.replay.now); g.clouds.mesh.visible = was; show();
   }
   const had = lenses.length; lenses = filming ? [poopLens()] : []; flockCam(dt, now, t, filming); if (had || lenses.length) keepClear(lenses);
 }

@@ -90,7 +90,7 @@ export class Flyer {
     this.#glide(dt, t, slot, want, l, s); return true;
   }
   /** The map moved underneath. */
-  shift(d, world, path) { this.pos.sub(d); this.from?.sub(d); this.cage?.pos.sub(d); this.orbit?.pos.sub(d); this.corner?.pos.sub(d); this.space?.centre?.sub(d); this.world = world; this.path = path; }
+  shift(d, world, path) { this.pos.sub(d); this.from?.sub(d); this.cage?.pos.sub(d); this.orbit?.pos.sub(d); this.corner?.pos.sub(d); this.space?.centre?.sub(d); this.palAt?.sub(d); this.world = world; this.path = path; }
   spawn(t, slot) { // glide in from behind the flock
     const s = this.station(t, slot); this.pos.copy(s.pos).addScaledVector(s.dir, -70); this.pos.y += 18; this.yaw = s.yaw; this.auto = true;
   }
@@ -124,8 +124,8 @@ export class Flyer {
     else {
       this.thin = this.cage ? 0 : ss(this.pos.y, Math.min(this.world.top + 300, 2200), 3600); const high = this.pos.y > AIRLESS;
       const active = input.x || input.y || input.flap || input.dive || input.slow;
-      if (!this.homing) this.falling = false; if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray && !this.cage && !high) this.auto = true; // alone, coasting is up to you
-      if (this.cage) this.#dodge(dt, input); else if (this.bird.trick.move?.about) this.#about(dt); else if (this.auto && this.orbit) this.#circle(dt); else if (this.homing && this.space && (high || this.falling)) this.#earthward(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
+      if (!this.homing) { this.falling = false; this.chase = null; } if (!this.auto) this.beside = false; if (active) { this.auto = this.homing = false; this.idle = 0; } else if (!this.auto && (this.idle += dt) > (flock.size > 1 ? 14 : 180) && !flock.stray && !this.cage && !high) this.auto = true; // alone, coasting is up to you
+      if (this.cage) this.#dodge(dt, input); else if (this.bird.trick.move?.about) this.#about(dt); else if (this.auto && this.orbit) this.#circle(dt); else if (this.homing && this.chase && this.#skyward(dt)); else if (this.homing && this.space && (high || this.falling)) this.#earthward(dt); else if (this.homing && this.#homeward(dt, t, slot)); else if (this.auto) this.#formation(dt, t, slot); else this.#fly(dt, input, others);
       if (!this.cage) this.#leash(dt);
     }
     if (this.mode === 'fly' && !this.cage) this.#rise(dt); else this.hop = 0;
@@ -214,6 +214,18 @@ export class Flyer {
     if (mv?.dash) { if (this.dashed !== mv) { this.bird.boost = Math.max(this.bird.boost || 0, 0.7); this.events.push('dash'); } this.slide = lerp(this.slide || 0, mv.dash * DASH, ease(7, dt)); } else this.slide = (this.slide || 0) * (1 - ease(3, dt)); this.dashed = mv?.dash ? mv : null;
     if (Math.abs(this.slide) > 0.1) { this.vel.x += Math.cos(this.yaw) * this.slide; this.vel.z -= Math.sin(this.yaw) * this.slide; }
     this.pos.addScaledVector(this.vel, dt); this.#edge(dt);
+  }
+  /** Up to a friend in space: straight up out of the air, then across, round any planet in the way. False once there is nobody to follow. */
+  #skyward(dt) {
+    const pal = this.pal?.id === this.chase ? this.pal : null; if (pal) { const v = this.palV ||= new THREE.Vector3(); if (this.palAt && this.palFor === pal.id) v.lerp(pal.pos.clone().sub(this.palAt).divideScalar(Math.max(dt, 0.004)).clampLength(0, 150000), ease(2, dt)); else v.set(0, 0, 0); this.palAt = pal.pos.clone(); this.palFor = pal.id; this.palGone = 0; } else if ((this.palGone = (this.palGone || 0) + dt) > 3 || !this.palAt) { this.chase = this.palAt = null; return false; }
+    const goal = this.palAt.clone().add({ x: Math.cos(this.yaw) * 30, y: 6, z: -Math.sin(this.yaw) * 30 }), want = goal.clone().sub(this.pos), l = want.length(), y = this.pos.y;
+    if (l < 45) { this.homing = false; this.chase = this.palAt = null; this.turbos = []; this.idle = 0; const v = this.palV.length(); this.speed = clamp(v, CRUISE, 9000); if (v > 100) { this.yaw = Math.atan2(-this.palV.x, -this.palV.z); this.pitch = Math.asin(clamp(this.palV.y / v, -0.95, 0.95)); } this.events.push('rejoined'); return true; }
+    if (y < 7000 && l > 1500) want.multiplyScalar(0.02).setY(clamp(110 + (y - 300) * 0.28, 110, 1700)); // clear of the hills and the haze first
+    else {
+      const dir = want.clone().divideScalar(l), root = this.worlds?.group.position; if (root) for (const b of this.worlds.bodies) { const c = b.pos.clone().add(root).sub(this.pos), t = c.dot(dir), r = b.r * 1.35 + 150; if (t < 0 || t > l - b.r * 0.5) continue; const off = dir.clone().multiplyScalar(t).sub(c), miss = off.length(); if (miss < r && t < r * 6) dir.addScaledVector(miss < 1 ? off.set(0, 1, 0) : off.divideScalar(miss), (r - miss) / Math.max(t, r * 0.5) * 1.4).normalize(); }
+      want.copy(dir).multiplyScalar(clamp(l * 0.6, 60, 7000)).add(this.palV);
+    }
+    this.vel.lerp(want, ease(1.8, dt)); this.pos.addScaledVector(this.vel, dt); this.speed = this.vel.length(); const flat = Math.hypot(this.vel.x, this.vel.z), dy = flat > this.speed * 0.15 ? wrapPi(Math.atan2(-this.vel.x, -this.vel.z) - this.yaw) : 0, k = ease(2.5, dt); this.yaw += dy * k; this.pitch += (Math.asin(clamp(this.vel.y / Math.max(this.speed, 1), -0.8, 0.9)) - this.pitch) * k; this.roll += (clamp(-dy * 2, -0.8, 0.8) - this.roll) * k; this.flap = 0.35; this.tuck = 0.4; this.lift = 0; return true;
   }
   /** Home from space: across to above the Earth, then down into the air. */
   #earthward(dt) {
