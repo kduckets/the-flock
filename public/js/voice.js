@@ -1,8 +1,9 @@
 // Peer-to-peer voice. The server introduces players and audio flows directly between them. Where two networks refuse that,
 // whoever hears nothing asks for the backup route: the other side then sends its microphone through the server.
+import { EchoGuard, pureNote } from './echoguard.js';
 const PATIENCE = 6000, RETRY = 12000, EXPIRES = 26000;
 export class Voice {
-  constructor(sound, sendTo, { silent = () => false, send = () => {} } = {}) { this.silent = silent; this.sendSound = send; this.relays = new Map(); setInterval(() => this.#check(), 1000); this.sound = sound; this.sendTo = sendTo; this.peers = new Map(); this.muted = true; this.level = 0; this.ice = []; }
+  constructor(sound, sendTo, { silent = () => false, send = () => {} } = {}) { this.silent = silent; this.sendSound = send; this.relays = new Map(); setInterval(() => this.#check(), 1000); this.sound = sound; this.sendTo = sendTo; this.peers = new Map(); this.muted = true; this.level = 0; this.ice = []; this.guard = new EchoGuard(); this.onecho = () => {}; this.after = () => false; }
   get supported() { return !!navigator.mediaDevices?.getUserMedia; }
   async enable() { // throws if the player says no
     if (!this.track || this.track.readyState === 'ended') {
@@ -11,7 +12,7 @@ export class Voice {
       this.track = s.getAudioTracks()[0]; this.#listen(s); await this.#clean();
       for (const p of this.peers.values()) p.send?.replaceTrack(this.out).catch(() => {});
     }
-    this.track.enabled = true; this.muted = false;
+    this.track.enabled = true; this.muted = false; this.guard.reset(this.cut ? 300 : 0); this.cut = false; // turned back on by hand after an echo: give it 15 seconds more
   }
   /** Watch how loud the player is, to move their beak. Only for show, so a failure here must never cost anyone their voice:
    *  Firefox refuses when the microphone and the speakers run at different rates, so then try a separate context at other rates. */
@@ -101,6 +102,11 @@ export class Voice {
   dropAll() { for (const id of [...this.peers.keys()]) this.drop(id); }
   /** Voices come from where the bird is, but never fade out while the flock is together. */
   place(id, distance, pan) { const p = this.peers.get(id); if (p?.el && !p.gain) p.el.volume = p.volume * Math.max(0.42, Math.min(1, 1.15 - distance / 420)); if (!p?.gain) return; const t = this.sound.ctx.currentTime, v = p.volume * Math.max(0.42, Math.min(1, 1.15 - distance / 420)); if (t - (p.placed ?? -1) < 0.12) return; p.placed = t; for (const [a, to] of [[p.gain.gain, v], [p.pan.pan, pan * 0.65]]) { a.cancelScheduledValues(t); a.setTargetAtTime(to, t, 0.2); } } // a few gentle moves a second, not one per frame
-  #rms(a) { const b = this.buf ||= new Float32Array(512); a.getFloatTimeDomainData(b); let s = 0; for (const v of b) s += v * v; return Math.min(1, Math.sqrt(s / b.length) * 7); }
-  meters() { this.level = this.meter && !this.muted ? this.#rms(this.meter) : 0; for (const p of this.peers.values()) p.level = p.meter ? this.#rms(p.meter) : 0; if ([...this.peers.values()].some(p => p.volume > 0 && p.level > 0.12)) this.heard = performance.now(); this.sound.duck(performance.now() - (this.heard ?? -1e4) < 2600); }
+  #rms(a) { const b = this.buf ||= new Float32Array(512); a.getFloatTimeDomainData(b); let s = 0; for (const v of b) s += v * v; return Math.sqrt(s / b.length) * 7; }
+  meters() { this.raw = this.meter && !this.muted ? this.#rms(this.meter) : 0; this.level = Math.min(1, this.raw); for (const p of this.peers.values()) { p.raw = p.meter ? this.#rms(p.meter) : 0; p.level = Math.min(1, p.raw); } if ([...this.peers.values()].some(p => p.volume > 0 && p.level > 0.12)) this.heard = performance.now(); this.sound.duck(performance.now() - (this.heard ?? -1e4) < 2600); this.#echo(); }
+  /** Mute a microphone that is picking up the speakers. */
+  #echo() {
+    if (this.muted || !this.meter || !this.peers.size) return; let far = 0, all = 0, main = null, who = ''; for (const [id, p] of this.peers) { const l = (p.raw || 0) * p.volume; all += l * l; if (l > far) { far = l; main = p; who = id; } }
+    const why = this.guard.hear(performance.now(), this.raw, Math.sqrt(all), () => { const a = pureNote(this.meter), b = a && main?.meter ? pureNote(main.meter) : 0; return b && Math.abs(a - b) < 190; }, this.after(who)); if (!why) return; this.mute(); this.cut = true; this.onecho(why);
+  }
 }

@@ -207,7 +207,7 @@ function onMessage(m) {
   else if (m.t === 'lobby') { room = m; room.until = m.left == null ? 0 : performance.now() + m.left * 1000; room.opensAt = m.opens ? performance.now() + m.opens * 1000 : 0; route(); meet(); if (game && m.place?.start === game.place.start) game.place = m.place; }
   else if (m.t === 'moving') endFlight(m);
   else if (m.t === 'ended') ended();
-  else if (m.t === 'gone' && !game) voice.drop(m.id); else if (m.t === 'rtc') { if (ready) voice.receive(m.from, m.d); } else if (m.t === 'mic' && !game) { const g = lounge?.guests.get(m.id); if (g) g.muted = m.muted; }
+  else if (m.t === 'gone' && !game) voice.drop(m.id); else if (m.t === 'rtc') { if (ready) voice.receive(m.from, m.d); } else if (m.t === 'mic' && !game) { const g = lounge?.guests.get(m.id); if (m.muted) voice.guard.reset(); if (g) g.muted = m.muted; }
   else if (m.t === 'full') { stage('wait'); $('waitTitle').textContent = 'This flock is full'; $('waitText').textContent = `${m.max} birds are already flying. Add ?flock=yourname to the address to start another.`; }
   else if (m.t === 'at') whereAt?.(m.at);
   else if (m.t === 'joined') { joining = false; myPid = m.pid; begin(m); }
@@ -216,7 +216,7 @@ function onMessage(m) {
     if (m.t === 'w') { for (const id in m.b) if (id !== net.id) game.birds.get(id)?.buf.push(m.b[id]); }
     else if (m.t === 'bird') { addBird(m, true); toast(`${m.bird.name} joined the flock`); sound.chime([587, 880], 0.09); }
     else if (m.t === 'gone') { const b = game.birds.get(m.id); if (b) toast(`${b.look.name} flew off`); removeBird(m.id); }
-    else if (m.t === 'mic') { const b = game.birds.get(m.id); if (b) { b.muted = m.muted; roster(); } }
+    else if (m.t === 'mic') { const b = game.birds.get(m.id); if (m.muted) voice.guard.reset(); if (b) { b.muted = m.muted; roster(); } }
     else if (m.t === 'call') { const b = game.birds.get(m.id); if (b) squawk(b); }
     else if (m.t === 'boost') { const b = game.birds.get(m.id); if (b) { b.boost = m.side ? 0.7 : 1; if (m.coast) { b.coast = Math.max(b.coast || 0, m.coast); b.coastAt = performance.now(); } } }
     else if (m.t === 'trick') { const b = game.birds.get(m.id); if (b && TRICKS[m.k]) { b.trick.start(m.k); game.replay.trick(m.id, m.k, performance.now() / 1000); } }
@@ -448,6 +448,7 @@ document.addEventListener('pointerdown', e => { const c = $('credit'); if (c.ope
 /* ------------------------------------------------------------------ HUD */
 
 let toastT; function toast(s, ms = 3200) { const t = $('toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+voice.after = id => String(net.id) > String(id); voice.onecho = why => { micState(); toast(`Your mic was making ${why === 'echo' ? 'an echo' : 'feedback'}, so it's muted. Headphones fix it.`, 9000); };
 $('waitMic').onclick = () => { $('waitMic').blur(); $('mic').click(); };
 function micState() { const on = !voice.muted; $('mic').classList.toggle('on', on); $('mic').classList.toggle('cut', !on); $('mic').lastElementChild.textContent = on ? 'Mic on' : 'Mic off'; $('waitMic').textContent = on ? 'Mic on' : 'Mic off'; $('waitMic').classList.toggle('off', !on); net.send({ t: 'mic', muted: !on }); if (game) roster(); }
 $('mic').onclick = async () => { if (!voice.muted) voice.mute(); else { try { await voice.enable(); } catch (e) { console.warn('mic', e.name, e.message); toast(await voice.trouble(e), 14000); } } micState(); };
