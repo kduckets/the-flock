@@ -250,9 +250,11 @@ async function drop(flock, me, m) {
 
 const goal = Number(process.env.WIN_POINTS) || GOAL, STOPPED = new Set(['poop', 'fling', 'grab', 'eat', 'crash', 'landed', 'hazard', 'sight', 'snackspot', 'raven', 'trick', 'boost']);
 /** The first to reach the goal wins: the game stops, and the winner picks where the next round is. */
+/** Miles flown this round, or nothing if they never said. */
+const milesOf = (f, pid) => f.miles?.round === scores.round(f.name) ? f.miles.by.get(pid) : undefined;
 function reached(flock, me, total) {
   if (flock.over || total < goal) return; crown(flock); const here = [...flock.clients.values()].filter(c => c.flying), seen = new Set();
-  const rows = here.map(c => ({ pid: c.pid, name: c.bird.name, total: scores.total(flock.name, c.pid) })).filter(r => !seen.has(r.pid) && seen.add(r.pid)).sort((a, b) => b.total - a.total || (b.pid === me.pid) - (a.pid === me.pid));
+  const rows = here.map(c => ({ pid: c.pid, name: c.bird.name, total: scores.total(flock.name, c.pid), miles: milesOf(flock, c.pid) })).filter(r => !seen.has(r.pid) && seen.add(r.pid)).sort((a, b) => b.total - a.total || (b.pid === me.pid) - (a.pid === me.pid));
   const won = { pid: me.pid, name: me.bird.name, bird: me.bird, total, rows }; scores.setWinner(flock.name, won); stop(flock, won); cast(flock, over(flock));
 }
 /** Nothing more can happen in this round. */
@@ -429,6 +431,7 @@ wss.on('connection', (ws, req) => {
       case 'raven': if (me.flying && me.dropped > Date.now() - 1000) { me.dropped = 0; ravenDown(flock, m.h, m.i, me.id); } return; // a falling one met a rival bird on the way
       case 'landed': return landed(flock, me, m).catch(e => console.warn('landed', e.message));
       case 'look': if (me.flying) { me.bird = cleanBird(m.bird); scores.rename(flock.name, me.pid, me.bird); cast(flock, { t: 'look', id: me.id, bird: me.bird }, me); } return; // changed their bird mid-flight
+      case 'miles': { const n = Number(m.n); if (me.flying && n >= 0 && n < 1e6) (flock.miles?.round === scores.round(flock.name) ? flock.miles : flock.miles = { round: scores.round(flock.name), by: new Map() }).by.set(me.pid, Math.round(n * 10) / 10); const row = m.last && flock.over?.rows?.find(r => r.pid === me.pid); if (row && !row.final) { row.final = true; row.miles = Math.round(n * 10) / 10; cast(flock, over(flock)); } return; }
       case 'mic': me.muted = !!m.muted; return cast(flock, { t: 'mic', id: me.id, muted: me.muted }, me);
       case 'call': if (me.flying) { cast(flock, { t: 'call', id: me.id }, me); allies.signal(flock, me, 'call'); } return;
       case 'boost': { if (m.dive) { const now = Date.now(); if (me.flying && Number(m.dive) > 0 && now - (me.doveAt || 0) > 1000) { me.doveAt = now; cast(flock, { t: 'boost', id: me.id, coast: Math.min(7, Number(m.dive)) }, me); } return; } const side = /^roll/.test(me.trick?.k); if (me.flying && (side || me.trick?.k === 'frontflip') && Date.now() - me.trick.t < 4000) cast(flock, { t: 'boost', id: me.id, side: side || undefined, coast: !side && m.coast ? 10 : undefined }, me); return; } // the golden trail of a burst of speed

@@ -148,13 +148,13 @@ function undress() { lobby.remove(turntable); $('wantMic').parentNode.style.disp
 function stopPicking() { const was = picking; picking = false; if (was === 'dress') { undress(); if (game) { game.me.setLook(look); net.send({ t: 'look', bird: look }); roster(); } } if (game) stage('fly'); }
 /** Someone won. The game stops where it is, and after a moment to see the winning hit, everyone gets a good look at the winner. */
 function won(m) {
-  const g = game, f = g.flyer; if (picking === 'dress') stopPicking(); g.over = { ...m, until: performance.now() + m.left * 1000, at: g.over?.at ?? performance.now() + 2600, shown: g.over?.shown, champ: g.over?.champ, from: g.over?.from ?? { ...endedAt(g, f), name: $('placeName').textContent.replace(/^Near /, '') } }; hold = null; g.lob = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
+  const g = game, f = g.flyer; if (!g.over) net.send({ t: 'miles', n: Math.round(trip.miles * 10) / 10, last: true }); if (picking === 'dress') stopPicking(); g.over = { ...m, until: performance.now() + m.left * 1000, at: g.over?.at ?? performance.now() + 2600, shown: g.over?.shown, champ: g.over?.champ, from: g.over?.from ?? { ...endedAt(g, f), name: $('placeName').textContent.replace(/^Near /, '') } }; hold = null; g.lob = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
   g.arena.sync([]); f.orbit = null; if (f.cage) f.cageOut(); document.body.classList.remove('caged'); f.homing = false; f.auto = true; for (const h of g.hazards.splice(0)) h.dispose(); g.beasts.set([]); g.snacks.set(null); if (g.over.shown) podium();
 }
 function podium() {
   const o = game.over, me = o.picker === net.id, ol = $('winRows'); if (!o.shown) { o.shown = true; o.champ = new Bird(o.bird); o.champ.wearCrown(true); game.scene.add(o.champ.root); sound.chime([523, 659, 784, 1046, 784, 1046, 1318], 0.1); sound.call(voiceOf(o.bird), 0.4); }
   $('winTitle').textContent = o.id === net.id ? 'You win!' : `${o.name} wins!`; $('winPoints').textContent = `${fmt(o.total)} points`; ol.textContent = ''; const rows = o.rows.map((r, i) => ({ ...r, n: i + 1, me: r.pid === myPid }));
-  for (const r of rows.filter(r => r.n < 6 || r.me)) { const li = document.createElement('li'); for (const [tag, text] of [['i', r.n], ['span', r.me ? `${r.name} (you)` : r.name], ['b', fmt(r.total)]]) { const e = document.createElement(tag); e.textContent = text; li.append(e); } li.className = r.me ? 'me' : ''; ol.append(li); }
+  for (const r of rows.filter(r => r.n < 6 || r.me)) { const li = document.createElement('li'); for (const [tag, text] of [['i', r.n], ['span', r.me ? `${r.name} (you)` : r.name], ['em', r.miles == null ? '' : `${distance(r.miles)} mi`], ['b', fmt(r.total)]]) { const e = document.createElement(tag); e.textContent = text; li.append(e); } li.className = r.me ? 'me' : ''; ol.append(li); }
   $('winWait').textContent = me ? 'Where should the next round be?' : o.pickerName ? `${o.pickerName} is picking where to fly next` : 'Picking where to fly next'; $('winRow').hidden = !me; $('win').classList.add('show'); document.body.classList.add('over');
 }
 /** Seconds left to pick before the turn passes to the next bird on the board. */
@@ -718,10 +718,12 @@ function outThere(g, f, dt) {
 } const COOL = new THREE.Color(0.35, 0.45, 0.7);
 /** Real miles over the map this round. Being carried in one jump (a return, a crash) does not count. Survives a reload or a change of bird. */
 let trip = { round: null, miles: 0 }; try { trip = JSON.parse(sessionStorage.getItem('trip')) || trip; } catch { /* private window */ }
+const distance = m => m < 100 ? m.toFixed(1) : fmt(Math.floor(m));
 function odometer(g, f, dt, now) {
   const round = params.get('flock') + '/' + g.place.start; if (trip.round !== round) trip = { round, miles: 0 }; const o = world.off, at = (g.wasAt ||= new THREE.Vector3(NaN, 0, 0)), x = f.pos.x + o.x, z = f.pos.z + o.z, d = Math.hypot(x - at.x, f.pos.y - at.y, z - at.z); at.set(x, f.pos.y, z);
-  if (d < 25 + f.vel.length() * dt * 3 && !f.cage && !g.over && f.mode !== 'down') trip.miles += d * (g.scale ||= metres(toEarth(g.place, x, z).lat, g.place.z)) / 1609.344;
-  if (now - (g.milesAt || 0) < 500) return; g.milesAt = now; g.scale = null; const m = trip.miles, n = m < 100 ? m.toFixed(1) : fmt(Math.floor(m)); $('miles').textContent = `${n} ${n === '1.0' ? 'mile' : 'miles'} flown`; try { sessionStorage.setItem('trip', JSON.stringify(trip)); } catch { /* full or private */ }
+  if (d < 25 + f.vel.length() * dt * 3 && !f.cage && !g.over && f.mode !== 'down' && f.mode !== 'return') trip.miles += d * (g.scale ||= metres(toEarth(g.place, x, z).lat, g.place.z)) / 1609.344;
+  if (!g.over && now - (g.milesSent || 0) > 2000) { g.milesSent = now; net.send({ t: 'miles', n: Math.round(trip.miles * 10) / 10 }); }
+  if (now - (g.milesAt || 0) < 500) return; g.milesAt = now; g.scale = null; const m = trip.miles, n = distance(m); $('miles').textContent = `${n} ${n === '1.0' ? 'mile' : 'miles'} flown`; try { sessionStorage.setItem('trip', JSON.stringify(trip)); } catch { /* full or private */ }
 }
 function flyFrame(dt, now) {
   const g = game, t = flockTime(), f = g.flyer; AIR.uTime.value = t % 20000;
