@@ -1,4 +1,5 @@
 // All sound is synthesised: soft, slow music, bird calls and short cues. No wind or other noise, so voices stay clear.
+import { Band } from './jams.js';
 const MUSIC = 1; // music volume
 
 export class Sound {
@@ -23,10 +24,11 @@ export class Sound {
   /** How lively the place below is, 0 (wild) to 1 (a big city). The calm music never changes; a pulse fades in and out on top of it. */
   life(k) { this.lively = k; if (!this.ctx) return; this.pulse.gain.setTargetAtTime(k, this.ctx.currentTime, 2.5); this.#beat(2.5); }
   /** How near a stage with a band on it, 0 to 1: they get louder as you fly in, and drop back when somebody talks. */
-  jam(k) { if (Math.abs(k - (this.near || 0)) < 0.01) return; const from = this.near || 0; this.near = k; if (this.ctx) { this.#stage(k > from ? 0.9 : 0.8); this.#calm(1.2); this.#beat(1.2); } }
-  #calm(slow) { this.music.gain.setTargetAtTime(MUSIC * (this.ducked ? 0.35 : 1) * (1 - 0.92 * (this.near || 0)), this.ctx.currentTime, slow); } // the calm music makes way for the band
+  jam(k, who = this.who) { if (who && who !== this.who) { this.who = who; this.jamAt = 0; } if (Math.abs(k - (this.near || 0)) < 0.01) return; const from = this.near || 0; this.near = k; if (this.ctx) { this.#stage(k > from ? 0.9 : 0.8); this.#calm(1.2); this.#beat(1.2); } }
+  get #hush() { return 1 - Math.min(1, (this.near || 0) * 6); }
+  #calm(slow) { this.music.gain.setTargetAtTime(MUSIC * (this.ducked ? 0.35 : 1) * (0.05 + 0.95 * this.#hush), this.ctx.currentTime, slow); } // the calm music makes way for the band
   #stage(slow) { this.stage.gain.setTargetAtTime((this.near || 0) * (this.ducked ? 0.35 : 1), this.ctx.currentTime, slow); }
-  #beat(slow) { this.beat.gain.setTargetAtTime((this.lively || 0) * (1 - (this.near || 0)) * (this.ducked ? 0.35 : 1), this.ctx.currentTime, slow); }
+  #beat(slow) { this.beat.gain.setTargetAtTime((this.lively || 0) * this.#hush * (this.ducked ? 0.35 : 1), this.ctx.currentTime, slow); }
   #env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   /** One swept tone: `line` is [[seconds, Hz], ...], loudest `a` seconds in, gone at the end. */
   #sweep(t, line, peak, a, { type = 'sine', low = 0, pan = 0, hold = false } = {}) {
@@ -64,8 +66,9 @@ export class Sound {
   stab() { const c = this.ctx; if (!c) return; [[196, 0], [185, 0.02], [98, 0.05], [311, 0.16], [277, 0.34]].forEach(([f, t]) => this.#note(f, this.now + t, 1.3, 0.12, 'triangle')); }
   chime(notes, vol = 0.12) { const c = this.ctx; if (!c) return; const t = this.now; notes.forEach((n, i) => this.#note(n, t + i * 0.13, 1.1, vol, 'triangle')); }
   /** A funk jam made up as it goes along: drums, bass, chopped keys, and a guitar that finds a lick, chews on it, and climbs to a peak every sixteen bars or so. Two bars at a time. */
+  #leave() { if (this.band) { this.band.drop(); this.band = null; } }
   #groove() {
-    const c = this.ctx; if (!(this.near > 0.02) || document.hidden) { this.jamAt = 0; return; } if (this.jamAt && c.currentTime < this.jamAt - 0.7) return;
+    const c = this.ctx; if (!(this.near > 0.02) || document.hidden) { this.jamAt = 0; this.#leave(); return; } if (this.jamAt && c.currentTime < this.jamAt - 0.7) return; if (this.who && this.who !== 'phish') { if (this.band?.act !== this.who) { this.#leave(); this.band = new Band(c, this.stage, this.who); } const at = Math.max(this.jamAt || 0, c.currentTime + 0.08); this.jamAt = at + this.band.bar(at); return; } this.#leave();
     const t = Math.max(this.jamAt || 0, c.currentTime + 0.08), step = 0.1328, len = step * 32, D = 146.83, hz = n => D * 2 ** (n / 12), bus = this.stage, n0 = this.jamBar = (this.jamBar ?? -1) + 1, heat = (n0 % 8) / 7, [root, ...chord] = [[0, 16, 21, 24], [0, 16, 21, 24], [-7, 14, 17, 21], [-5, 14, 17, 23]][(n0 >> 1) % 4]; this.jamAt = t + len; // D, D, G, A over and over
     if (!this.hiss) { this.hiss = c.createBuffer(1, c.sampleRate * 0.25, c.sampleRate); const d = this.hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const noise = (at, v, d, f) => { const s = c.createBufferSource(), h = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.hiss; h.type = 'highpass'; h.frequency.value = f; g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0001, at + d); s.connect(h).connect(g).connect(bus); s.start(at); s.stop(at + d + 0.02); };

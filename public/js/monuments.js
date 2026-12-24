@@ -1,6 +1,7 @@
 // Hand-made landmarks. Measured in metres with the feet at zero, then enlarged so they read from the air.
 import * as THREE from 'three';
 import { PHISH_MODELS } from './phish.js';
+import { ACT_MODELS } from './acts.js';
 import { paint, box, solid } from './hazards.js';
 import { WONDERS } from './wonders.js';
 import { EGG_MODELS } from './eggs.js';
@@ -59,4 +60,4 @@ function pyramid(mpu, { base, height, cap }) {
   return { mesh: g, top: d => { const k = 1 - d / s / (base * 0.55); return k > 0 ? height * k * s : -1e9; }, r: base * 0.6 * s, foot: base * 0.72 * s };
 }
 
-export const MAKE = { liberty, eiffel, christ, pyramid, ...WONDERS, ...PHISH_MODELS, ...EGG_MODELS };
+export const MAKE = { liberty, eiffel, christ, pyramid, ...WONDERS, ...PHISH_MODELS, ...ACT_MODELS, ...EGG_MODELS };

@@ -13,7 +13,7 @@ const tidy = r => { // drop repeated points and ones on a straight line
 };
 
 export function boil(tile, x, y) {
-  const l = tile?.layers.building; if (!l) return new Int16Array(0); const out = [], E = l.extent, n = 2 ** CITY_ZOOM, holes = MODELS.map(m => { const k = E / (metres(m.lat, 12) * 384); return { x: (mercX(m.lon) * n - x) * E, z: (mercY(m.lat) * n - y) * E, r: m.clear * k, az: m.az, half: m.half && m.half * k }; });
+  const l = tile?.layers.building; if (!l) return new Int16Array(0); const out = [], E = l.extent, n = 2 ** CITY_ZOOM, holes = MODELS.map(m => { const k = E / (metres(m.lat, 12) * 384); const a = (m.az || 0) * Math.PI / 180, on = (m.ahead || 0) * k; return { x: (mercX(m.lon) * n - x) * E + Math.sin(a) * on, z: (mercY(m.lat) * n - y) * E - Math.cos(a) * on, r: m.clear * k, az: m.az, half: m.half && m.half * k }; });
   for (let i = 0; i < l.length; i++) {
     const f = l.feature(i), p = f.properties; if (f.type !== 3 || p.hide_3d) continue; const top = Math.min(900, Number(p.render_height) || 5), base = Math.max(0, Number(p.render_min_height) || 0); if (top - base < 1) continue; const polys = [];
     for (const r of f.loadGeometry()) { if (r.length < 4) continue; const a = area(r); if (Math.abs(a) < 30) continue; const t = tidy(r); if (t.length < 3) continue; if (a > 0) polys.push([t]); else polys[polys.length - 1]?.push(t); }
