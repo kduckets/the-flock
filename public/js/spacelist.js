@@ -3,13 +3,14 @@
 import { PLANETS } from './planetlist.js';
 const of = (id, x = 0, y = 0, z = 0) => { const p = PLANETS.find(p => p.id === id).at; return [p[0] + x, p[1] + y, p[2] + z]; };
 export const NEAR = 450; // how close to one you must be to hit it
-/** `ring`: circles `at` this far out, at `v` units a second, tilted by `tilt`. `secret`: no name until you are close. */
+/** `ring`: circles `at` this far out, at `v` units a second, tilted by `tilt`. `secret`: no name until you are close. `fixed`: does not drift, and has to be aimed at. */
 export const THINGS = [
   { id: 'station', name: 'the Space Station', type: 'Someone has to go out and wipe that', pts: 1200, r: 62, at: [0, 8300, 0], ring: 3400, v: 48, tilt: 0.22, ph: 0.4 },
   { id: 'hubble', name: 'the Hubble Telescope', type: 'The pictures are blurry again', pts: 1500, r: 42, at: [0, 9000, 0], ring: 4600, v: 58, tilt: -0.3, ph: 2.6 },
   { id: 'dish', name: 'a TV satellite', type: 'Half of Ohio just missed the game', pts: 1000, r: 40, at: [0, 7900, 0], ring: 2300, v: 40, tilt: 0.1, ph: 4.4 },
   { id: 'sputnik', name: 'Sputnik', type: 'Beep. Beep. Splat', pts: 2000, r: 34, at: [0, 9600, 0], ring: 5600, v: 75, tilt: 0.5, ph: 5.4 },
   { id: 'golf', name: 'the golf ball', type: 'Still in play', pts: 2500, r: 44, at: of('moon'), ring: 960, v: 62, tilt: 0.35, ph: 1 },
+  { id: 'flag', name: 'the flockify flag', type: 'One small poop for a bird', pts: 4200, r: 48, at: [3489, 10472, -10390], fixed: true },
   { id: 'comet', name: 'the comet', type: 'It will be back to complain', pts: 3000, r: 130, at: [12000, 27000, 4000], ring: 26000, v: 130, tilt: 0.3, ph: 3.6, far: 90000 },
   { id: 'cow', name: 'a cow', type: 'It was only jumping over the Moon', pts: 3000, r: 46, at: of('moon'), ring: 1180, v: 70, tilt: 1.35, ph: 3, secret: true },
   { id: 'teapot', name: 'the teapot', type: 'Nobody could prove it was here', pts: 3500, r: 44, at: [-12400, 8900, -12700], secret: true },
@@ -39,6 +40,7 @@ export function alien(slot, clock, turn = Math.floor(clock / VISIT + slot / SLOT
 /** Where one of these is at this time, written into `out`. */
 export function whereIs(b, clock, out = [0, 0, 0]) {
   if (b.home) { const t = clock, k = b.kind === 'mother' ? 0.4 : 1; out[0] = b.home[0] + Math.sin(t * 0.11 * k + b.w) * 330; out[1] = b.home[1] + Math.sin(t * 0.17 * k + b.w * 2) * 130; out[2] = b.home[2] + Math.cos(t * 0.09 * k + b.w) * 330; return out; }
+  if (b.fixed) { out[0] = b.at[0]; out[1] = b.at[1]; out[2] = b.at[2]; return out; }
   if (!b.ring) { out[0] = b.at[0]; out[1] = b.at[1] + Math.sin(clock * 0.2) * 20; out[2] = b.at[2]; return out; }
   const a = b.ph + clock * b.v / b.ring, x = Math.cos(a) * b.ring; out[0] = b.at[0] + x * Math.cos(b.tilt); out[1] = b.at[1] + x * Math.sin(b.tilt); out[2] = b.at[2] + Math.sin(a) * b.ring; return out;
 }

@@ -155,7 +155,7 @@ const cleanPlace = p => {
 // The map scale and the flock's route are chosen once and shared, so every player's world lines up.
 const cleanScale = k => Number.isFinite(k) && k > 0.01 && k < 3 ? k : undefined;
 const cleanRoute = r => r && ['x', 'z', 'yaw', 't'].every(k => Number.isFinite(r[k]) && Math.abs(r[k]) < 1e8) ? { x: r.x, z: r.z, yaw: r.yaw, t: r.t } : null;
-function mark(flock, me, l) { const c = scores.claims(flock.name); if (l.length) send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half, secret, shy }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, secret, shy, by: c[id]?.name })) }); }
+function mark(flock, me, l) { const c = scores.claims(flock.name); if (l.length) send(me, { t: 'marks', list: l.map(({ id, name, x, z, pts, r, az, half, secret, shy, flag }) => ({ id, name, x: Math.round(x), z: Math.round(z), pts, r, az, half, secret, shy, flag, by: c[id]?.name })) }); }
 /** Landmarks and a place name for wherever this player has got to. */
 async function near(flock, me, x, z) {
   const place = flock.place; for (const s of targets.squares(x, z, 1500)) {

@@ -41,6 +41,7 @@ Hitting another player with a flung poop starts a battle: one on one in a cage, 
 Drop one poop every 5 seconds. The server works out what is really at that spot on Earth and scores it.
 
 - **Landmarks** (the glowing beams) score by fame, measured by how many Wikipedia languages cover them.
+- **Flags** stand on the highest peak of every country, state and province in `data/peaks.json`: 2,500 for a country, 1,500 for a state or province. `node scripts/peaks.mjs` refreshes the list from Wikidata. The one on the Moon is worth 4,200.
 - **Data centers** are worth 4,000 each, wherever they really are. `data/datacenters.json` lists every one OpenStreetMap knows; `node scripts/datacenters.mjs` refreshes it.
 - **Everyday things**, from a bin to a lighthouse, come from OpenStreetMap. Common ones score little.
 - **One of a kind** in the area: ×1.5. **Lucky hits**, like a dad on the head, turn up at random for 200 to 1,000, and never more, even with a trick.

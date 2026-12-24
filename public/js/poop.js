@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GRAVITY } from './scoring.js';
 import { AIR } from './sky.js';
 import { apart } from './citylist.js';
+import { flag } from './adrift.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Zp = new THREE.Vector3(0, 0, 1), clamp = THREE.MathUtils.clamp;
 const SEG = 64; // steps round the aiming ring
@@ -83,7 +84,7 @@ export class Landmarks {
   shift(world) { this.world = world; this.redraw(); }
   redraw() { const o = this.world.off; this.#set([...(this.all?.values() || [])].map(l => ({ ...l, x: l.x - o.x, z: l.z - o.z })).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) < 12000)); }
   #set(list) {
-    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; } for (const e of this.els) e.k = null; this.list = list.map(l => ({ ...l, y: this.world.surface(l.x, l.z) })); const N = list.length; if (!N) return;
+    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; } for (const e of this.els) e.k = null; this.list = list.map(l => ({ ...l, y: this.world.surface(l.x, l.z) })); this.#plant(); const N = list.length; if (!N) return;
     const g = new THREE.InstancedBufferGeometry(), b = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0); g.index = b.index; g.setAttribute('position', b.attributes.position); const a = new Float32Array(N * 4), c = new Float32Array(N * 4), col = new THREE.Color();
     this.list.forEach((l, i) => { a.set([l.x, l.y - 3, l.z, 60 + Math.min(120, Math.sqrt(l.pts) * 1.3)], i * 4); col.set(l.pts >= 2000 ? '#ffc22e' : l.pts >= 450 ? '#ff7d54' : '#dff1ff'); if (l.by) col.multiplyScalar(0.25); if (l.secret || l.shy) col.setScalar(0); c.set([col.r, col.g, col.b, l.pts >= 2000 ? 2.4 : l.pts >= 450 ? 1.7 : 1.1], i * 4); });
     g.setAttribute('aPos', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aCol', new THREE.InstancedBufferAttribute(c, 4));
@@ -91,11 +92,14 @@ export class Landmarks {
       vertexShader: 'attribute vec4 aPos, aCol; varying vec3 vC; varying float vA, vY; void main(){ float d = length(aPos.xyz - cameraPosition); vec3 p = vec3(position.x * aCol.a * (1. + d / 700.), position.y * aPos.w, position.z * aCol.a * (1. + d / 700.)) + aPos.xyz; vC = aCol.rgb; vY = position.y; vA = smoothstep(3800., 1500., d) * smoothstep(40., 170., d); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
       fragmentShader: 'varying vec3 vC; varying float vA, vY; uniform float uTime; void main(){ float a = pow(max(1. - vY, 0.), 1.6) * vA * .3; gl_FragColor = vec4(vC * a, a); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.scene.add(this.mesh);
   }
+  /** Flags on the highest peaks: one model each, kept as the map moves. */
+  #plant() { const old = this.flags || new Map(), now = this.flags = new Map(); for (const l of this.list) if (l.flag) { let f = old.get(l.id); old.delete(l.id); if (!f) { f = flag({ value: 1 }, this.light ||= { value: new THREE.Color() }); f.scale.setScalar(0.17); this.scene.add(f); } f.position.set(l.x, l.y, l.z); now.set(l.id, f); } for (const f of old.values()) { this.scene.remove(f); f.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); } }
   /** Someone scored this one: dim its beam and show whose it is. */
   claim(id, by) { const full = this.all?.get(id); if (full) full.by ||= by; const l = this.list.find(l => l.id === id); if (!l || l.by) return; l.by = by; const a = this.mesh.geometry.attributes.aCol, i = this.list.indexOf(l); a.setXYZ(i, a.getX(i) * 0.25, a.getY(i) * 0.25, a.getZ(i) * 0.25); a.needsUpdate = true; for (const e of this.els) e.k = null; }
   over(x, z) { return this.list.find(l => apart(l, x, z) < l.r); }
   update(cam, W, H, target, taken = []) {
-    const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > (l.secret ? 260 : l.shy ? 600 : 2600)) continue; const top = this.all?.get(l.id)?.top; this.v.set(l.x, top ?? l.y + 14, l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * (l.by && !(top && d < 900) ? 30 : 90) / (d + 160) }); }
+    if (this.flags?.size) { this.light.value.copy(AIR.uSunCol.value).multiplyScalar(0.3).add(AIR.uAmb.value).addScalar(0.1); for (const f of this.flags.values()) { const dx = cam.position.x - f.position.x, dz = cam.position.z - f.position.z; f.visible = Math.hypot(dx, dz) < 4200; f.rotation.y = Math.atan2(dx, dz); } } // blown round to face whoever is looking
+    const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > (l.secret ? 260 : l.shy ? 600 : 2600)) continue; const top = this.all?.get(l.id)?.top; this.v.set(l.x, top ?? l.y + (l.flag ? 34 : 14), l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * (l.by && !(top && d < 900) ? 30 : 90) / (d + 160) }); }
     c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if ([...taken, ...placed].every(p => Math.abs(p.x - k.x) > 150 || Math.abs(p.y - k.y) > 46)) placed.push(k); }
     this.els.forEach((e, i) => { const k = placed[i]; if (!k) { e.style.display = 'none'; return; } e.style.display = ''; e.style.transform = `translate(${k.x}px, ${k.y}px)`; e.style.opacity = clamp(((k.l.shy ? 600 : 2600) - k.d) / (k.l.shy ? 120 : 600), 0, 1); if (e.k !== k.l) { e.k = k.l; const [n, s] = e.firstChild.children; n.textContent = k.l.name; s.textContent = k.l.by ? `Claimed by ${k.l.by}` : fmt(k.l.pts); e.classList.toggle('taken', !!k.l.by); } e.classList.toggle('hot', k.l === target); });
   }
