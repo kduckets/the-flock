@@ -160,8 +160,11 @@ async function near(flock, me, x, z) {
     const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key); mark(flock, me, targets.known(place, x, z)); // no need to wait for the rest
     targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; mark(flock, me, l); });
   }
-  const turn = me.whereN = (me.whereN || 0) + 1, away = Math.max(Math.abs(x), Math.abs(z)), home = PLACES.find(p => p.name === place.name)?.town ? 250 : 1500; // a town's name only holds inside its borders; a scenic spot's reaches further
-  let where = place.name; if (away >= home) { let town, failed = false; try { town = await targets.inside(place, x, z); } catch { failed = true; } if (failed && me.where) return; where = town || (away < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `Beyond ${place.name}`); }
+  const turn = me.whereN = (me.whereN || 0) + 1, away = Math.max(Math.abs(x), Math.abs(z)), pin = PLACES.find(p => p.name === place.name), home = !pin ? 0 : pin.town ? 250 : 1500; // a town's name only holds inside its borders; a scenic spot's reaches further, and a hand-picked spot has none
+  let where = place.name; if (away >= home) {
+    const town = await targets.inside(place, x, z).catch(() => null), here = toEarth(place, x, z);
+    where = town || (pin && !pin.town && away < 4000 ? place.name : await targets.town(place, x, z).catch(() => null) || `${Math.abs(here.lat).toFixed(1)}° ${here.lat < 0 ? 'S' : 'N'}, ${Math.abs(here.lon).toFixed(1)}° ${here.lon < 0 ? 'W' : 'E'}`);
+  }
   if (flock.place !== place || me.whereN !== turn) return; me.where = where; send(me, { t: 'where', name: me.where });
 }
 const IDLE = (Number(process.env.IDLE_SECONDS) || 300) * 1000, EMPTY = 10000; // a tab left in the background this long does not count as playing; a game with nobody playing ends after EMPTY

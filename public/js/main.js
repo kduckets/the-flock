@@ -146,7 +146,7 @@ function undress() { lobby.remove(turntable); $('wantMic').parentNode.style.disp
 function stopPicking() { const was = picking; picking = false; if (was === 'dress') { undress(); if (game) { game.me.setLook(look); net.send({ t: 'look', bird: look }); roster(); } } if (game) stage('fly'); }
 /** Someone won. The game stops where it is, and after a moment to see the winning hit, everyone gets a good look at the winner. */
 function won(m) {
-  const g = game, f = g.flyer; if (picking === 'dress') stopPicking(); g.over = { ...m, until: performance.now() + m.left * 1000, at: g.over?.at ?? performance.now() + 2600, shown: g.over?.shown, champ: g.over?.champ, from: g.over?.from ?? { ...endedAt(g, f), name: $('placeName').textContent.replace(/^Beyond /, '') } }; hold = null; g.lob = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
+  const g = game, f = g.flyer; if (picking === 'dress') stopPicking(); g.over = { ...m, until: performance.now() + m.left * 1000, at: g.over?.at ?? performance.now() + 2600, shown: g.over?.shown, champ: g.over?.champ, from: g.over?.from ?? { ...endedAt(g, f), name: $('placeName').textContent.replace(/^Near /, '') } }; hold = null; g.lob = null; keys.clear(); Object.assign(stick, { on: false, x: 0, y: 0 }); trickMenu(false); board.close();
   g.arena.sync([]); f.orbit = null; if (f.cage) f.cageOut(); document.body.classList.remove('caged'); f.homing = false; f.auto = true; for (const h of g.hazards.splice(0)) h.dispose(); g.beasts.set([]); g.snacks.set(null); if (g.over.shown) podium();
 }
 function podium() {

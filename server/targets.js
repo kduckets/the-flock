@@ -1,9 +1,10 @@
 // Works out what is really at a point on the map. Landmarks come from Wikidata, everything else from OpenStreetMap.
+import { PLACES } from '../public/js/places.js';
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { toWorld, toMerc, toEarth, metres, mapZoom } from '../public/js/geo.js';
+import { toWorld, toMerc, toEarth, metres, mapZoom, mercX, mercY } from '../public/js/geo.js';
 import { MODELS, LOCALS, apart, santaSpot } from '../public/js/citylist.js';
 import { famePoints, ease, THINGS, CHAINS, GROUND, FUNNY, FUNNY_CHANCE, UNIQUE_BONUS, landmarkReach, thingReach, DATA_CENTER } from '../public/js/scoring.js';
 
@@ -65,15 +66,22 @@ export class Targets {
   /** The town whose borders this point is really inside, or null. One lookup a second at most, as the map service asks. */
   async inside(place, x, z) {
     const { lat, lon } = toEarth(place, x, z), key = Math.round(lat * 250) + ',' + Math.round(lon * 250); this.borders ||= new Map(); if (this.borders.has(key)) return this.borders.get(key);
-    const now = Date.now(), at = Math.max(now, (this.nextAsk || 0)); if (at - now > 4000) throw new Error('Too many lookups'); this.nextAsk = at + 1100; if (at > now) await new Promise(r => setTimeout(r, at - now));
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=10&format=json&accept-language=en`, { headers: UA, signal: AbortSignal.timeout(4000) }); if (!r.ok) throw new Error(`Borders ${r.status}`);
+    const now = Date.now(), at = Math.max(now, (this.nextAsk || 0)); if (now < (this.bordersDown || 0)) throw new Error('Borders are down'); if (at - now > 4000) throw new Error('Too many lookups'); this.nextAsk = at + 1100; if (at > now) await new Promise(r => setTimeout(r, at - now));
+    const down = e => { this.bordersDown = Date.now() + 60000; throw e; }, r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=10&format=json&accept-language=en`, { headers: UA, signal: AbortSignal.timeout(4000) }).catch(down); if (!r.ok) down(new Error(`Borders ${r.status}`)); // when the service is out, leave it alone for a minute
     const a = (await r.json()).address || {}, name = a.city || a.town || a.village || null; if (this.borders.size > 3000) this.borders.delete(this.borders.keys().next().value); this.borders.set(key, name && String(name).slice(0, 48)); return this.borders.get(key);
   }
-  /** The nearest town, for when there is no border to go by. */
-  async town(place, x, z) {
-    const { mx, my, k } = toMerc(place, x, z), n = 2 ** 9, tx = Math.floor(mx * n), ty = Math.floor(my * n), l = (await this.#tile(((tx % n) + n) % n, ty, 9))?.layers.place; if (!l) return null; const units = 1 / (n * k * l.extent); let best = null;
-    for (let i = 0; i < l.length; i++) { const f = l.feature(i), w = { city: 1.3, town: 1.1, village: 1 }[f.properties.class], name = f.properties['name:en'] || f.properties['name:latin'] || f.properties.name; if (!w || !name) continue; const g = f.loadGeometry()[0]?.[0]; if (!g) continue; const d = Math.hypot(g.x - (mx * n - tx) * l.extent, g.y - (my * n - ty) * l.extent) * units; if (d / w < 2600 && (!best || d / w < best.d)) best = { d: d / w, name: String(name).slice(0, 48) }; }
-    return best?.name || null;
+  /** The nearest town on the map tiles, for when there is no border to go by: its name when over it, "Near" it when not, null when there is none for miles. */
+  async town(place, x, z) { return await this.#nearest(place, x, z, 11, 6000).catch(() => null) || this.#nearest(place, x, z, 9, 120000); } // close by, where small towns are drawn too, then further out
+  async #nearest(place, x, z, zoom, most) {
+    const { mx, my } = toMerc(place, x, z), n = 2 ** zoom, tx = Math.floor(mx * n), ty = Math.floor(my * n), size = 40075016.7 * Math.cos(toEarth(place, x, z).lat * Math.PI / 180) / n, jobs = []; let best = null;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (ty + j >= 0 && ty + j < n) jobs.push(this.#tile((((tx + i) % n) + n) % n, ty + j, zoom).then(t => [t?.layers.place, i, j]));
+    const got = (await Promise.allSettled(jobs)).filter(r => r.status === 'fulfilled').map(r => r.value); if (!got.length) throw new Error('No map tiles');
+    for (const p of PLACES) if (p.town) { const d = Math.hypot(mercX(p.lon) - mx, mercY(p.lat) - my) * n * size / 1.1; if (!best || d < best.d) best = { d, name: p.name }; } // the map leaves some of our own towns out
+    for (const [l, i, j] of got) for (let q = 0; q < (l?.length || 0); q++) {
+      const f = l.feature(q), w = { city: 1.3, town: 1.1, village: 1 }[f.properties.class], name = f.properties['name:en'] || f.properties['name:latin'] || f.properties.name; if (!w || !name) continue; const g = f.loadGeometry()[0]?.[0]; if (!g) continue;
+      const d = Math.hypot(tx + i + g.x / l.extent - mx * n, ty + j + g.y / l.extent - my * n) * size / w; if (!best || d < best.d) best = { d, name: String(name).slice(0, 48) }; // metres, with bigger places reaching further
+    }
+    return best && best.d < most ? (best.d < 4000 ? '' : 'Near ') + best.name : null;
   }
   /** Landmarks around a destination. Popular places ship with the game; the rest are looked up once. */
   landmarks(place) {
