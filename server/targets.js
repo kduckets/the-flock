@@ -76,12 +76,12 @@ export class Targets {
     const { mx, my } = toMerc(place, x, z), n = 2 ** zoom, tx = Math.floor(mx * n), ty = Math.floor(my * n), size = 40075016.7 * Math.cos(toEarth(place, x, z).lat * Math.PI / 180) / n, jobs = []; let best = null;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (ty + j >= 0 && ty + j < n) jobs.push(this.#tile((((tx + i) % n) + n) % n, ty + j, zoom).then(t => [t?.layers.place, i, j]));
     const got = (await Promise.allSettled(jobs)).filter(r => r.status === 'fulfilled').map(r => r.value); if (!got.length) throw new Error('No map tiles');
-    for (const p of PLACES) if (p.town) { const d = Math.hypot(mercX(p.lon) - mx, mercY(p.lat) - my) * n * size / 1.1; if (!best || d < best.d) best = { d, name: p.name }; } // the map leaves some of our own towns out
+    for (const p of PLACES) if (p.town) { const d = Math.hypot(mercX(p.lon) - mx, mercY(p.lat) - my) * n * size / 1.1; if (!best || d < best.d) best = { d, name: p.name, over: 4000 }; } // the map leaves some of our own towns out
     for (const [l, i, j] of got) for (let q = 0; q < (l?.length || 0); q++) {
       const f = l.feature(q), w = { city: 1.3, town: 1.1, village: 1 }[f.properties.class], name = f.properties['name:en'] || f.properties['name:latin'] || f.properties.name; if (!w || !name) continue; const g = f.loadGeometry()[0]?.[0]; if (!g) continue;
-      const d = Math.hypot(tx + i + g.x / l.extent - mx * n, ty + j + g.y / l.extent - my * n) * size / w; if (!best || d < best.d) best = { d, name: String(name).slice(0, 48) }; // metres, with bigger places reaching further
+      const d = Math.hypot(tx + i + g.x / l.extent - mx * n, ty + j + g.y / l.extent - my * n) * size / w; if (!best || d < best.d) best = { d, name: String(name).slice(0, 48), over: f.properties.class === 'city' ? 8000 : 4000 }; // metres, with bigger places reaching further
     }
-    return best && best.d < most ? (best.d < 4000 ? '' : 'Near ') + best.name : null;
+    return best && best.d < most ? (best.d < best.over ? '' : 'Near ') + best.name : null;
   }
   /** Landmarks around a destination. Popular places ship with the game; the rest are looked up once. */
   landmarks(place) {
