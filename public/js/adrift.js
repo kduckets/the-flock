@@ -77,3 +77,10 @@ export class Showers {
     this.mesh.instanceMatrix.needsUpdate = this.tails.instanceMatrix.needsUpdate = true; return hit;
   }
 }
+/** The flockify flag, planted at the origin with +y up and its face towards +z. Reads the right way round from both sides. */
+export function flag(fade) {
+  const root = new THREE.Group(), W = 1472, H = 640, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H; x.fillStyle = '#12305c'; x.fillRect(0, 0, W, H); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const img = new Image(); img.onload = () => { const w = W * 0.86, h = w * img.height / img.width, l = (W - w) / 2, t = (H - h) / 2, cut = 0.34; x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, img.width * cut, img.height, l, t, w * cut, h); for (const [a, b] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) x.drawImage(img, img.width * cut, 0, img.width * (1 - cut), img.height, l + w * cut + a, t + b, w * (1 - cut), h); tex.needsUpdate = true; }; img.src = 'flockify.png'; // the fine lettering is thickened a touch, to read from afar
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(184, 80, 48, 8).translate(94, 128, 0), new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { uFade: fade, uTime: AIR.uTime, uMap: { value: tex } }, vertexShader: 'varying vec2 u; varying float s; uniform float uTime; void main(){ u = uv; vec3 p = position; float a = uv.x * 9. - uTime * 1.5 + uv.y * .8; p.z += sin(a) * 7. * uv.x; s = cos(a) * uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }', fragmentShader: 'varying vec2 u; varying float s; uniform sampler2D uMap; uniform float uFade; void main(){ vec3 c = texture2D(uMap, vec2(gl_FrontFacing ? u.x : 1. - u.x, u.y)).rgb; gl_FragColor = vec4(c * (.82 + .2 * s), uFade); }' }));
+  root.add(cloth, solid([rod([0, -40, 0], [0, 172, 0], 2.2, '#e9edf0'), ball(0, 174, 0, 4.2, 4.2, 4.2, '#ffd36b')], { roughness: 0.4 })); return root;
+}
