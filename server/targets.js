@@ -29,7 +29,7 @@ const PEAKS = new Map(), SUMMITS = new Set(); try { for (const p of JSON.parse(r
 /** Flags within `half` units of (x, z). */
 function peaks(place, x = 0, z = 0, half = 5000) {
   const { lat, lon } = toEarth(place, x, z), a = Math.floor(lat), o = Math.floor(lon), wide = lat > 65 || lat < -65 ? 3 : 1, out = [];
-  for (let i = a - 1; i <= a + 1; i++) for (let j = o - wide; j <= o + wide; j++) for (const [id, name, la, lo, of, country] of PEAKS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo), pts = country ? PEAK.country : PEAK.state; if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: 'the highest peak in ' + of, unique: false, pts, big: true, flag: true, r: landmarkReach(pts, true) }); }
+  for (let i = a - 1; i <= a + 1; i++) for (let j = o - wide; j <= o + wide; j++) for (const [id, name, la, lo, of, country] of PEAKS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo), pts = country === 1 ? PEAK.country : PEAK.state; if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: (country === 2 ? 'one of the highest peaks in ' : 'the highest peak in ') + of, unique: false, pts, big: true, flag: true, r: landmarkReach(pts, true) }); }
   return out;
 }
 const locals = place => LOCALS.map(l => l.id === 'local-santa' ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret, shy }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, shy, r: landmarkReach(pts, big) }; });
