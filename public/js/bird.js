@@ -195,6 +195,8 @@ const flat = {}; const flatMat = (hex, rough = 0.5) => flat[hex + rough] ||= fea
 
 /* ----------------------------------------------------------------- bird */
 
+const LEAN = 0.42; // how upright a bird sits
+const REST = [1, -1].map(s => { const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(-0.1, -0.06, 1).normalize(), new THREE.Vector3(1, 0.25, 0.1).normalize(), new THREE.Vector3(-0.25, 1, 0.04).normalize()), q = new THREE.Quaternion().setFromRotationMatrix(m); return s > 0 ? q : new THREE.Quaternion(q.x, -q.y, -q.z, q.w); }); // each wing folded back
 export class Bird {
   constructor(look) {
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; // world position and heading
@@ -204,7 +206,7 @@ export class Bird {
   }
   setLook(look) {
     this.look = { ...look }; const sp = this.sp = speciesById(look.species), g = parts(sp, look.plumage);
-    this.body.clear(); this.hat = null; this.wings = [];
+    this.body.clear(); this.hips = []; this.hat = null; this.wings = [];
     this.body.scale.setScalar(sp.size);
     const mat = featherMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: sp.shine ? 0.38 : 0.8, metalness: sp.shine ? 0.35 : 0 });
     this.body.add(new THREE.Mesh(g.geo, mat));
@@ -239,8 +241,8 @@ export class Bird {
 
     const legM = flatMat(sp.legs, 0.6), ll = sp.longLegs || 0.17, y0 = -sp.body[1] * 0.5;
     for (const s of [1, -1]) {
-      const leg = new THREE.Mesh(Bird.legGeo ||= new THREE.CylinderGeometry(0.014, 0.012, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), legM); leg.scale.z = ll; leg.position.set(s * 0.075, y0 * (sp.longLegs ? 0.55 : 1), 0.26 * sp.body[0]); leg.rotation.x = sp.longLegs ? 0.02 : -0.12;
-      const foot = new THREE.Mesh(Bird.footGeo ||= new THREE.ConeGeometry(0.055, 0.15, 5).rotateX(-Math.PI / 2).scale(1, 0.28, 1), legM); foot.position.copy(leg.position).add(new THREE.Vector3(0, sp.longLegs ? -0.02 : 0.02, ll + 0.05)); this.body.add(leg, foot);
+      const hip = new THREE.Group(), leg = new THREE.Mesh(Bird.legGeo ||= new THREE.CylinderGeometry(0.014, 0.012, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), legM); leg.scale.z = ll; hip.position.set(s * 0.075, y0 * (sp.longLegs ? 0.55 : 1), 0.26 * sp.body[0]); leg.rotation.x = sp.longLegs ? 0.02 : -0.12;
+      const foot = new THREE.Mesh(Bird.footGeo ||= new THREE.ConeGeometry(0.055, 0.15, 5).rotateX(-Math.PI / 2).scale(1, 0.28, 1), legM); foot.position.set(0, sp.longLegs ? -0.02 : 0.02, ll + 0.05); hip.add(leg, foot); hip.userData.foot = foot; this.body.add(hip); this.hips.push(hip);
     }
     if (look.hat && look.hat !== 'none') { this.hat = buildHat(look.hat, look.hatColor, sp.flatFace ? { x: 0.42, y: 0.14, z: -0.70 } : { x: 0.80, y: 0.24, z: -0.46 }); this.hat.scale.setScalar(H); if (look.hat !== 'potter') { this.hat.position.set(0, H * 0.62, H * 0.12); this.hat.rotation.x = 0.12; } head.add(this.hat); }
     const on = this.crowned; this.crowned = false; this.crown = null; this.wearCrown(on);
@@ -250,12 +252,14 @@ export class Bird {
     if (!!on === !!this.crowned) return; this.crowned = !!on; if (!on) { this.crown.removeFromParent(); this.crown.traverse(o => o.geometry?.dispose()); this.crown = null; return; }
     const H = this.sp.head, g = this.crown = new THREE.Group(); g.add(crownOn(this.hat, this.look.hat)); g.scale.setScalar(H); g.position.set(0, H * 0.62, H * 0.12); g.rotation.x = 0.12; this.head.add(g);
   }
+  /** How high the middle of the bird is above its feet when standing. */
+  get stance() { const sp = this.sp, y = sp.body[1] * 0.5 * (sp.longLegs ? 0.55 : 1), z = 0.26 * sp.body[0], l = sp.longLegs || 0.17; return (y * Math.cos(LEAN) + z * Math.sin(LEAN) + l * (sp.longLegs ? 1 : 1.5) + 0.02) * sp.size; }
   /** flap 0..1 effort, tuck 0..1, mouth 0..1, bank for tail steering. */
   /** Knocked about by a hit; `out` sends it tumbling. */
   hit(out = false) { this.reel = { t: 0, out, side: Math.random() < 0.5 ? -1 : 1 }; }
-  animate(dt, { flap = 0.5, tuck = 0, mouth = 0, bank = 0, pitch = 0 } = {}) {
+  animate(dt, { flap = 0.5, tuck = 0, mouth = 0, bank = 0, pitch = 0, stand = 0 } = {}) {
     const mv = this.trick.move; if (mv) { const p = Math.min(1, this.trick.power * 1.8); tuck = lerp(tuck, mv.tuck, p); flap = lerp(flap, 0.12, p); }
-    this.pose = { flap, tuck, mouth, bank, pitch };
+    this.pose = { flap, tuck, mouth, bank, pitch, stand };
     const k = 1 - Math.exp(-dt * 7), sp = this.sp, w = this.w;
     this.flapAmt += (flap - this.flapAmt) * k; this.tuck += (tuck - this.tuck) * (1 - Math.exp(-dt * 9)); this.mouth += (mouth - this.mouth) * (1 - Math.exp(-dt * 22));
     const f = this.flapAmt, prev = this.phase; this.phase += dt * (5.2 + 4.6 * f) * sp.flap;
@@ -266,7 +270,10 @@ export class Bird {
     w.uB.value = dih * 0.6 + Math.sin(p - 0.95) * amp * 1.25 + wob * 1.6 - this.tuck * 0.2;
     w.uFold.value = this.tuck * 0.92 + 0.34 * f * Math.max(0, Math.cos(p - 0.1)) ** 1.5 * (1 - this.tuck) + 0.02;
     w.uTwist.value = Math.cos(p) * -0.35 * f * (1 - this.tuck);
-    this.body.position.y = -s * 0.085 * f * sp.size; this.body.rotation.x = Math.cos(p) * 0.03 * f;
+    this.body.position.y = -s * 0.085 * f * sp.size; this.up = (this.up || 0) + (stand - (this.up || 0)) * (1 - Math.exp(-dt * 10)); const u = this.up > 0.002 ? this.up : 0; this.body.rotation.x = Math.cos(p) * 0.03 * f + LEAN * u; this.head.rotation.x = -LEAN * 0.9 * u; if (u || this.stood) for (const h of this.hips) { h.rotation.x = (Math.PI / 2 - LEAN + (this.sp.longLegs ? 0 : 0.12)) * u; h.scale.z = 1 + (this.sp.longLegs ? 0 : 0.5) * u; const o = h.userData.foot; o.rotation.x = -(Math.PI / 2 + (this.sp.longLegs ? 0 : 0.12)) * u; o.position.z = (this.sp.longLegs || 0.17) + 0.05 * (1 - u); o.position.y = lerp(this.sp.longLegs ? -0.02 : 0.02, 0.03, u); } if (u || this.stood) { // wings laid along its sides, longest feathers over the tail
+      w.uA.value *= 1 - u; w.uB.value *= 1 - u; w.uFold.value *= 1 - u; w.uTwist.value *= 1 - u; const b = sp.body, len = Math.min(1, b[0] * 1.35 / sp.wing.span);
+      this.wings.forEach((m, i) => { const s = i ? -1 : 1; m.quaternion.identity().slerp(s > 0 ? REST[0] : REST[1], u); m.scale.set(s * lerp(1, len, u), 1, lerp(1, 0.62, u)); m.position.set(s * b[1] * lerp(0.62, 0.84, u), b[1] * lerp(0.42, 0.02, u), b[0] * lerp(-0.17, -0.3, u)); });
+    } this.stood = !!u; // on its feet, or legs tucked behind
     if (this.reel) { const r = this.reel, L = r.out ? 1.15 : 0.7; r.t += dt; const u = Math.min(1, r.t / L), e = 1 - (1 - u) ** 3; this.body.rotation.z = r.side * (r.out ? Math.PI * 4 * e : Math.sin(u * 15) * 0.85 * (1 - u) ** 1.6); this.body.rotation.y = r.side * Math.sin(u * 11) * 0.4 * (1 - u); this.body.position.y -= Math.sin(u * Math.PI) * (r.out ? 0.9 : 0.35) * sp.size; if (u === 1) { this.body.rotation.z = this.body.rotation.y = 0; this.reel = null; } } // just been hit
     this.tail.rotation.z = clamp(-bank * 0.45, -0.5, 0.5); this.tail.rotation.x = clamp(-pitch * 0.35, -0.3, 0.3); this.tail.scale.x = lerp(1, 0.55, this.tuck) * (1 + Math.abs(bank) * 0.25);
     this.head.rotation.z = clamp(-bank * 0.55, -0.6, 0.6); this.head.rotation.y = clamp(-bank * 0.18, -0.3, 0.3);

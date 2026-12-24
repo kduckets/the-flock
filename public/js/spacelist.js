@@ -9,6 +9,7 @@ export const THINGS = [
   { id: 'hubble', name: 'the Hubble Telescope', type: 'The pictures are blurry again', pts: 1500, r: 42, at: [0, 9000, 0], ring: 4600, v: 58, tilt: -0.3, ph: 2.6 },
   { id: 'dish', name: 'a TV satellite', type: 'Half of Ohio just missed the game', pts: 1000, r: 40, at: [0, 7900, 0], ring: 2300, v: 40, tilt: 0.1, ph: 4.4 },
   { id: 'sputnik', name: 'Sputnik', type: 'Beep. Beep. Splat', pts: 2000, r: 34, at: [0, 9600, 0], ring: 5600, v: 75, tilt: 0.5, ph: 5.4 },
+  { id: 'astronaut', name: 'an astronaut', type: 'Houston, we have a splat', pts: 140, r: 40, at: [1100, 8500, -1700], ring: 600, v: 9, tilt: 0.25, ph: 1.7 },
   { id: 'golf', name: 'the golf ball', type: 'Still in play', pts: 2500, r: 44, at: of('moon'), ring: 960, v: 62, tilt: 0.35, ph: 1 },
   { id: 'flag', name: 'the flockify flag', type: 'One small poop for a bird', pts: 4200, r: 48, at: [3489, 10472, -10390], fixed: true },
   { id: 'comet', name: 'the comet', type: 'It will be back to complain', pts: 3000, r: 130, at: [12000, 27000, 4000], ring: 26000, v: 130, tilt: 0.3, ph: 3.6, far: 90000 },
