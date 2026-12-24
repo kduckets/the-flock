@@ -32,7 +32,7 @@ function peaks(place, x = 0, z = 0, half = 5000) {
   for (let i = a - 1; i <= a + 1; i++) for (let j = o - wide; j <= o + wide; j++) for (const [id, name, la, lo, of, country] of PEAKS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo), pts = country === 1 ? PEAK.country : PEAK.state; if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: (country === 2 ? 'one of the highest peaks in ' : 'the highest peak in ') + of, unique: false, pts, big: true, flag: true, r: landmarkReach(pts, true) }); }
   return out;
 }
-const locals = place => LOCALS.map(l => l.id === 'local-santa' ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret, shy }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, shy, r: landmarkReach(pts, big) }; });
+const locals = place => LOCALS.map(l => l.id === 'local-santa' ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret, shy, reach = 0 }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, shy, r: Math.max(landmarkReach(pts, big), reach) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
   for (const [id, name, lon, lat, links, types] of rows) {
@@ -45,7 +45,7 @@ export function pickLandmarks(place, rows) {
   const kept = [...locals(place).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= 5000), ...centers(place), ...peaks(place)], room = kept.length + 90;
   for (const l of all) {
     if (SUMMITS.has(l.id) || !l.model && l.big && kept.some(k => k.flag && Math.hypot(k.x - l.x, k.z - l.z) < 60)) continue; // the flag stands for it
-    if (!l.model && kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 22)) continue; // one target per spot
+    if (!l.model && kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < (/^phish/.test(k.id) ? 50 : 22))) continue; // one target per spot
     l.unique = count[l.type] === 1; l.pts = Math.round(ease(famePoints(l.links) * (l.unique ? UNIQUE_BONUS : 1)) / 10) * 10; const solid = l.model || MODELS.find(m => { if (!m.base && !m.reach) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - l.x, p.z - l.z) < 14; }), wide = solid?.reach || solid?.base / 2 || 0; l.r = Math.max(landmarkReach(l.pts, l.big && !solid), wide / metres(place.lat, place.z)); // anywhere on a wide landmark is a hit
     kept.push(l); if (kept.length >= room) break;
   }

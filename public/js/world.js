@@ -60,7 +60,7 @@ export async function loadWorld(place, onProgress, off = { x: 0, z: 0 }) {
     uS1: { value: dataTex(b.surf, N1, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter) },
     uP0: { value: photoTex(p0) }, uP1: { value: photoTex(p1) },
     uOff: { value: new THREE.Vector2(((off.x % 7680) + 7680) % 7680, ((off.z % 7680) + 7680) % 7680) }, // keeps every tree where it was when the map moves
-    uLit: { value: null },
+    uLit: { value: null }, uGlade: { value: new THREE.Vector3() }, // x, z and radius of a clearing with no trees
   };
 
   const sea = a.sea + b.sea > 0.0005 ? 0 : -1e9, land = (x, zz) => Math.max(ground(x, zz), sea);

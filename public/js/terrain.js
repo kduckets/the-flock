@@ -127,12 +127,12 @@ export class Terrain {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
-        attribute vec2 aCell; uniform vec2 uOff; uniform float uWood; varying vec3 vP, vN, vC; varying float vY; ${WORLD_GLSL}
+        attribute vec2 aCell; uniform vec3 uGlade; uniform vec2 uOff; uniform float uWood; varying vec3 vP, vN, vC; varying float vY; ${WORLD_GLSL}
         float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         void main() {
           vec2 id = floor((cameraPosition.xz + uOff) / ${sp}) + aCell, hid = mod(id, 1024.); float r1 = h21(hid), r2 = h21(hid + 91.7), r3 = h21(hid + 17.3);
           vec2 w = (id + vec2(r1, r2)) * ${sp} - uOff; vec2 uv = w / INNER + 0.5; float d = length(w - cameraPosition.xz);
-          if (d < ${from.toFixed(1)} || d >= ${to.toFixed(1)}) { gl_Position = vec4(2., 2., 2., 1.); return; }
+          if (distance(w, uGlade.xy) < uGlade.z || d < ${from.toFixed(1)} || d >= ${to.toFixed(1)}) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float wood = textureLod(uS0, uv, 0.0).a;
           float sc = step(r3, wood * 1.15 - 0.12) * smoothstep(${(span * sp / 2).toFixed(1)} * uWood, ${(span * sp / 2 * 0.72).toFixed(1)} * uWood, d) * step(max(abs(w.x), abs(w.y)), INNER * .45);
           if (sc <= 0.0) { gl_Position = vec4(2., 2., 2., 1.); return; }

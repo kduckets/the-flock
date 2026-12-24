@@ -32,9 +32,24 @@ export const EGGS = [
   { kind: 'postman', name: 'The Loneliest Postman', type: 'on the most remote island with people on it', lat: -37.066, lon: -12.315, pts: 9500, az: 180 },
   { kind: 'castaway', name: 'The Castaway of Point Nemo', type: 'farther from land than anyone', lat: -48.88, lon: -123.39, pts: 9900, az: 180 },
 ];
+/** Phish on stage at the great outdoor venues of the United States. `az` is the way the stage faces, up the hill to the crowd. The model is in phish.js. */
+export const PHISH = [
+  { id: 'gorge', at: 'The Gorge', type: 'mid-jam, and they never stopped', lat: 47.10099, lon: -119.99538, pts: 4900, az: 165 },
+  { id: 'redrocks', at: 'Red Rocks', type: 'the rocks have heard worse', lat: 39.66539, lon: -105.2054, pts: 4900, az: 270, look: 'rocks' },
+  { id: 'bowl', at: 'the Hollywood Bowl', type: 'that note was not in the setlist', lat: 34.1129, lon: -118.3388, pts: 3900, az: 220, look: 'bowl' },
+  { id: 'alpine', at: 'Alpine Valley', type: 'right in the middle of set two', lat: 42.73824, lon: -88.43403, pts: 3900, az: 325 },
+  { id: 'dicks', at: "Dick's Sporting Goods Park", type: 'a Labor Day tradition', lat: 39.80545, lon: -104.89192, pts: 3900, az: 0, look: 'stadium' },
+  { id: 'deercreek', at: 'Deer Creek', type: 'worth the drive through the corn', lat: 40.00441, lon: -85.92844, pts: 3500, az: 290 },
+  { id: 'spac', at: 'SPAC', type: 'the lawn saw everything', lat: 43.05426, lon: -73.80633, pts: 3500, az: 95 },
+  { id: 'merriweather', at: 'Merriweather', type: 'they worked it into the jam', lat: 39.20884, lon: -76.86251, pts: 3500, az: 40 },
+  { id: 'shoreline', at: 'Shoreline', type: 'the encore just got longer', lat: 37.42686, lon: -122.08061, pts: 3000, az: 317 },
+  { id: 'jonesbeach', at: 'Jones Beach', type: 'the gulls get blamed for it', lat: 40.60121, lon: -73.50271, pts: 3000, az: 320 },
+  { id: 'greatwoods', at: 'Great Woods', type: 'the tapers got all of that', lat: 41.99244, lon: -71.21961, pts: 3000, az: 135 },
+];
 /** Landmarks a plain block would ruin. `reach` = metres from the middle that count as hitting a wide one. `clear` = metres of map buildings to leave out around each. */
 export const MODELS = [
   ...EGGS.map(({ kind, lat, lon, az }) => ({ kind, lat, lon, az, clear: 40, egg: true })),
+  ...PHISH.map(({ lat, lon, az, look }) => ({ kind: 'phish', lat, lon, az, look, clear: 210 })),
   { kind: 'liberty', lat: 40.68925, lon: -74.0445, clear: 75 },
   { kind: 'eiffel', reach: 60, lat: 48.85837, lon: 2.29448, clear: 80 },
   { kind: 'christ', lat: -22.95171, lon: -43.21215, clear: 260, landmark: /^Christ the Redeemer/ }, // on the summit as the elevation data has it
@@ -77,6 +92,7 @@ export const santaSpot = start => { const [lat, lon] = HIDEOUTS[Math.floor((star
 /** Local places with their own fixed points. `secret` ones have no beam or radar dot, and no label until you are close. `shy` ones are on the radar, but have no beam and only a short-range label. `big` ones (hills, parks) are easier to hit. */
 export const LOCALS = [
   ...EGGS.map(({ kind, name, type, lat, lon, pts }) => ({ id: 'egg-' + kind, name, type, lat, lon, pts, secret: true })),
+  ...PHISH.map(({ id, at, type, lat, lon, pts }) => ({ id: 'phish-' + id, name: 'Phish at ' + at, type, lat, lon, pts, reach: 24 })),
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 9900 },
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
   { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.72145, lon: -75.74365, pts: 1000000, secret: true },
