@@ -16,7 +16,7 @@ import { predict, dropVelocity, Droppings, Landmarks } from './poop.js';
 import { ScoreBoard, why } from './scores.js';
 import { COOLDOWN, GRAVITY } from './scoring.js';
 import { groups, middle, leader, LINK } from './groups.js';
-import { TILE, toEarth } from './geo.js';
+import { metres, TILE, toEarth } from './geo.js';
 import { City } from './city.js';
 import { Hazard } from './hazards.js';
 import { DOWN, LEAD } from './hazardlist.js';
@@ -716,13 +716,20 @@ function outThere(g, f, dt) {
   if (g.space.struck && f.mode === 'fly' && !f.homing && performance.now() > (g.clipped || 0)) { g.clipped = performance.now() + 2500; f.speed *= 0.35; f.turbos = []; f.yaw += (Math.random() - 0.5) * 1.6; f.doTrick(Math.random() < 0.5 ? 'rollL' : 'rollR'); feathers(f.pos); sound.bonk(0.6, 0.7); } f.open = g.space.high ? g.space.open : 0; const far = g.space.high ? 600000 : 60000; if (camera.far !== far) { camera.far = far; camera.near = g.space.high ? 1.5 : 0.6; camera.updateProjectionMatrix(); } if (g.space.high !== was) { document.body.classList.toggle('space', g.space.high); if (!g.space.high) $('placeName').textContent = g.town; } if (g.space.high) { const w = g.space.where(); if ($('placeName').textContent !== w) $('placeName').textContent = w; }
   if (k > 0) { g.space.sunward(f.pos, TO_SUN); sunLamp.color.lerp(WHITE, k); sunLamp.position.lerp(TO_SUN, k); skyLamp.intensity = 2.7 * (1 - k) + 0.9 * k; skyLamp.color.lerp(COOL, k); skyLamp.groundColor.lerp(COOL, k); }
 } const COOL = new THREE.Color(0.35, 0.45, 0.7);
+/** Real miles over the map this round. Being carried in one jump (a return, a crash) does not count. Survives a reload or a change of bird. */
+let trip = { round: null, miles: 0 }; try { trip = JSON.parse(sessionStorage.getItem('trip')) || trip; } catch { /* private window */ }
+function odometer(g, f, dt, now) {
+  const round = params.get('flock') + '/' + g.place.start; if (trip.round !== round) trip = { round, miles: 0 }; const o = world.off, at = (g.wasAt ||= new THREE.Vector3(NaN, 0, 0)), x = f.pos.x + o.x, z = f.pos.z + o.z, d = Math.hypot(x - at.x, f.pos.y - at.y, z - at.z); at.set(x, f.pos.y, z);
+  if (d < 25 + f.vel.length() * dt * 3 && !f.cage && !g.over && f.mode !== 'down') trip.miles += d * (g.scale ||= metres(toEarth(g.place, x, z).lat, g.place.z)) / 1609.344;
+  if (now - (g.milesAt || 0) < 500) return; g.milesAt = now; g.scale = null; const m = trip.miles, n = m < 100 ? m.toFixed(1) : fmt(Math.floor(m)); $('miles').textContent = `${n} ${n === '1.0' ? 'mile' : 'miles'} flown`; try { sessionStorage.setItem('trip', JSON.stringify(trip)); } catch { /* full or private */ }
+}
 function flyFrame(dt, now) {
   const g = game, t = flockTime(), f = g.flyer; AIR.uTime.value = t % 20000;
   setTime(((t / DAY_SECONDS) + 0.035 + (params.has('time') ? Number(params.get('time')) : 0)) % 1, g.place.lat); light(g.scene); voice.meters();
   const others = []; for (const b of g.birds.values()) { moveRemote(b, dt); if (b.root.visible) others.push(b.root.position); }
   if (now - (g.lifeAt || 0) > 1000) { g.lifeAt = now; sound.life(g.life = liveliness(g, f.pos)); band(g, f.pos); }
   if (g.city && !g.space.high) { g.city.update(f.pos, now); if (g.built && now - g.built > 700) { g.built = 0; g.path.clear(world.roof); g.targets.redraw(); } g.path.settle(dt); }
-  g.myCall = Math.max(0, (g.myCall || 0) - dt * 2.4); f.mouth = Math.max(voice.level * 1.3, Math.sin(Math.min(1, g.myCall) * Math.PI)); const co = company(); f.flagged = g.targets.list; f.update(dt, t, readInput(), mySlot(), others, co); travel(co); obstacles(t, dt);
+  g.myCall = Math.max(0, (g.myCall || 0) - dt * 2.4); f.mouth = Math.max(voice.level * 1.3, Math.sin(Math.min(1, g.myCall) * Math.PI)); const co = company(); f.flagged = g.targets.list; f.update(dt, t, readInput(), mySlot(), others, co); travel(co); obstacles(t, dt); odometer(g, f, dt, now);
   for (const e of f.events.splice(0)) ({ perched: () => sound.chime([392, 523, 659], 0.05),  trick: () => { const k = f.combo[f.combo.length - 1], n = f.combo.length; net.send({ t: 'trick', k }); trickName(f.combo); g.replay.trick(net.id, k, now / 1000); if (n > 1) sound.chime([523, 587, 659, 784, 880, 1046].slice(Math.min(n - 2, 4), Math.min(n, 6)), 0.07); }, warn: () => sound.chime([660, 523], 0.1), dash: () => net.send({ t: 'boost' }), turbo: () => { const p = f.fell; net.send({ t: 'boost', dive: Math.round((2 + 5 * p) * 10) / 10 }); const el = $('trickName'); el.children[0].textContent = 'Turbo'; el.children[1].textContent = ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); sound.chime([330, 440, 587, 784, 1046].slice(0, 2 + Math.round(p * 3)), 0.05); }, coast: () => { net.send({ t: 'boost', coast: true }); const el = $('trickName'); el.children[0].textContent = 'Full speed'; el.children[1].textContent = ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); sound.chime([392, 523, 659, 784, 1046, 1318], 0.06); }, boost: () => { net.send({ t: 'boost' }); sound.chime([523, 784], 0.05); }, rejoined: () => toast("You're back with your friends. Steer any time to break away."), landed: () => { const o = world.off; net.send({ t: 'landed', x: f.pos.x + o.x, z: f.pos.z + o.z, ground: world.kind(f.pos.x, f.pos.z) }); feathers(f.pos); g.specks.add(f.pos, new THREE.Vector3(0, 4, 0), 5, 0.35, 1.4, 12, 8); sound.bonk(0.25, 0.6); }, home: () => { sound.chime([523, 659, 784, 1046], 0.09); toast(g.birds.size ? 'Back with the flock' : 'Back in the air'); } })[e]?.();
   if (f.mode === 'down' && f.landed && !calm) g.cam.orbit += pt?.orbit ? 0 : dt * 0.22; else if (!pt?.orbit) g.cam.orbit *= Math.exp(-dt * 3); g.cam.update(dt, f, world, W / H); if (g.over) { if (!g.over.shown && now > g.over.at) podium(); if (g.over.shown) showcase(dt, now, f); } g.me.wearCrown(g.king === net.id); for (const b of g.birds.values()) b.wearCrown(g.king === b.id); outThere(g, f, dt);
   if (f.overSea && f.low < 7 && f.speed > 30) g.specks.add(new THREE.Vector3(f.pos.x, 0.15, f.pos.z), f.vel.clone().multiplyScalar(0.5).setY(2), 3.4 - f.low * 0.3, 0.1, 0.8, f.low < 3 ? 7 : 2);
