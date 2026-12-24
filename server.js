@@ -21,6 +21,7 @@ import { CITY_ZOOM } from './public/js/citylist.js';
 import { toEarth } from './public/js/geo.js';
 import { GOAL, COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX, worth } from './public/js/scoring.js';
 import { PLANETS, AIRLESS, REACH as PLANET_REACH } from './public/js/planetlist.js';
+import { thing, whereIs, NEAR } from './public/js/spacelist.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -219,7 +220,7 @@ function flair(me, now) { const b = me.trick && TRICK_BONUS[me.trick.k]; return 
 /** Let go out in space: at the planet alongside, or into the void. */
 function toss(flock, me, m) {
   const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), at = flock.space; if (!me.flying || me.down > Date.now() || !me.last || me.last[2] < AIRLESS || !at || !ok(m.from) || !ok(m.to) || !Number.isFinite(m.time)) return;
-  const wait = cooldown(me), p = PLANETS.find(p => p.id === m.planet), gap = p && Math.hypot(me.last[1] - at.x - p.at[0], me.last[2] - p.at[1], me.last[3] - at.z - p.at[2]) - p.r; if (wait > 0.5 || p && gap > PLANET_REACH + 500) return send(me, { t: 'nopoop', wait });
+  const wait = cooldown(me), small = typeof m.planet === 'string' && !PLANETS.some(p => p.id === m.planet) ? thing(m.planet, flockClock(flock)) : null, p = small || PLANETS.find(p => p.id === m.planet), c = small ? whereIs(small, flockClock(flock)) : p?.at, gap = p && Math.hypot(me.last[1] - at.x - c[0], me.last[2] - c[1], me.last[3] - at.z - c[2]) - p.r; if (wait > 0.5 || p && gap > (small ? NEAR : PLANET_REACH) + 500) return send(me, { t: 'nopoop', wait });
   const now = Date.now(), time = Math.min(3, Math.max(0.3, m.time)), round = scores.round(flock.name), { mult, trick } = flair(me, now); lastDrop.set(me.pid, now); cast(flock, { t: 'toss', id: p?.id, from: m.from, to: m.to, time }, me); if (!p) return;
   setTimeout(() => {
     if (!me.flying || scores.round(flock.name) !== round || flock.over) return; const h = { what: p.name, kind: 'planet', type: p.type, pts: p.pts, key: `planet:${p.id}` }, owner = scores.claim(flock.name, me.pid, me.bird.name, h), full = owner ? 0 : worth(h, mult), mate = full ? allies.sharer(flock, me) : null, pts = mate ? split(full) : full;

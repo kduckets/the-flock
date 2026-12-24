@@ -105,6 +105,10 @@ export function makeSky() {
           if (uSpace > 0.0) { vec3 ax = normalize(vec3(.5, .35, -.7)), ay = normalize(cross(ax, vec3(0., 1., 0.))), az = cross(ax, ay); vec2 g = vec2(atan(dot(d, ay), dot(d, az)) / 6.2831853 * 3., dot(d, ax) * .9); // wrapped round the band, so it never smears
             dust = mix(dust, texture2D(uNoise, g).r * .45 + texture2D(uNoise, g * 3. + .4).g * .4 + texture2D(uNoise, g * 7.).b * .15, uSpace); }
           col += dark * up * (s * 2.4 * mix(vec3(.9, .95, 1.1), vec3(1.2, 1., .85), step(.6, fract(r * 977.)) * uSpace) + band * dust * dust * vec3(.10, .12, .2) * (1.0 + 1.2 * uSpace));
+          if (uSpace > 0.0) { // the heart of the galaxy, and faint clouds of colour round it
+            vec3 w = pow(abs(d), vec3(5.)); w /= w.x + w.y + w.z; vec4 n1 = texture2D(uNoise, d.yz * .42) * w.x + texture2D(uNoise, d.zx * .42 + .3) * w.y + texture2D(uNoise, d.xy * .42 + .6) * w.z, n2 = texture2D(uNoise, d.yz * 1.5 + .2) * w.x + texture2D(uNoise, d.zx * 1.5 + .5) * w.y + texture2D(uNoise, d.xy * 1.5 + .8) * w.z;
+            float hub = max(dot(d, normalize(vec3(-.42, .86, .13))), 0.), g = smoothstep(.45, .85, n1.r * .65 + n2.g * .35), h = smoothstep(.5, .9, n1.b * .6 + n2.r * .4);
+            col += uSpace * (vec3(.30, .19, .10) * pow(hub, 9.) * (.25 + 1.1 * dust) + vec3(.15, .04, .12) * g * n2.b * .4 + vec3(.02, .09, .16) * h * n2.g * .5); }
           vec3 md = normalize(vec3(-uSun.x, 0.62, -uSun.z)); float mm = dot(d, md);
           float disc = smoothstep(0.99955, 0.99968, mm);
           float mar = texture2D(uNoise, (d.xy - md.xy) * 9.0).r;
