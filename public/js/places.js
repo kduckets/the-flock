@@ -8,7 +8,6 @@ export const PLACES = [
   { name: 'Orange Beach', town: true, lat: 30.303, lon: -87.588, note: 'White sand and the Flora-Bama' },
   { name: 'Miami', town: true, lat: 25.80, lon: -80.172, note: 'Biscayne Bay, between downtown and South Beach' },
   { name: 'The Gorge', lat: 47.10099, lon: -119.99538, note: 'Phish above the Columbia River' },
-  { name: 'Red Rocks', lat: 39.66539, lon: -105.2054, note: 'Phish between the sandstone cliffs' },
   { name: 'Denver', town: true, lat: 39.7435, lon: -104.9950, note: 'The Mile High City, Colorado' },
   { name: 'Seattle', town: true, lat: 47.6150, lon: -122.3450, note: 'The Space Needle and Puget Sound' },
   { name: 'Salt Lake City', town: true, lat: 40.776, lon: -111.905, note: 'Temple spires under the Wasatch' },
