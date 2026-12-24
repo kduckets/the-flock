@@ -33,6 +33,7 @@ export const EGGS = [
   { kind: 'castaway', name: 'The Castaway of Point Nemo', type: 'farther from land than anyone', lat: -48.88, lon: -123.39, pts: 9900, az: 180 },
 ];
 import { ACTS, ACT_POINTS } from './actlist.js';
+import { PATCHES, sweetTargets } from './sweets.js';
 /** Phish on stage at the great outdoor venues of the United States. `az` is the way the stage faces, up the hill to the crowd. The model is in phish.js. */
 export const PHISH = [
   { id: 'gorge', at: 'The Gorge', type: 'mid-jam, and they never stopped', lat: 47.10099, lon: -119.99538, pts: 4900, az: 165 },
@@ -76,16 +77,7 @@ export const MODELS = [
   { kind: 'santa', lat: 79.72145, lon: -75.74365, clear: 40, az: 302 }, // hides somewhere new each round, see santaSpot
   { kind: 'rudolph', lat: 79.714097, lon: -75.886703, clear: 40, az: 302 }, // the map cannot reach 90 north, so the "North Pole" is on the ice of Ellesmere Island
   { kind: 'northpole', lat: 79.753665, lon: -75.965668, clear: 40, az: 302 }, // the pole and the cabin, near the start. Everyone else is scattered
-  { kind: 'candy', lat: 79.749, lon: -75.99, clear: 10, az: 300, look: 0 },
-  { kind: 'candy', lat: 79.7585, lon: -76.005, clear: 10, az: 150, look: 1 },
-  { kind: 'candy', lat: 79.76, lon: -75.915, clear: 10, az: 220, look: 2 },
-  { kind: 'candy', lat: 79.7462, lon: -75.925, clear: 10, az: 20, look: 3 },
-  { kind: 'candy', lat: 79.7715, lon: -75.96, clear: 10, az: 200, look: 4 },
-  { kind: 'candy', lat: 79.756, lon: -76.115, clear: 10, az: 90, look: 5 },
-  { kind: 'candy', lat: 79.735, lon: -76.035, clear: 10, az: 340, look: 6 },
-  { kind: 'candy', lat: 79.747, lon: -75.79, clear: 10, az: 280, look: 7 },
-  { kind: 'candy', lat: 79.778, lon: -75.88, clear: 10, az: 215, look: 8 },
-  { kind: 'candy', lat: 79.77, lon: -76.105, clear: 10, az: 130, look: 9 },
+  ...PATCHES.map((p, n) => ({ kind: 'candy', lat: p.lat, lon: p.lon, az: p.az, look: n, clear: 10 })),
   { kind: 'sleigh', lat: 79.744093, lon: -75.846649, clear: 30, az: 250 },
   { kind: 'snowman', lat: 79.742666, lon: -76.078964, clear: 10, az: 320 },
   { kind: 'elf', lat: 79.725534, lon: -76.151062, clear: 10, az: 215, look: 'snow' },
@@ -106,6 +98,7 @@ export const LOCALS = [
   ...EGGS.map(({ kind, name, type, lat, lon, pts }) => ({ id: 'egg-' + kind, name, type, lat, lon, pts, secret: true })),
   ...PHISH.map(({ id, at, type, lat, lon, pts }) => ({ id: 'phish-' + id, name: 'Phish at ' + at, type, lat, lon, pts, reach: 24 })),
   ...ACTS.map(({ id, who, at, type, lat, lon }) => ({ id: 'act-' + id, name: `${who} at ${at}`, type, lat, lon, pts: ACT_POINTS, reach: 16 })),
+  ...sweetTargets(MODELS.find(m => m.kind === 'northpole')),
   { id: 'local-garrison', name: 'Garrison', type: 'local legend', lat: 42.40431, lon: -71.13124, pts: 9900 },
   { id: 'local-harrisons', name: "Harrison's Roast Beef", type: 'roast beef shop', lat: 42.68003, lon: -71.12442, pts: 420000 },
   { id: 'local-santa', name: 'Santa', type: 'right on the red hat', lat: 79.72145, lon: -75.74365, pts: 1000000, secret: true },

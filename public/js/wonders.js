@@ -1,5 +1,6 @@
 // More hand-made landmarks, in metres with the ground at zero. Each model's +z side faces the compass bearing `az` in citylist.js.
 import * as THREE from 'three';
+import { PATCH, PATCHES, POLE_SWEETS } from './sweets.js';
 import { paint, box, solid } from './hazards.js';
 
 export const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -211,8 +212,7 @@ function northpole(mpu, m) {
   for (let i = 0; i < 12; i++) parts.push(cyl(0.6, 0.6, 1.05, 7.4, i, 1, i % 2 ? R : W, 18)); parts.push(ball(7.4, 13.2, 1, 1.15, 1.15, 1.15, G)); // the pole itself
   const C = 15; parts.push(box(9, 5, 8, '#8d5a35', C, 2.5, -4), box(1.9, 3.4, 0.3, '#2f7a46', C, 1.7, 0.1), box(1.4, 3.6, 1.4, '#8f8a86', C + 2.6, 8, -5.5), box(1.8, 0.5, 1.8, W, C + 2.6, 10, -5.5)); for (const s of [-1, 1]) parts.push(box(1.7, 1.7, 0.3, '#ffd873', C + s * 2.9, 2.9, 0.1), box(6.6, 0.9, 9.6, W, 0, 0, 0).rotateZ(-s * 0.72).translate(C + s * 2.35, 6.7, -4)); for (let i = 0; i < 5; i++) parts.push(box(9.1, 0.12, 8.1, '#6d4327', C, 0.9 + i, -4)); parts.push(paint(new THREE.CylinderGeometry(0.1, 5.6, 4, 4, 1).rotateY(Math.PI / 4).translate(C, 6.6, -4), "#6d4327"));
   [[-7, -9, 9], [-1, -12, 12], [6, -10, 10], [23, -9, 11], [-20, -7, 10], [22, 3, 8]].forEach(([x, z, h]) => { parts.push(cyl(0.5, 0.6, 2, x, 0, z, '#5a3b22', 8)); for (let i = 0; i < 3; i++) parts.push(cyl(0.2, h * 0.3 - i * h * 0.07, h * 0.36, x, 1.4 + i * h * 0.23, z, '#2c6246', 14), cyl(0.15, h * 0.17 - i * h * 0.04, h * 0.2, x, 1.4 + i * h * 0.23 + h * 0.17, z, W, 14)); });
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) parts.push(cane(C + s * 3.6, 3.4 + i * 4.2, 7.5, -s * Math.PI / 2, i % 2 ? '#2f7a46' : R)); // a lane of canes up to the cabin door
-  parts.push(cane(C - 5.6, 1.4, 10, 2.2), cane(C + 5.8, 1.4, 10, -2.2), ...ginger(C - 6.6, 5, 0.3, 0.9, 1, '#2f7a46'), ...ginger(C + 7, 5.4, -0.3, 0.9, -1), ...ginger(2.6, 5, 0.2, 1.1, 1, '#3a6fd0'), ...ginger(-3, 3, 0.35, 0.8, 0, '#2f7a46'), ...ginger(C, 22, 0, 0.75, 1, '#e8b23a')); for (let i = 0; i < 14; i++) parts.push(...gumdrop(C + (i % 2 ? 2.7 : -2.7), 4 + i * 1.75, 0.55, [R, G, '#2f8f4a', '#3a6fd0', '#a84fc0'][i % 5]));
+  parts.push(...POLE_SWEETS.flatMap(sweet)); for (let i = 0; i < 14; i++) parts.push(...gumdrop(C + (i % 2 ? 2.7 : -2.7), 4 + i * 1.75, 0.55, [R, G, '#2f8f4a', '#3a6fd0', '#a84fc0'][i % 5]));
   return done(parts, mpu, m, { big: 2.8 * mpu, rough: 0.7, night: 0.5, tops: [[24, 4]] });
 }
 
@@ -243,13 +243,14 @@ function elf(mpu, m) {
 
 /** A candy cane `h` tall at (x, z), its hook leaning towards `ry`. */
 function cane(x, z, h, ry = 0, stripe = '#c8202c') {
-  const r = h * 0.17, pts = [V(0, 0, 0), V(0, h * 0.4, 0), ...Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI * 1.08; return V(0, h - r + Math.sin(a) * r, r - Math.cos(a) * r); })], g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 96, h * 0.052, 14).toNonIndexed(), uv = g.attributes.uv, n = uv.count, c = new Float32Array(n * 3), A = new THREE.Color(stripe), B = new THREE.Color('#fdfbf6');
+  const r = h * 0.17, pts = [V(0, 0, 0), V(0, h * 0.4, 0), ...Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI * 1.08; return V(0, h - r + Math.sin(a) * r, r - Math.cos(a) * r); })], g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 80, h * 0.052, 9).toNonIndexed(), uv = g.attributes.uv, n = uv.count, c = new Float32Array(n * 3), A = new THREE.Color(stripe), B = new THREE.Color('#fdfbf6');
   for (let i = 0; i < n; i += 3) { const u = (uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3, w = [0, 1, 2].map(k => uv.getY(i + k)), v = Math.max(...w) - Math.min(...w) > 0.5 ? 0 : (w[0] + w[1] + w[2]) / 3, q = (u * 9 + v) % 1 < 0.42 ? A : B; for (let k = 0; k < 3; k++) c.set([q.r, q.g, q.b], (i + k) * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g.rotateY(ry).translate(x, 0, z);
 }
 /** A gingerbread person about 7 tall, waving, iced at the edges. `up` is which arm: -1, 1, or 0 for both. */
 function ginger(x, z, ry, k = 1, up = 1, scarf = '#c8202c') {
-  const D = '#b06a34', E = '#8f4f22', W = '#fffaf0', parts = [], bit = (a, b, r, hex, z0 = 0, flat = 0.42) => parts.push(limb(a, b, r, r, hex, 18).scale(1, 1, flat).translate(0, 0, z0), ball(a.x, a.y, z0, r, r, r * flat, hex), ball(b.x, b.y, z0, r, r, r * flat, hex));
+  const ball = (x, y, z, rx, ry, rz, hex) => { const big = Math.max(rx, ry) > 1; return paint(new THREE.SphereGeometry(1, big ? 18 : 10, big ? 12 : 7).scale(rx, ry, rz).translate(x, y, z), hex); };
+  const D = '#b06a34', E = '#8f4f22', W = '#fffaf0', parts = [], bit = (a, b, r, hex, z0 = 0, flat = 0.42) => parts.push(limb(a, b, r, r, hex, 12).scale(1, 1, flat).translate(0, 0, z0), ball(a.x, a.y, z0, r, r, r * flat, hex), ball(b.x, b.y, z0, r, r, r * flat, hex));
   const arms = [-1, 1].map(s => V(s * 2.5, up === 0 || s === up ? 5.1 : 2.9, 0));
   for (const [hex, grow, z0] of [[E, 0.13, -0.16], [D, 0, 0.06]]) { bit(V(0, 2.5, 0), V(0, 3.7, 0), 1.25 + grow, hex, z0); for (const s of [-1, 1]) { bit(V(s * 0.6, 2.2, 0), V(s * 1.05, 0.75, 0), 0.74 + grow, hex, z0); bit(V(s * 0.8, 3.9, 0), arms[s < 0 ? 0 : 1], 0.6 + grow, hex, z0); } parts.push(ball(0, 5.9, z0, 1.55 + grow, 1.5 + grow, 0.62, hex)); }
   for (const s of [-1, 1]) { parts.push(ball(s * 0.55, 6.15, 0.62, 0.2, 0.25, 0.14, '#2a1710'), ball(s * 0.95, 5.65, 0.56, 0.24, 0.17, 0.1, '#e88a8a')); const a = arms[s < 0 ? 0 : 1], q = a.clone().lerp(V(s * 0.8, 3.9, 0), 0.12), d = V(-(a.y - 3.9), a.x - s * 0.8, 0).normalize().multiplyScalar(0.5); parts.push(tube([q.clone().sub(d).setZ(0.33), q.clone().setZ(0.4).addScaledVector(V(-d.y, d.x, 0), 0.4), q.clone().add(d).setZ(0.33)], 0.09, W, 12), tube([V(s * 0.45 - 0.1, 1.15, 0.34), V(s * 0.95, 1.38, 0.42), V(s * 1.45, 0.98, 0.34)], 0.09, W, 12)); }
@@ -257,14 +258,12 @@ function ginger(x, z, ry, k = 1, up = 1, scarf = '#c8202c') {
   parts.push(paint(new THREE.TorusGeometry(1.05, 0.24, 10, 26).rotateX(Math.PI / 2).scale(1, 1, 0.62).translate(0, 4.6, 0.02), scarf), limb(V(0.6, 4.55, 0.6), V(0.95, 3.2, 0.7), 0.24, 0.28, scarf, 10)); return parts.map(g => g.scale(k, k, k).rotateY(ry).translate(x, 0, z));
 }
 const gumdrop = (x, z, r, hex) => [ball(x, 0, z, r, r * 1.35, r, hex), paint(new THREE.TorusGeometry(r * 0.98, r * 0.13, 8, 22).rotateX(Math.PI / 2).translate(x, r * 0.12, z), '#ffffff')];
-/** A patch of canes, sweets and gingerbread people in the snow. `look` picks the arrangement. */
+const sweet = s => s.ginger ? ginger(s.x, s.z, s.ry, s.k, s.up, s.hex) : [cane(s.x, s.z, s.h, s.ry, s.hex), ...(s.twin ? [cane(s.x, s.z, s.h, s.ry + Math.PI, s.twin)] : [])];
+/** A patch of canes, gumdrops and gingerbread people in the snow (see sweets.js). */
 function candy(mpu, m) {
-  const n = m.look || 0, parts = [], S = ['#c8202c', '#2f8f4a', '#3a6fd0', '#e8b23a', '#a84fc0'], G = '#2f8f4a';
-  if (n % 3 === 0) { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) parts.push(cane(s * 5.2, i * 6 - 9, 11, -s * Math.PI / 2, i % 2 ? G : '#c8202c')); parts.push(...ginger(0, 4, 0, 1.15, 1, S[n % 5]), ...ginger(-1.6, -7, 0.4, 0.8, -1, S[(n + 1) % 5])); }
-  else if (n % 3 === 1) { parts.push(...[0, 1, 2, 3, 4].flatMap(i => { const a = i / 5 * TAU; return ginger(Math.sin(a) * 5.4, Math.cos(a) * 5.4, a, 0.85, 0, S[i]); }), cane(0, 0, 13, 0.6), cane(0, 0, 13, 0.6 + Math.PI, G)); }
-  else { parts.push(cane(-5, 0, 14, 1.9), cane(4.6, -2, 11, -1.7, G), cane(7, 3, 8, -2.4), ...ginger(0, 0, 0, 1.3, 1, S[n % 5]), ...ginger(-3.4, 4.6, 0.5, 0.65, 0, S[(n + 2) % 5]), ...ginger(3.4, 4.4, -0.5, 0.65, -1, S[(n + 3) % 5])); }
-  for (let i = 0; i < 9; i++) { const a = i * 2.4 + n, r = 8.5 + (i * 7 % 5); parts.push(...gumdrop(Math.sin(a) * r, Math.cos(a) * r, 0.6 + (i % 3) * 0.22, S[(i + n) % 5])); }
-  return done(parts, mpu, m, { big: 2.6 * mpu, rough: 0.55, night: 0.45, tops: [[9, 4]] });
+  const n = m.look, p = PATCHES[n], S = ['#c8202c', '#2f8f4a', '#3a6fd0', '#e8b23a', '#a84fc0'], parts = p.sweets.flatMap(sweet);
+  for (let i = 0; i < (p.small ? 4 : 9); i++) { const a = i * 2.4 + n, r = (p.small ? 4.5 : 8.5) + (i * 7 % 5) * (p.small ? 0.6 : 1); parts.push(...gumdrop(Math.sin(a) * r, Math.cos(a) * r, 0.6 + (i % 3) * 0.22, S[(i + n) % 5])); }
+  return done(parts, mpu, m, { big: PATCH * mpu, rough: 0.55, night: 0.45, tops: [[p.small ? 4 : 9, 4]] });
 }
 function snowman(mpu, m) {
   const ball = (x, y, z, rx, ry, rz, hex) => paint(new THREE.SphereGeometry(1, 28, 20).scale(rx, ry, rz).translate(x, y, z), hex), W = '#fdfdfb', K = '#1d1a1c', R = '#c8202c', B = '#5f3d24', parts = [ball(0, 2.3, 0, 3, 2.6, 3, W), ball(0, 5.9, 0, 2.2, 2, 2.2, W), ball(0, 8.7, 0, 1.6, 1.5, 1.6, W)];
