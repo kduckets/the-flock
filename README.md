@@ -112,3 +112,5 @@ Imagery: [Sentinel-2 cloudless](https://s2maps.eu) 2016 by EOX IT Services GmbH 
 The picture shown when the link is shared is `public/share.jpg`. Apps need its full address, so if you host the game somewhere else, change the two `share.jpg` links at the top of `public/index.html`.
 
 Microphones go through a gentle noise filter, `public/js/micfilter.js`: it removes rumble and turns down the background between words. If it cannot run, the plain microphone is used.
+
+Climb and keep climbing (about a minute) to reach space, where the Sun, the Moon and every planet can be visited and claimed. F or the To Earth button flies you home. Planets live in `public/js/planetlist.js` (places, sizes, points) and `public/js/space.js` (looks).

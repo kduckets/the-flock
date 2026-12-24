@@ -190,3 +190,6 @@ body:not(.caged) #hud:has(#radar.show) #help { opacity: 0; }
 @media (max-height: 480px) { .lounge .wait h2 { font-size: 24px; margin: 0; } .lounge .wait p, .lounge #waitLeft { font-size: 15px; margin: 2px 0 0; } }
 #waitMic { display: none; } .lounge #waitMic { display: block; min-width: 92px; box-shadow: inset 0 0 0 calc(var(--v, 0) * 5px) var(--sun); } #waitMic.off { opacity: .75; }
 @media (max-width: 480px) { .lounge #waitBtns { gap: 8px; } .lounge #waitBtns button { padding-left: 14px; padding-right: 14px; white-space: nowrap; } .lounge #waitMic { min-width: 80px; } }
+
+#planets { position: fixed; inset: 0; pointer-events: none; overflow: hidden; display: none; } .mark.planet strong { font-size: 15px; } .mark.planet.hot strong { font-size: 19px; } body:not([data-stage=fly]) #planets, .over #planets, .caged #planets { display: none !important; }
+.space #marks, .space #radar { display: none; }

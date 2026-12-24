@@ -20,6 +20,7 @@ import { City } from './server/city.js';
 import { CITY_ZOOM } from './public/js/citylist.js';
 import { toEarth } from './public/js/geo.js';
 import { GOAL, COOLDOWN, TRICK_BONUS, CHAIN_BONUS, CHAIN_MAX, worth } from './public/js/scoring.js';
+import { PLANETS, AIRLESS, REACH as PLANET_REACH } from './public/js/planetlist.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -213,14 +214,28 @@ function atRaven(flock, me, m) {
   const [, x, y, z] = me.last, d = Math.hypot(m.aim[0] - m.from[0], m.aim[1] - m.from[1], m.aim[2] - m.from[2]), c = Math.min(1, Math.max(0, m.charge)); if (Math.hypot(m.from[0] - x, m.from[1] - y, m.from[2] - z) > 160 || d > SIGHT + 40) return false;
   const far = reach(c) + 10, short = far < d, time = airtime(d, c), aim = short ? m.from.map((v, k) => v + (m.aim[k] - v) * far / d) : m.aim; cast(flock, { t: 'fling', id: me.id, to: 'r' + i, from: m.from, aim, time, loft: loft(d, c), short: short || undefined }); if (!short) setTimeout(() => ravenDown(flock, id, i, me.id), time * 1000); return true;
 }
+/** What the trick under way multiplies a hit by. */
+function flair(me, now) { const b = me.trick && TRICK_BONUS[me.trick.k]; return b && now - me.trick.t < (b.time + 0.25) * 1000 ? { mult: b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS), trick: b.name } : { mult: 1, trick: null }; }
+/** Let go out in space: at the planet alongside, or into the void. */
+function toss(flock, me, m) {
+  const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), at = flock.space; if (!me.flying || me.down > Date.now() || !me.last || me.last[2] < AIRLESS || !at || !ok(m.from) || !ok(m.to) || !Number.isFinite(m.time)) return;
+  const wait = cooldown(me), p = PLANETS.find(p => p.id === m.planet), gap = p && Math.hypot(me.last[1] - at.x - p.at[0], me.last[2] - p.at[1], me.last[3] - at.z - p.at[2]) - p.r; if (wait > 0.5 || p && gap > PLANET_REACH + 500) return send(me, { t: 'nopoop', wait });
+  const now = Date.now(), time = Math.min(3, Math.max(0.3, m.time)), round = scores.round(flock.name), { mult, trick } = flair(me, now); lastDrop.set(me.pid, now); cast(flock, { t: 'toss', id: p?.id, from: m.from, to: m.to, time }, me); if (!p) return;
+  setTimeout(() => {
+    if (!me.flying || scores.round(flock.name) !== round || flock.over) return; const h = { what: p.name, kind: 'planet', type: p.type, pts: p.pts, key: `planet:${p.id}` }, owner = scores.claim(flock.name, me.pid, me.bird.name, h), full = owner ? 0 : worth(h, mult), mate = full ? allies.sharer(flock, me) : null, pts = mate ? split(full) : full;
+    const e = { what: h.what, kind: h.kind, type: h.type, base: h.pts, pts, mult, trick, taken: owner ? owner.name : undefined, own: owner?.pid === me.pid || undefined, shared: mate?.bird.name, place: 'Outer space' }, total = scores.add(flock.name, me.pid, me.bird, e), also = mate ? scores.add(flock.name, mate.pid, mate.bird, { what: h.what, kind: 'share', base: h.pts, pts, by: me.bird.name, place: e.place }) : 0;
+    cast(flock, { t: 'splat', id: me.id, total, mate: mate ? { id: mate.id, total: also } : undefined, ...e, planet: p.id, by: owner?.name || me.bird.name }); reached(flock, me, total); if (mate) reached(flock, mate, also);
+  }, time * 1000);
+}
+/** The first bird to climb out of the air decides where the planets hang for everyone, until nobody is up there. */
+function above(f, me) { const [, x, y, z] = me.last; if (!f.space && y > 2800) { f.space = { x, z }; cast(f, { t: 'space', at: f.space }); } else if (f.space && y < 2500 && ![...f.clients.values()].some(c => c.flying && c.last?.[2] > 2500)) { f.space = null; cast(f, { t: 'space', at: null }); } }
 /** Someone let go. The server decides what it hit and what that is worth. */
 async function drop(flock, me, m) {
   const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite); if (!me.flying || me.down > Date.now() || !me.last || !ok(m.from) || !ok(m.vel) || !ok(m.hit) || !Number.isFinite(m.time)) return;
   const wait = cooldown(me); if (wait > 0.5) return send(me, { t: 'nopoop', wait });
   const [, x, y, z] = me.last; if (Math.hypot(m.from[0] - x, m.from[1] - y, m.from[2] - z) > 160 || Math.hypot(m.hit[0] - x, m.hit[2] - z) > 2500) return send(me, { t: 'nopoop', wait: 0 });
   const now = Date.now(), place = flock.place, time = Math.min(15, Math.max(0.1, m.time)); lastDrop.set(me.pid, now); if (lastDrop.size > 5000) lastDrop.delete(lastDrop.keys().next().value);
-  let mult = 1, trick = null; const b = me.trick && TRICK_BONUS[me.trick.k];
-  if (b && now - me.trick.t < (b.time + 0.25) * 1000) { mult = b.mult + Math.min(CHAIN_MAX, me.run * CHAIN_BONUS); trick = b.name; }
+  const { mult, trick } = flair(me, now);
   me.dropped = now + time * 1000; cast(flock, { t: 'poop', id: me.id, from: m.from, vel: m.vel, hit: m.hit, time }, me);
   const fighting = !!battles.of(flock, me), round = scores.round(flock.name), [found, bird] = await Promise.all([fighting ? null : targets.hit(place, m.hit[0], m.hit[2], str(m.ground, 8)), m.peace && !fighting ? null : battles.fall(flock, me, m.from, m.vel, time)]);
   if (bird || fighting) return; // hit a fighter on the way down, or came from one: only the fight counts
@@ -262,7 +277,7 @@ function crown(f) {
 }
 /** Forget everything about the current game except who is here. */
 function clearPlace(flock) {
-  for (const k of ['route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed', 'over', 'king', 'kingId']) flock[k] = null; flock.beasts = []; flock.battles = []; allies.clear(flock); flock.dirty.clear();
+  for (const k of ['space', 'route', 'scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt', 'routed', 'over', 'king', 'kingId']) flock[k] = null; flock.beasts = []; flock.battles = []; allies.clear(flock); flock.dirty.clear();
 }
 /** Take everyone somewhere new and start a fresh round. Each game reloads the land and joins again. */
 function move(flock, me, p) {
@@ -386,7 +401,7 @@ wss.on('connection', (ws, req) => {
         me.bird = cleanBird(m.bird); me.flying = true; me.moving = false; me.n = flock.joins = (flock.joins || 0) + 1; me.seen = new Set(['0,0']); me.where = null; flock.place.k ||= cleanScale(m.k);
         me.pid = crypto.createHash('sha256').update(str(m.token, 64) || me.id).digest('hex').slice(0, 12); // the token itself is never shown to others
         const birds = [...flock.clients.values()].filter(c => c.flying && c !== me).map(c => ({ id: c.id, n: c.n, bird: c.bird, muted: c.muted, s: c.last, total: scores.total(flock.name, c.pid), down: Math.max(0, (c.down || 0) - Date.now()) }));
-        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, battles: battles.list(flock), hats: scores.hats(flock.name), crown: flock.kingId ?? null, allies: allies.view(flock) }); battles.back(flock, me); if (allies.mate(flock, me) || flock.traitors?.includes(me.pid)) allies.tell(flock);
+        send(me, { t: 'joined', place: flock.place, route: flock.route || null, snack: flock.snack || null, beasts: (flock.beasts || []).filter(b => flockClock(flock) - b.at < STAY), birds, n: me.n, pid: me.pid, total: scores.total(flock.name, me.pid), wait: cooldown(me), goal, battles: battles.list(flock), hats: scores.hats(flock.name), crown: flock.kingId ?? null, space: flock.space || null, planets: scores.planets(flock.name), allies: allies.view(flock) }); battles.back(flock, me); if (allies.mate(flock, me) || flock.traitors?.includes(me.pid)) allies.tell(flock);
         if (!flock.over && scores.winner(flock.name)?.rows) stop(flock, scores.winner(flock.name)); if (flock.over) send(me, over(flock)); // the server restarted after someone won, or they came back to a finished round
         const here = flock.place; mark(flock, me, targets.known(here)); Promise.all([targets.landmarks(flock.place), Promise.race([scores.ready, new Promise(r => setTimeout(r, 3000))])]).then(([l]) => { if (!me.flying || flock.place !== here) return; mark(flock, me, l); });
         cast(flock, { t: 'bird', id: me.id, n: me.n, bird: me.bird, muted: me.muted, total: scores.total(flock.name, me.pid) }, me);
@@ -394,7 +409,7 @@ wss.on('connection', (ws, req) => {
       }
       case 's': { // [time, x,y,z, yaw,pitch,roll, speed, flap, tuck]
         if (!me.flying || !Array.isArray(m.s) || m.s.length !== 10 || !m.s.every(Number.isFinite)) return;
-        me.was = me.last; me.last = m.s; flock.dirty.set(me.id, m.s); return;
+        me.was = me.last; me.last = m.s; flock.dirty.set(me.id, m.s); above(flock, me); return;
       }
       case 'at': return send(me, { t: 'at', at: [...flock.clients.values()].filter(c => c.flying && c.last).map(c => ({ id: c.id, x: c.last[1], z: c.last[3] })) }); // where to load the map before joining
       case 'near': if (me.flying && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.abs(toEarth(flock.place, m.x, m.z).lat) < 85 && Date.now() - (me.asked || 0) > 1500) { me.asked = Date.now(); near(flock, me, m.x, m.z).catch(() => {}); } return;
@@ -418,7 +433,7 @@ wss.on('connection', (ws, req) => {
       case 'boost': { if (m.dive) { const now = Date.now(); if (me.flying && Number(m.dive) > 0 && now - (me.doveAt || 0) > 1000) { me.doveAt = now; cast(flock, { t: 'boost', id: me.id, coast: Math.min(7, Number(m.dive)) }, me); } return; } const side = /^roll/.test(me.trick?.k); if (me.flying && (side || me.trick?.k === 'frontflip') && Date.now() - me.trick.t < 4000) cast(flock, { t: 'boost', id: me.id, side: side || undefined, coast: !side && m.coast ? 10 : undefined }, me); return; } // the golden trail of a burst of speed
       case 'trick': { const k = slug(m.k); if (!me.flying || !TRICK_BONUS[k]) return; const now = Date.now();
         me.run = me.trick && now - me.trick.t < (TRICK_BONUS[me.trick.k].time + 1.3) * 1000 ? me.run + 1 : 0; me.trick = { k, t: now }; battles.trick(me); cast(flock, { t: 'trick', id: me.id, k }, me); allies.signal(flock, me, k); return; }
-      case 'poop': return drop(flock, me, m).catch(e => console.warn('drop', e.message));
+      case 'poop': return typeof m.planet === 'string' ? toss(flock, me, m) : drop(flock, me, m).catch(e => console.warn('drop', e.message));
       case 'grab': return battles.grab(flock, me, m.id);
       case 'fling': return fling(flock, me, m).catch(e => console.warn('fling', e.message));
       case 'away': me.away = !!m.on; me.hidden = m.hidden ? me.hidden || Date.now() : 0; return battles.gone(flock, me, me.away);

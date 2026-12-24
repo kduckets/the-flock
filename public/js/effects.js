@@ -103,7 +103,7 @@ export class Post {
   }
   render(scene, cam) {
     this.rp.scene = scene; this.rp.camera = cam; const s = this.v.copy(AIR.uSun.value).multiplyScalar(1000).add(cam.position), front = this.v.clone().sub(cam.position).normalize().dot(cam.getWorldDirection(new THREE.Vector3())); s.project(cam);
-    const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(this.rays.enabled ? 0.5 : 0);
+    const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) * (1 - AIR.uSpace.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(this.rays.enabled ? 0.5 : 0);
     this.comp.render();
   }
 }

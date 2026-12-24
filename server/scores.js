@@ -43,6 +43,8 @@ export class Scores {
     const keys = Object.keys(c); if (keys.length > CLAIMS) delete c[keys.find(k => k.startsWith('g:')) || keys.find(k => !/^Q\d+$/.test(k)) || keys[0]]; // forget plain ground first, landmarks last
     return null;
   }
+  /** Who got to each planet first. */
+  planets(flock) { return Object.fromEntries(Object.entries(this.flocks[flock]?.claims || {}).filter(([k]) => k.startsWith('planet:')).map(([k, c]) => [k.slice(7), c.name])); }
   /** A hat left on a claimed spot: { x, z, hat, color, mark }. */
   hat(flock, h) { const f = this.#flock(flock), l = f.hats ||= []; l.push(h); if (l.length > HATS) l.splice(Math.max(0, l.findIndex(o => !o.mark)), 1); return h; }
   hats(flock) { return this.flocks[flock]?.hats || []; }

@@ -38,13 +38,13 @@ export const AIR = {
   uLight: { value: new THREE.Vector3(0, 1, 0) },                   // sun or moon, whichever lights the scene
   uSunCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
-  uNight: { value: 0 }, uFog: { value: 1.3e-4 }, uTime: { value: 0 }, uAurora: { value: 0 },
+  uNight: { value: 0 }, uFog: { value: 1.3e-4 }, uTime: { value: 0 }, uAurora: { value: 0 }, uSpace: { value: 0 },
   uNoise: { value: noiseTexture() },
 };
 
 export const AIR_GLSL = /* glsl */`
   uniform vec3 uSun, uLight, uSunCol, uAmb, uZen, uHor, uGlow;
-  uniform float uNight, uFog, uTime, uAurora; uniform sampler2D uNoise;
+  uniform float uNight, uFog, uTime, uAurora, uSpace; uniform sampler2D uNoise;
   vec3 skyCol(vec3 d) {
     float h = max(d.y, 0.0), mu = max(dot(d, uSun), 0.0);
     vec2 sh = normalize(uSun.xz + 1e-5), dh = d.xz / max(length(d.xz), 1e-4);
@@ -53,7 +53,7 @@ export const AIR_GLSL = /* glsl */`
     vec3 col = mix(hor, uZen, 1.0 - exp(-h * 3.6));
     float band = exp(-h * 5.0);
     col += uGlow * (pow(mu, 5.0) * 0.32 * mix(0.35, 1.0, band) + pow(mu, 48.0) * 0.55) * (1.0 - uNight * 0.85);
-    return col;
+    return mix(col, vec3(.0012, .0016, .004), uSpace);
   }
   vec3 haze(vec3 col, vec3 rel) {
     float d = length(rel); vec3 v = rel / max(d, 1e-4);
@@ -95,18 +95,20 @@ export function makeSky() {
       varying vec3 vD; ${AIR_GLSL}
       float h31(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
       void main() {
-        vec3 d = normalize(vD), col = skyCol(d); float up = smoothstep(-0.01, 0.12, d.y);
-        if (uNight > 0.01) {
+        vec3 d = normalize(vD), col = skyCol(d); float up = max(smoothstep(-0.01, 0.12, d.y), uSpace), dark = max(uNight, uSpace), air = 1.0 - uSpace;
+        if (dark > 0.01) {
           vec3 q = d * 190.0, id = floor(q), f = fract(q) - 0.5; float r = h31(id);
           float tw = 0.7 + 0.3 * sin(uTime * (1.0 + r * 3.0) + r * 90.0);
-          float s = smoothstep(0.24, 0.0, length(f)) * smoothstep(0.984, 1.0, r) * tw;
+          float s = smoothstep(0.24, 0.0, length(f)) * smoothstep(0.984 - 0.008 * uSpace, 1.0, r) * mix(tw, 1.0, uSpace);
           float band = pow(max(1.0 - abs(dot(d, normalize(vec3(.5, .35, -.7)))) * 2.4, 0.0), 2.0);
           float dust = texture2D(uNoise, d.xz * 1.6 + d.y).r;
-          col += uNight * up * (s * 2.4 * vec3(.9, .95, 1.1) + band * dust * dust * vec3(.10, .12, .2));
+          if (uSpace > 0.0) { vec3 ax = normalize(vec3(.5, .35, -.7)), ay = normalize(cross(ax, vec3(0., 1., 0.))), az = cross(ax, ay); vec2 g = vec2(atan(dot(d, ay), dot(d, az)) / 6.2831853 * 3., dot(d, ax) * .9); // wrapped round the band, so it never smears
+            dust = mix(dust, texture2D(uNoise, g).r * .45 + texture2D(uNoise, g * 3. + .4).g * .4 + texture2D(uNoise, g * 7.).b * .15, uSpace); }
+          col += dark * up * (s * 2.4 * mix(vec3(.9, .95, 1.1), vec3(1.2, 1., .85), step(.6, fract(r * 977.)) * uSpace) + band * dust * dust * vec3(.10, .12, .2) * (1.0 + 1.2 * uSpace));
           vec3 md = normalize(vec3(-uSun.x, 0.62, -uSun.z)); float mm = dot(d, md);
           float disc = smoothstep(0.99955, 0.99968, mm);
           float mar = texture2D(uNoise, (d.xy - md.xy) * 9.0).r;
-          col += uNight * (disc * (0.9 + mar * 0.8) * vec3(1.9, 1.95, 2.1) + pow(max(mm, 0.0), 350.0) * vec3(.22, .28, .42));
+          col += uNight * air * (disc * (0.9 + mar * 0.8) * vec3(1.9, 1.95, 2.1) + pow(max(mm, 0.0), 350.0) * vec3(.22, .28, .42));
         }
         if (uAurora > 0.01 && d.y > 0.02) {
           vec3 a = vec3(0.0);
@@ -117,7 +119,7 @@ export function makeSky() {
             float ray = exp(-abs(n - 0.5) * 34.0) * (0.55 + 0.9 * texture2D(uNoise, p * 3.1 + uTime * .003).b);
             a += ray * mix(vec3(.12, 1.0, .5), vec3(.55, .2, .95), float(i) / 9.0) * (1.0 - float(i) * 0.075);
           }
-          col += a * 0.2 * uAurora * smoothstep(0.02, 0.25, d.y);
+          col += a * 0.2 * air * uAurora * smoothstep(0.02, 0.25, d.y);
         }
         // high thin cloud
         if (d.y > 0.0) {
@@ -125,10 +127,10 @@ export function makeSky() {
           float cir = texture2D(uNoise, p * vec2(.11, .34) + w * .35 + uTime * .0009).g;
           float m = smoothstep(0.5, 0.95, cir * 0.55 + w * 0.6) * smoothstep(0.02, 0.3, d.y);
           float mu = max(dot(d, uLight), 0.0);
-          col = mix(col, uHor * 0.55 + uSunCol * (0.16 + 0.5 * pow(mu, 8.0)) + uGlow * .12, m * 0.34 * (1.0 - uNight * .7));
+          col = mix(col, uHor * 0.55 + uSunCol * (0.16 + 0.5 * pow(mu, 8.0)) + uGlow * .12, m * 0.34 * air * (1.0 - uNight * .7));
         }
         float mu = dot(d, uSun);
-        col += uSunCol * smoothstep(0.99972, 0.99990, mu) * 14.0 * smoothstep(-0.02, 0.0, d.y) * (1.0 - uNight);
+        col += uSunCol * smoothstep(0.99972, 0.99990, mu) * 14.0 * smoothstep(-0.02, 0.0, d.y) * (1.0 - uNight) * air;
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
