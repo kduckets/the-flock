@@ -120,3 +120,7 @@ The picture shown when the link is shared is `public/share.jpg`. Apps need its f
 Microphones go through a gentle noise filter, `public/js/micfilter.js`: it removes rumble and turns down the background between words. If it cannot run, the plain microphone is used.
 
 Climb and keep climbing (about a minute) to reach space, where the Sun, the Moon and every planet can be visited and claimed. F or the To Earth button flies you home. When all your friends are up there, the same button on the ground flies you to them. Planets live in `public/js/planetlist.js` (places, sizes, points) and `public/js/space.js` (looks). Satellites, aliens, meteor showers and hidden things are in `public/js/spacelist.js` (what, where, points) and `public/js/adrift.js` (looks); past the solar system are Proxima Centauri, a nebula and a black hole.
+
+## Bandwidth
+
+Browsers fetch terrain, photos and buildings straight from their publishers (`public/js/sources.js`), and the server only steps in when one cannot be reached, or on localhost. Code is sent compressed. A first visit costs the server about 1 MB.

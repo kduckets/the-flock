@@ -1,5 +1,9 @@
 // Fetches one tile of buildings and turns it into two meshes (tall, and everything else) plus a grid of roof heights.
 import earcut from '/vendor/three/src/extras/lib/earcut.js';
+import { VectorTile } from '/vendor/vector-tile/index.js';
+import { PbfReader } from '/vendor/pbf/index.js';
+import { boil } from './boil.js';
+import { either } from './sources.js';
 export const GRID = 256;
 const STONE = [[196, 182, 156], [178, 172, 160], [150, 156, 162], [116, 138, 156], [206, 198, 180], [134, 120, 104]];
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
@@ -36,8 +40,14 @@ function build(d, { size, V, ground, G, mpu, tallFrom, style }) {
   return { tall: tall.done(), low: low.done(), roof, top };
 }
 
+let source; const planet = () => source ||= fetch('https://tiles.openfreemap.org/planet').then(r => { if (!r.ok) throw new Error('map ' + r.status); return r.json(); }).then(j => j.tiles[0]).catch(e => { source = null; throw e; });
+async function direct({ x, y }, signal) {
+  const r = await fetch((await planet()).replace('{z}', 14).replace('{x}', x).replace('{y}', y), { signal }); if (r.status === 404 || r.status === 204) return new Int16Array(0); if (!r.ok) throw new Error('map ' + r.status);
+  const b = new Uint8Array(await r.arrayBuffer()); return b.length ? boil(new VectorTile(new PbfReader(b)), x, y) : new Int16Array(0);
+}
+const backup = async m => { const r = await fetch(m.url); if (!r.ok) throw new Error('buildings ' + r.status); return new Int16Array(await r.arrayBuffer()); };
 onmessage = async ({ data: m }) => {
   try {
-    const r = await fetch(m.url); if (!r.ok) throw new Error('buildings ' + r.status); const out = build(new Int16Array(await r.arrayBuffer()), m), move = [out.roof.buffer]; for (const k of ['tall', 'low']) if (out[k]) for (const a of Object.values(out[k])) move.push(a.buffer); postMessage({ key: m.key, out }, move);
+    const out = build(await either('city', s => direct(m, s), () => backup(m)), m), move = [out.roof.buffer]; for (const k of ['tall', 'low']) if (out[k]) for (const a of Object.values(out[k])) move.push(a.buffer); postMessage({ key: m.key, out }, move);
   } catch (e) { postMessage({ key: m.key, err: e.message }); }
 };

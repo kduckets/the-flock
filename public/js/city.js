@@ -53,7 +53,7 @@ export class City {
   #ask(t) {
     if (!this.worker) { this.worker = new Worker(new URL('./cityworker.js', import.meta.url), { type: 'module' }); this.worker.onmessage = ({ data }) => this.#got(data); this.worker.onerror = e => { console.warn('buildings', e.message); this.broken = true; }; }
     const ground = new Float32Array(G * G), o = this.world.off; for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) ground[j * G + i] = this.world.ground(t.x - o.x + i / (G - 1) * this.size, t.z - o.z + j / (G - 1) * this.size);
-    t.busy = true; this.worker.postMessage({ key: t.key, url: `/tiles/city/${((t.i % N) + N) % N}/${t.j}?v=${CITY_VERSION}`, style: styleAt(t.lat, t.lon), size: this.size, V: this.V, mpu: this.mpu, tallFrom: TALL, ground, G });
+    t.busy = true; this.worker.postMessage({ key: t.key, x: ((t.i % N) + N) % N, y: t.j, url: `/tiles/city/${((t.i % N) + N) % N}/${t.j}?v=${CITY_VERSION}`, style: styleAt(t.lat, t.lon), size: this.size, V: this.V, mpu: this.mpu, tallFrom: TALL, ground, G });
   }
   #got({ key, out, err }) {
     const t = this.tiles.get(key); this.busy--; if (!t) return; t.busy = false; if (err) { t.retry = performance.now() + 5000 * (t.fails = (t.fails || 0) + 1); return; } t.roof = out.roof; t.done = true; if (t.roof) { let n = 0; for (const h of t.roof) if (h > -1e8) n++; t.built = n / t.roof.length; }

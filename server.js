@@ -3,6 +3,8 @@ import http from 'node:http';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import { brotliCompress, gzip, constants } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
@@ -44,25 +46,39 @@ if (process.env.TURN_URL) {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const MOUNTS = [
+  ['/vendor/vector-tile/', path.join(ROOT, 'node_modules/@mapbox/vector-tile/')],
+  ['/vendor/point-geometry/', path.join(ROOT, 'node_modules/@mapbox/point-geometry/')],
+  ['/vendor/pbf/', path.join(ROOT, 'node_modules/pbf/')],
   ['/vendor/three/', path.join(ROOT, 'node_modules/three/')],
   ['/vendor/fonts/caprasimo/', path.join(ROOT, 'node_modules/@fontsource/caprasimo/files/')],
   ['/vendor/fonts/figtree/', path.join(ROOT, 'node_modules/@fontsource-variable/figtree/files/')],
   ['/', path.join(ROOT, 'public/')],
 ];
 
-async function serveStatic(pathname, res) {
+/** Files as they are sent: text compressed once and kept, with a tag so a browser that has it already is told so instead. */
+const packed = new Map(), squeeze = promisify(brotliCompress), zip = promisify(gzip);
+async function pack(file) {
+  const { mtimeMs, size } = await fs.stat(file), old = packed.get(file); if (old?.mtimeMs === mtimeMs && old.size === size) return old.job;
+  const job = (async () => {
+    let body = await fs.readFile(file); if (file.includes('vector-tile')) body = Buffer.from(body.toString().replace("'@mapbox/point-geometry'", "'/vendor/point-geometry/index.js'")); // workers cannot use the import map
+    const text = /\.(js|css|html|svg)$/.test(file) && body.length > 500, tag = crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16);
+    return { body, tag, ...(text && { br: await squeeze(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }), gzip: await zip(body) }) };
+  })(); packed.set(file, { mtimeMs, size, job }); job.catch(() => packed.delete(file)); return job;
+}
+async function serveStatic(pathname, res, asks = {}) {
   if (pathname === '/') pathname = '/index.html';
   const [prefix, dir] = MOUNTS.find(([p]) => pathname.startsWith(p));
   const file = path.join(dir, pathname.slice(prefix.length));
   if (!file.startsWith(dir)) return end(res, 403, 'Forbidden');
   try {
-    const body = await fs.readFile(file);
-    res.writeHead(200, {
+    const p = await pack(file), takes = String(asks['accept-encoding'] || ''), how = p.br && /\bbr\b/.test(takes) ? 'br' : p.gzip && /\bgzip\b/.test(takes) ? 'gzip' : null, tag = `"${p.tag}${how ? '-' + how : ''}"`, has = String(asks['if-none-match'] || '').includes(p.tag);
+    res.writeHead(has ? 304 : 200, {
+      ETag: tag, Vary: 'Accept-Encoding', ...(how && !has && { 'Content-Encoding': how }),
       'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': prefix === '/' ? 'no-cache' : 'public, max-age=86400',
+      'Cache-Control': prefix === '/' ? 'no-cache' : 'public, max-age=604800',
       'X-Content-Type-Options': 'nosniff',
     });
-    res.end(body);
+    res.end(has ? undefined : how ? p[how] : p.body);
   } catch { end(res, 404, 'Not found'); }
 }
 const end = (res, code, text) => { res.writeHead(code, { 'Content-Type': 'text/plain' }); res.end(text); };
@@ -125,7 +141,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/healthz') return end(res, 200, 'ok');
   const m = /^\/tiles\/(height|photo)\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})$/.exec(pathname);
   const c = /^\/tiles\/city\/(\d{1,5})\/(\d{1,5})$/.exec(pathname);
-  (c ? serveCity(+c[1], +c[2], res) : m ? serveTile(m, res) : serveStatic(pathname, res)).catch(() => res.headersSent || end(res, 500, 'Error'));
+  (c ? serveCity(+c[1], +c[2], res) : m ? serveTile(m, res) : serveStatic(pathname, res, req.headers)).catch(() => res.headersSent || end(res, 500, 'Error'));
 });
 
 /* --------------------------------------------------------------- flocks */

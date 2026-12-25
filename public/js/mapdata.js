@@ -1,11 +1,11 @@
 // Turns real elevation and satellite tiles into heights and surface types. Runs in a worker so flying never stutters.
 import { INNER } from './geo.js';
+import { tile } from './sources.js';
 
 export const OUTER = INNER * 4, N0 = 2048, N1 = 1024;
 
-async function fetchBitmap(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url);
-  return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+async function fetchBitmap(kind, z, x, y) {
+  return createImageBitmap(await tile(kind, z, x, y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
 
 /** Draw every tile covering a square of `span` tiles centred on (mx,my) into a size×size canvas. */
@@ -25,7 +25,7 @@ export async function mosaic(kind, z, mx, my, span, size, onTile) {
     for (let j; (j = jobs.pop());) {
       const [tx, ty] = j;
       try {
-        const bmp = await fetchBitmap(`/tiles/${kind}/${z}/${((tx % n) + n) % n}/${ty}`);
+        const bmp = await fetchBitmap(kind, z, ((tx % n) + n) % n, ty);
         g.imageSmoothingEnabled = px !== 256;
         g.drawImage(bmp, tx * px - ox, ty * px - oy, px, px); bmp.close();
       } catch { failed++; }
