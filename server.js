@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
+import { Diary } from './server/diary.js';
 import { HAZARDS, FIRST, GAP, DOWN, VEER, veerTo } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts, drawKinds } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
@@ -277,6 +278,8 @@ function reached(flock, me, total) {
 function stop(flock, won) {
   flock.over = { ...won, picker: won.pid, since: Date.now() + 2600, tried: [won.pid] }; flock.battles = []; flock.beasts = []; for (const k of ['scout', 'hazard', 'hazardAt', 'sight', 'beastAt', 'menu', 'snack', 'snackAt']) flock[k] = null;
 }
+const diary = new Diary({ round: f => scores.round(f.name), points: (f, c) => scores.total(f.name, c.pid), miles: (f, c) => milesOf(f, c.pid), awake: c => !asleep(c) });
+setInterval(() => { for (const f of flocks.values()) diary.tick(f); }, 2000);
 const byPid = (flock, pid) => [...flock.clients.values()].find(c => c.flying && c.pid === pid);
 const PATIENCE = (Number(process.env.PICK_SECONDS) || 60) * 1000; // how long anyone has to pick a place: after a win the next bird on the board gets a turn, at the start of a game it goes somewhere at random
 const over = f => { const o = f.over, p = byPid(f, o.picker); return { t: 'won', id: byPid(f, o.pid)?.id ?? null, name: o.name, bird: o.bird, total: o.total, goal, rows: o.rows, picker: p?.id ?? null, pickerName: p?.bird.name ?? null, left: Math.max(0, o.since + PATIENCE - Date.now()) / 1000 }; };
@@ -463,6 +466,7 @@ wss.on('connection', (ws, req) => {
     }
   });
   ws.on('close', () => {
+    diary.leave(flock, me);
     battles.gone(flock, me, true); flock.clients.delete(me.id); flock.dirty.delete(me.id);
     flock.hover?.delete(me.id); if (inside(flock, me)) cast(flock, { t: 'gone', id: me.id });
     if (!flock.clients.size) flocks.delete(flock.name); else pushLobby(flock);
@@ -484,6 +488,6 @@ setInterval(() => {
   }
 }, 15000);
 
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await Promise.race([scores.save(), new Promise(r => setTimeout(r, 4000))]); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { diary.close(); await Promise.race([scores.save(), new Promise(r => setTimeout(r, 4000))]); process.exit(0); });
 
 server.listen(PORT, () => console.log(`The Flock is flying at http://localhost:${PORT}`));

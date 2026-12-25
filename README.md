@@ -124,3 +124,7 @@ Climb and keep climbing (about a minute) to reach space, where the Sun, the Moon
 ## Bandwidth
 
 Browsers fetch terrain, photos and buildings straight from their publishers (`public/js/sources.js`), and the server only steps in when one cannot be reached, or on localhost. Code is sent compressed. A first visit costs the server about 1 MB.
+
+## Who played
+
+The server writes a `PLAYED` line to its own log when someone leaves, and every five minutes while they fly: name, seconds, points and miles since the last line (`server/diary.js`).
