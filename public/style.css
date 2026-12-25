@@ -56,7 +56,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend, .field span { font-wei
 #homeArrow { left: 0; top: 0; display: none; pointer-events: none; } #homeArrow svg { width: 34px; height: 34px; margin: -17px; display: block; fill: var(--sun); filter: drop-shadow(0 2px 5px rgb(10 30 60 / .6)); } #homeArrow span { position: absolute; top: 24px; left: 0; translate: -50% 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 #tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; display: none; } [data-stage=fly] #tags { display: block; } .tag { position: absolute; left: 0; top: 0; color: #fff; font-weight: 700; font-size: 15px; text-shadow: var(--shade); white-space: nowrap; } .tag span { display: block; translate: -50% -100%; padding-bottom: 6px; } .tag.talk span { color: var(--sun); }
-.touch { display: none; right: 20px; bottom: 138px; gap: 12px; } .touch button { width: 84px; height: 84px; border-radius: 50%; background: rgb(14 38 66 / .55); color: #fff; font-weight: 750; touch-action: none; } .touch button:active { background: rgb(255 255 255 / .35); } #tSlow { position: absolute; left: 0; bottom: calc(100% + 12px); }
+.touch { display: none; right: 20px; bottom: 138px; gap: 12px; } .touch button { width: 84px; height: 84px; border-radius: 50%; background: rgb(14 38 66 / .55); color: #fff; font-weight: 750; touch-action: none; } .touch button:active { background: rgb(255 255 255 / .35); }
 @media (pointer: coarse) { .touch { display: flex; } #help { display: none; }  }
 @media (max-width: 760px) {
   .panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; translate: none; max-height: 58dvh; } #plate { bottom: auto; top: 112px; } #plate em { font-size: 15px; } .brand p { display: none; }
@@ -178,7 +178,7 @@ body:not(.caged) #hud:has(#radar.show) #help { opacity: 0; }
 #hud:has(#radar.show) #credit { bottom: 258px; }
 @media (max-width: 1180px) { #radar { bottom: 116px; width: 210px; height: 210px; } #hud:has(#radar.show) #credit { bottom: 12px; } }
 @media (max-width: 1020px) { #hud:has(#radar.show) #credit { bottom: 326px; } }
-@media (pointer: coarse) and (min-width: 761px) { #radar { bottom: 326px; width: 190px; height: 190px; } #hud:has(#radar.show) #credit { bottom: 8px; } } /* above the touch buttons */
+@media (pointer: coarse) and (min-width: 761px) { #radar { bottom: 236px; width: 190px; height: 190px; } #hud:has(#radar.show) #credit { bottom: 8px; } } /* above the touch buttons */
 @media (max-width: 760px) { #radar { right: 14px; top: var(--rt, 150px); bottom: auto; width: 146px; height: 146px; } #hud:has(#radar.show) #credit { bottom: 98px; } #hud:has(#radar.show) #toast { top: 312px; } }
 @media (max-height: 500px) { #radar { left: 12px; right: auto; top: 108px; bottom: auto; width: min(130px, calc(100vh - 212px)); height: min(130px, calc(100vh - 212px)); } #hud:has(#radar.show) #compass { left: 14px; bottom: 14px; width: 74px; height: 76px; } #hud:has(#radar.show) #credit { right: auto; left: 92px; bottom: 8px; } #hud:has(#radar.show) #toast { top: 66px; } } /* a phone on its side has buttons all down the right */
 #hud:has(#radar.show) :is(#alarm, #warning, #splat, #toast) { z-index: 2; } /* messages read over the radar */

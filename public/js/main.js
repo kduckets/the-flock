@@ -379,7 +379,7 @@ function moveRemote(b, dt) {
 
 /* ------------------------------------------------------------- controls */
 
-const keys = new Set(), stick = { on: false, x: 0, y: 0 }; let lastTap = {}, invert = (() => { try { return localStorage.flockInvert === '1'; } catch { return false; } })(), tFlap = false, tDive = false, tSlow = false;
+const keys = new Set(), stick = { on: false, x: 0, y: 0 }; let lastTap = {}, invert = (() => { try { return localStorage.flockInvert === '1'; } catch { return false; } })(), tapFlap = 0, tDive = false, tSlow = false;
 const flipUpDown = on => { invert = $('invert').checked = on; try { localStorage.flockInvert = on ? '1' : ''; } catch {} }; // remembered on this browser
 $('invert').checked = invert; $('invert').onchange = e => flipUpDown(e.target.checked);
 const typing = () => /INPUT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox';
@@ -422,14 +422,14 @@ canvas.addEventListener('pointercancel', e => { downs.delete(e.pointerId); tappe
 canvas.addEventListener('pointerup', e => {
   const d = downs.get(e.pointerId), now = performance.now(); downs.delete(e.pointerId); if (!d || !(lounge && !game) && (!game || picking || game.over || document.body.dataset.stage !== 'fly')) return;
   if (now - d.t > 260 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 16) { tapped = null; return; } // a hold or a drag
-  if (tapped && now - tapped.t < 340 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 80) { tapped = null; if (!game) return lounge.doTrick('frontflip'); const f = game.flyer; if (f.mode === 'fly') { f.auto = f.homing = false; f.idle = 0; f.doTrick('frontflip'); } } else tapped = { x: e.clientX, y: e.clientY, t: now };
+  tapFlap = now + 700; if (tapped && now - tapped.t < 340 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 80) { tapped = null; if (!game) return lounge.doTrick('frontflip'); const f = game.flyer; if (f.mode === 'fly') { f.auto = f.homing = false; f.idle = 0; f.doTrick('frontflip'); } } else tapped = { x: e.clientX, y: e.clientY, t: now };
 });
 canvas.addEventListener('wheel', e => { if (document.body.dataset.stage === 'choose') return globe.zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -300, 300) * (e.ctrlKey ? 0.01 : 0.0022)), e.clientX - W / 2, e.clientY - H / 2); if (game) game.cam.zoom = clamp(game.cam.zoom * Math.exp(e.deltaY * 0.001), 0.6, 3); }, { passive: true });
-for (const [id, set] of [['tFlap', v => tFlap = v], ['tDive', v => tDive = v], ['tSlow', v => tSlow = v]]) { $(id).onpointerdown = e => { e.target.setPointerCapture(e.pointerId); set(true); }; $(id).onpointerup = $(id).onpointercancel = () => set(false); }
+for (const [id, set] of [['tDive', v => tDive = v], ['tSlow', v => tSlow = v]]) { $(id).onpointerdown = e => { e.target.setPointerCapture(e.pointerId); set(true); }; $(id).onpointerup = $(id).onpointercancel = () => set(false); }
 const padHeld = {};
 function readInput() {
   if (game?.over) { game.flyer.auto = true; return { x: 0, y: 0 }; }
-  const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0, curve = v => Math.sign(v) * Math.pow(Math.abs(v), 1.3); let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), flap = !!k('KeyR') || tFlap, dive = !!k('ShiftLeft', 'ShiftRight') || tDive, slow = !!k('KeyX') || tSlow;
+  const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0, curve = v => Math.sign(v) * Math.pow(Math.abs(v), 1.3); let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), flap = !!k('KeyR') || performance.now() < tapFlap, dive = !!k('ShiftLeft', 'ShiftRight') || tDive, slow = !!k('KeyX') || tSlow;
   if (stick.on) { x ||= curve(stick.x); y ||= curve(stick.y); }
   for (const g of navigator.getGamepads?.() || []) if (g?.connected) { const d = v => Math.abs(v) < 0.14 ? 0 : v; x ||= d(g.axes[0]); y ||= -d(g.axes[1]); flap ||= g.buttons[0]?.pressed || g.buttons[7]?.pressed; dive ||= g.buttons[1]?.pressed; slow ||= g.buttons[6]?.pressed; [[4, 'rollL'], [5, 'rollR'], [3, 'backflip'], [2, 'frontflip'], [12, 'loop'], [13, 'corkscrew'], [14, 'helicopter'], [15, 'rodeo']].forEach(([i, k]) => { const p = g.buttons[i]?.pressed; if (p && !padHeld[i]) (game?.flyer || lounge).doTrick(k); padHeld[i] = p; }); }
   return { x, y: invert ? -y : y, flap, dive, slow };
