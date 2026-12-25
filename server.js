@@ -177,7 +177,7 @@ function mark(flock, me, l) { const c = scores.claims(flock.name); if (l.length)
 async function near(flock, me, x, z) {
   const place = flock.place; for (const s of targets.squares(x, z, 1500)) {
     const key = s.join(); if (me.seen.has(key)) continue; me.seen.add(key); mark(flock, me, targets.known(place, x, z)); // no need to wait for the rest
-    targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; mark(flock, me, l); });
+    targets.square(place, s).then(l => { if (!l.length || flock.place !== place) return; mark(flock, me, l); }).catch(e => console.warn('square', e.message));
   }
   const turn = me.whereN = (me.whereN || 0) + 1, away = Math.max(Math.abs(x), Math.abs(z)), pin = PLACES.find(p => p.name === place.name), home = !pin ? 0 : pin.town || pin.city ? 250 : 600; // a town's name only holds inside its borders; a scenic spot's reaches a little further where there is no town, and a hand-picked spot has none
   let where = place.name; if (away >= home) {
@@ -378,6 +378,7 @@ function passVoice(flock, me, raw) {
 }
 
 wss.on('connection', (ws, req) => {
+  ws.on('error', () => {}); // before anything else: a broken connection with nobody listening for it would stop the server
   const q = new URL(req.url, 'http://x').searchParams;
   const name = (slug(q.get('flock')) || 'main').toLowerCase();
   let flock = flocks.get(name);
@@ -389,7 +390,6 @@ wss.on('connection', (ws, req) => {
   pushLobby(flock);
 
   ws.on('pong', () => { me.alive = true; });
-  ws.on('error', () => {});
   ws.on('message', (raw, binary) => {
     if (--me.budget < 0) return; if (binary) return passVoice(flock, me, raw);
     let m; try { m = JSON.parse(raw); } catch { return; }
@@ -487,6 +487,12 @@ setInterval(() => {
     c.alive = false; c.ws.ping();
   }
 }, 15000);
+
+// One player's bad luck must not end everyone's flight: note an unexpected error, in full, and carry on. The same one is noted once a minute at most.
+const noted = new Map();
+const oops = e => { const s = String(e?.stack || e), last = noted.get(s) || 0; if (Date.now() - last < 60000) return; if (noted.size > 200) noted.clear(); noted.set(s, Date.now()); console.error('UNEXPECTED', s); };
+process.on('uncaughtException', e => { oops(e); if (!server.listening) process.exit(1); }); // it never got going, so let the host try again
+process.on('unhandledRejection', oops);
 
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { diary.close(); await Promise.race([scores.save(), new Promise(r => setTimeout(r, 4000))]); process.exit(0); });
 
