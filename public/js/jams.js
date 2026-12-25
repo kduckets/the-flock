@@ -5,8 +5,8 @@ const R = Math.random, pick = a => a[R() * a.length | 0];
 // Patterns are one bar, a character a step. Drums: x hit, o softer. Bass: 0 root, 3 third, 5 fifth, 8 octave, 7 seventh, a step into the next chord. comp: [sound, pattern, loudness, length in steps].
 // lead: sound, scale, loudness, notes as [steps...] lines it likes, how often it rests, lowest note.
 export const STYLES = {
-  // Swaggering hard rock, with a riff doubled by the bass
-  aerosmith: { bpm: 104, key: 82.41, swing: 0.12, bars: [[0, '5'], [0, '5'], [3, '5'], [5, '5']], drums: { k: 'x..x..x.x.x.....', s: '....x.......x..o', h: 'x.x.x.x.x.x.x.x.' }, bass: { p: '0.00..3.5.0.7.0.', v: 0.15 }, comp: [['power', 'x..x..x...x.....', 0.05, 2]], lead: { by: 'scream', in: 'blues', v: 0.05, lines: [[2, 1, 1, 4], [3, 1, 2, 2], [6, 2]], rest: 0.35, low: 24 } },
+  // Celtic punk at a gallop: bagpipes over their own drone, palm-muted guitars, and the crowd shouting along
+  dropkick: { bpm: 168, key: 98, bars: [[0, 'M'], [0, 'M'], [5, 'M'], [7, 'M'], [0, 'M'], [9, 'm'], [5, 'M'], [7, 'M']], drums: { k: 'x.......x.x.....', s: '....x.......x..o', h: 'x.x.x.x.x.x.x.x.' }, bass: { p: '0.0.0.0.0.0.5.a.', v: 0.15 }, comp: [['mute', 'x.x.x.x.x.x.x.x.', 0.045, 1], ['drone', 'x...............', 0.016, 16], ['banjo', 'x.xxx.xxx.xxx.xx', 0.024, 1]], shout: 4, lead: { by: 'pipes', in: 'mix', v: 0.05, lines: [[2, 1, 1, 2, 2], [2, 2, 2, 2], [3, 1, 2, 2], [1, 1, 2, 4]], rest: 0.08, low: 24 } },
   // Restless city jazz for orchestra: three against two, brass and finger clicks
   bernstein: { bpm: 126, key: 110, bars: [[0, '7'], [6, '7'], [5, 'm7'], [10, '9'], [3, 'M7'], [8, 'M7'], [2, 'm7'], [7, '7']], drums: { k: 'x.....x.........', c: '....x.......x...', r: 'x..xx.x.x..xx.x.' }, bass: { p: '0...5...8...5.a.', by: 'upright', v: 0.17 }, comp: [['brass', '..x..x....x..x..', 0.028, 1], ['strings', 'x...............', 0.02, 15]], lead: { by: 'violin', in: 'maj', chrom: 0.18, v: 0.05, lines: [[2, 2, 4], [3, 3, 2], [1, 1, 2, 4]], rest: 0.15, low: 19 } },
   // Six voices and nothing else: close gospel harmony, clicks and a sung bass
@@ -49,16 +49,18 @@ export const STYLES = {
 /** How each solo sound is made: wave, brightness, how fast it speaks, vibrato, slides, and for voices the two mouth shapes. */
 const VOICES = {
   scream: { type: 'sawtooth', drive: 1, low: 2600, vib: 26, slide: 0.05 }, fuzz: { type: 'square', drive: 1, low: 2100, vib: 34, slide: 0.07, wah: 1 }, bright: { type: 'triangle', low: 3600, vib: 8, slide: 0.02, pluck: 0.5, v: 1.7 }, violin: { type: 'sawtooth', low: 2600, vib: 18, slow: 0.05, slide: 0.05, hall: 0.5 }, trumpet: { type: 'sawtooth', low: 2300, vib: 12, slow: 0.02, slide: 0.03, hall: 0.3 }, sax: { type: 'sawtooth', low: 1500, vib: 20, slow: 0.03, slide: 0.07, hall: 0.35, v: 1.2 },
+  pipes: { type: 'sawtooth', low: 3200, high: 700, vib: 0, slide: 0.008, hall: 0.25, v: 1.1 },
   harmonica: { type: 'square', low: 1900, high: 500, vib: 16, slow: 0.04, slide: 0.05, hall: 0.3 }, flute: { type: 'triangle', low: 2600, vib: 14, slow: 0.05, slide: 0.03, hall: 0.4, v: 1.7 }, mono: { type: 'square', low: 1800, vib: 7, slide: 0.04, hall: 0.2 }, pan: { type: 'sine', low: 5000, vib: 0, slide: 0, pluck: 0.25, over: 1, hall: 0.3, v: 1.5 },
   ooh: { type: 'sawtooth', mouth: [[480, 900], [600, 1150]], vib: 24, slow: 0.05, slide: 0.08, hall: 0.4, v: 2.4 }, ahh: { type: 'sawtooth', mouth: [[720, 1250], [560, 1500]], vib: 20, slow: 0.04, slide: 0.06, hall: 0.4, v: 2.2 }, robot: { type: 'sawtooth', mouth: [[420, 1900], [760, 1100], [380, 900], [600, 1700]], vib: 0, slide: 0, hall: 0.15, v: 2.4 },
 };
 const COMP = {
   power: { type: 'sawtooth', drive: 1, low: 2400, oct: 0, hold: 0.95 }, mute: { type: 'sawtooth', drive: 1, low: 900, oct: 0, hold: 0.45 }, wah: { type: 'sawtooth', drive: 1, low: 1800, oct: 12, hold: 0.6, sweep: 1 }, clean: { type: 'triangle', low: 3000, oct: 12, fade: 1, strum: 0.012 }, strum: { type: 'sawtooth', low: 2600, oct: 12, fade: 0.35, strum: 0.014 }, nylon: { type: 'triangle', low: 2600, oct: 12, fade: 0.6, strum: 0.004, v: 1.4 }, oud: { type: 'sawtooth', low: 1500, oct: 12, fade: 0.28, one: 1, v: 1.7 },
   piano: { type: 'triangle', low: 3800, oct: 12, fade: 0.9, bite: 1, v: 1.2 }, roll: { type: 'triangle', low: 3400, oct: 24, fade: 0.6, one: 1, v: 1.7 }, organ: { type: 'square', low: 1400, oct: 12, hold: 1, slow: 0.05 }, brass: { type: 'sawtooth', low: 2300, oct: 12, hold: 0.9, slow: 0.025 }, strings: { type: 'sawtooth', low: 1700, oct: 12, hold: 1, slow: 0.25 }, pad: { type: 'sawtooth', low: 900, oct: 12, hold: 1, slow: 0.3 }, choir: { type: 'sawtooth', mouth: [640, 1150], oct: 12, hold: 1, slow: 0.06, v: 2.6 },
+  drone: { type: 'sawtooth', low: 1300, oct: 0, hold: 1, slow: 0.05, one: 0 }, banjo: { type: 'sawtooth', low: 3000, oct: 24, fade: 0.16, one: 1, v: 1.3 },
   bell: { type: 'sine', low: 6000, oct: 24, fade: 0.5, one: 1, v: 2 }, arp: { type: 'square', low: 1700, oct: 24, fade: 0.14, one: 1, v: 1.5 }, filter: { type: 'sawtooth', low: 700, oct: 12, hold: 0.8, open: 1 },
 };
 /** Loudness trims, measured so that every act plays at about the same level. */
-const TRIM = { aerosmith: 0.55, bernstein: 1.05, take6: 0.86, buffett: 0.77, estefan: 0.68, lumineers: 1.06, hendrix: 0.41, osmonds: 0.65, adams: 0.63, joel: 0.80, karolg: 0.49, jobim: 0.77, acdc: 0.53, ymo: 0.65, dead: 0.71, daftpunk: 0.67, ibrahim: 0.88, jassmi: 0.69, nasiba: 0.62, jjlin: 0.77 };
+const TRIM = { dropkick: 0.66, bernstein: 1.05, take6: 0.86, buffett: 0.77, estefan: 0.68, lumineers: 1.06, hendrix: 0.41, osmonds: 0.65, adams: 0.63, joel: 0.80, karolg: 0.49, jobim: 0.77, acdc: 0.53, ymo: 0.65, dead: 0.71, daftpunk: 0.67, ibrahim: 0.88, jassmi: 0.69, nasiba: 0.62, jjlin: 0.77 };
 const fold = (n, lo) => { while (n < lo) n += 12; while (n >= lo + 12) n -= 12; return n; };
 
 /** The band that is playing. Give it an audio context and somewhere to play; `bar(t)` writes one bar starting at time t and returns how long it lasts. */

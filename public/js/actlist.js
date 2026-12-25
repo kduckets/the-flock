@@ -1,7 +1,7 @@
 // The act each city is known for, on stage at its best-loved venue. Shared with the server. The performers are in acts.js and the music, all of it made up, is in jams.js.
 export const ACT_POINTS = 6000;
 export const ACTS = [
-  { id: 'aerosmith', who: 'Aerosmith', at: 'the Hatch Shell', type: 'right on the scarves', lat: 42.3573, lon: -71.0737, az: 95 },
+  { id: 'dropkick', who: 'Dropkick Murphys', at: 'the Hatch Shell', type: 'right down the bagpipes', lat: 42.3573, lon: -71.0737, az: 95 },
   { id: 'bernstein', who: 'Leonard Bernstein', at: 'the Rogers Center', type: 'the violins never missed a beat', lat: 42.66832, lon: -71.12202, az: 355 },
   { id: 'take6', who: 'Take 6', at: 'the Orion Amphitheater', type: 'and all six stayed in tune', lat: 34.73405, lon: -86.6684, az: 115 },
   { id: 'buffett', who: 'Jimmy Buffett', at: 'The Wharf', type: 'right in the blender', lat: 30.2936, lon: -87.6254, az: 75 },
