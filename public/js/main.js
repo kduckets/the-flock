@@ -16,7 +16,7 @@ import { predict, dropVelocity, Droppings, Landmarks } from './poop.js';
 import { ScoreBoard, why } from './scores.js';
 import { COOLDOWN, GRAVITY } from './scoring.js';
 import { groups, middle, leader, LINK } from './groups.js';
-import { metres, TILE, toEarth } from './geo.js';
+import { metres, TILE, toEarth, FEET, MPH, far } from './geo.js';
 import { City } from './city.js';
 import { Hazard } from './hazards.js';
 import { DOWN, LEAD } from './hazardlist.js';
@@ -482,7 +482,7 @@ function hud(t) {
   compass(game.flyer); battleHud(t); if (game.tally !== tally()) roster();
   const f = game.flyer, co = f.flock, w = $('warning'), v = new THREE.Vector3();
   const word = f.peak && !f.perch ? 'Land' : 'Slow'; if ($('tSlow').textContent !== word) $('tSlow').textContent = word;
-  $('stats').textContent = `${Math.round((f.cage ? f.vel.length() : f.speed) * 1.35)} km/h, ${Math.round(Math.max(0, f.pos.y) / world.k).toLocaleString()} m up`;
+  $('stats').textContent = `${Math.round((f.cage ? f.vel.length() : f.speed) * 1.35 * MPH)} mph, ${Math.round(Math.max(0, f.pos.y) / world.k * FEET).toLocaleString('en-US')} ft up`;
   $('home').classList.toggle('on', !!f.homing); const up = f.pos.y > AIRLESS; $('home').classList.toggle('dim', !game.birds.size && !up); const way = up ? 'To Earth' : f.pal && !f.flock?.to ? 'To friend' : 'To flock'; if (game.homeUp !== way) { game.homeUp = way; $('home').lastElementChild.textContent = way; } $('mic').style.setProperty('--v', voice.level); for (const [i, b] of game.meters || []) i.style.setProperty('--v', b ? b.level || 0 : voice.level);
   const away = f.mode === 'fly' && co.stray && !f.homing, back = f.mode === 'return', down = f.mode === 'down'; w.classList.toggle('show', away || back || down); w.classList.toggle('down', down);
   if (down) { w.children[0].textContent = f.landed ? `Back in the air in ${Math.ceil(f.downFor)}` : `Hit by ${game.by}!`; w.children[1].textContent = f.landed ? '' : 'Brace for landing'; w.children[2].style.display = f.landed ? '' : 'none'; w.querySelector('i').style.transform = `scaleX(${1 - f.downFor / DOWN})`; }
@@ -490,7 +490,7 @@ function hud(t) {
   if (back) { w.children[0].textContent = 'The wind has you'; w.children[1].textContent = game.birds.size ? 'Carrying you back to your friends' : 'Back up you go'; w.children[2].style.display = 'none'; }
   const arrow = $('homeArrow'); const foe = f.cage && f.home && (v.copy(f.home.pos).project(camera), v.z > 1 || Math.abs(v.x) > 0.97 || Math.abs(v.y) > 0.97); if (f.home && (foe || !f.cage && f.dist > (f.orbit ? f.orbit.r + 170 : 170)) && !back) {
     v.copy(f.home.pos).project(camera); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -y; } const off = behind || Math.abs(x) > 0.86 || Math.abs(y) > 0.78; let ang = 180; if (off) { const k = Math.max(Math.abs(x) / 0.86, Math.abs(y) / 0.72); x /= k; y /= k; ang = Math.atan2(x * W, y * H) * 180 / Math.PI; } else y += 0.07;
-    arrow.style.display = 'block'; arrow.style.transform = `translate(${(x * 0.5 + 0.5) * W}px, ${(0.5 - y * 0.5) * H}px)`; arrow.firstElementChild.style.transform = `rotate(${ang}deg)`; arrow.lastElementChild.textContent = `${co.label}, ${f.dist < 10000 ? Math.round(f.dist) + ' m' : (f.dist / 1000).toFixed(0) + ' km'}`;
+    arrow.style.display = 'block'; arrow.style.transform = `translate(${(x * 0.5 + 0.5) * W}px, ${(0.5 - y * 0.5) * H}px)`; arrow.firstElementChild.style.transform = `rotate(${ang}deg)`; arrow.lastElementChild.textContent = `${co.label}, ${far(f.dist)}`;
   } else arrow.style.display = 'none';
   const own = game.tag ||= (() => { const e = document.createElement('div'); e.className = 'tag'; e.append(document.createElement('span')); $('tags').append(e); return e; })(); if (f.cage) own.firstChild.textContent = look.name || 'You'; // your own name shows too, in your team's colours
   for (const b of [...game.birds.values(), { id: net.id, el: own, root: game.me.root, sp: game.me.sp, own: true, level: voice.level }]) { const s = game.arena.side(b.id), k = b.el.classList; k.toggle('red', s?.team === 0); k.toggle('blue', s?.team === 1); k.toggle('out', !!s?.out); k.toggle('bond', !f.cage && !b.own && game.links.mate(net.id) === b.id); k.toggle('traitor', game.links.traitors.has(b.id)); if (b.own && !f.cage) { b.el.style.display = 'none'; continue; } v.copy(b.root.position); v.y += 1.1 * b.sp.size * (b.grown || 1); const d = v.distanceTo(camera.position); v.project(camera); const show = b.root.visible && v.z < 1 && d < 1500; b.el.style.display = show ? '' : 'none'; if (show) { b.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * W}px, ${(0.5 - v.y * 0.5) * H}px) scale(${clamp(22 / d, 0.72, 1.1)})`; b.el.classList.toggle('talk', b.level > 0.12); } }
@@ -658,7 +658,7 @@ function obstacles(t, dt) {
     if (!h.done && T > 2.5 && f.mode === 'fly') { h.done = true; if (h.near < 6) { toast('That was close!', 2200); sound.chime([784, 1046], 0.08); } } if ((!h.done || T < 1) && !f.cage) warn = h; if (!on) h.dispose(); return on;
   });
   const el = $('danger'), p = warn && f.mode === 'fly' && warn.group.visible && warn.nearest(f.pos); el.style.display = p ? 'block' : 'none';
-  if (p) { const v = p.clone().project(camera), behind = v.z > 1; let x = behind ? -v.x : v.x, y = behind ? -v.y : v.y; const off = behind || Math.abs(x) > 0.88 || y > 0.8 || y < -0.62; if (off) { const k = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.62); x /= k; y /= k; } el.classList.toggle('off', off); el.style.transform = `translate(${(x * 0.5 + 0.5) * W}px, ${(0.5 - y * 0.5) * H}px)`; el.firstElementChild.style.transform = `rotate(${Math.atan2(x * W, y * H) * 180 / Math.PI}deg)`; el.lastElementChild.textContent = `${Math.round(p.distanceTo(f.pos))} m`; }
+  if (p) { const v = p.clone().project(camera), behind = v.z > 1; let x = behind ? -v.x : v.x, y = behind ? -v.y : v.y; const off = behind || Math.abs(x) > 0.88 || y > 0.8 || y < -0.62; if (off) { const k = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.62); x /= k; y /= k; } el.classList.toggle('off', off); el.style.transform = `translate(${(x * 0.5 + 0.5) * W}px, ${(0.5 - y * 0.5) * H}px)`; el.firstElementChild.style.transform = `rotate(${Math.atan2(x * W, y * H) * 180 / Math.PI}deg)`; el.lastElementChild.textContent = far(p.distanceTo(f.pos)); }
 }
 const crumbs = p => { game.specks.add(p, new THREE.Vector3(0, 4, 0), 4, 0.18, 1.2, 14, 6); };
 function ate(m) {

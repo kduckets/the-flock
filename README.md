@@ -60,7 +60,7 @@ Drop one poop every 5 seconds. The server works out what is really at that spot 
 - **Flock Cam:** big or funny hits, creatures, crashes, sandwiches and good runs of tricks are replayed for everyone from another angle. What earns a replay is set in `public/js/replay.js`, and the people and things behind the lucky hits are in `public/js/moments.js`.
 - **Winning:** the first player to 10,000 points wins. The game stops, everyone sees the winner and the final scores, and the winner picks where the next round is (or carries on from where they are). If they leave or take more than 60 seconds, the runner-up picks, and so on down the board and round again until someone does. The target is `GOAL` in `public/js/scoring.js`.
 - **The crown:** whoever has the most points wears a crown, over any hat, until someone pulls ahead.
-- **Aim:** drops must land close to count, within about 45 to 100 m of a landmark (closer for the valuable ones) or anywhere on a wide one. See `landmarkReach` in `public/js/scoring.js`.
+- **Aim:** drops must land close to count, within about 150 to 330 feet of a landmark (closer for the valuable ones) or anywhere on a wide one. See `landmarkReach` in `public/js/scoring.js`.
 - **The first pick:** whoever arrives first has 60 seconds to choose too. A spot they have tapped counts; otherwise the flock goes to one of the pins at random.
 - **Gathering:** a new game takes off 30 seconds after the place is picked, so friends can get in. Everyone who is in can fly about together in a small lobby in the clouds. The same happens after a winner picks the next place. With nobody else around there is no wait. Whoever picked can press Start now. `GATHER_SECONDS=0 npm start` skips the wait.
 - **Rounds:** a round starts when the first bird takes off and lasts until everyone has left or the flock moves on. Each new one puts every player back on zero and frees every claimed spot. The splat log keeps earlier rounds. Dropping out and reconnecting doesn't start a new round.
@@ -79,7 +79,7 @@ Scores are saved in `data/scores.json`. Hosts without a permanent disk, includin
 ## Flying together
 
 - **Alone**, there is no limit. New land loads as you travel, and F glides along by itself so you can enjoy the view.
-- **Together**, the biggest group is the flock. Anyone who ends up more than about 1,200 m from everyone in it is warned, then carried back after 10 seconds.
+- **Together**, the biggest group is the flock. Anyone who ends up more than about three quarters of a mile from everyone in it is warned, then carried back after 10 seconds.
 - **Split evenly**, such as two against two: the group with the most points between them is the flock, and the others are carried back to it. If the points are level too, nobody is pulled back.
 - **Everyone on their own**, such as two birds apart: nobody is pulled back.
 - New arrivals join beside whoever is already flying.

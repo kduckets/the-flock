@@ -78,7 +78,7 @@ export class Droppings {
 
 /** Beams of light over every famous place, with its name and what it is worth. */
 export class Landmarks {
-  constructor(scene, world, layer) { Object.assign(this, { scene, world, layer }); this.list = []; this.els = Array.from({ length: 7 }, () => { const e = document.createElement('div'); e.className = 'mark'; e.innerHTML = '<div><strong></strong><span></span></div>'; e.style.display = 'none'; layer.append(e); return e; }); this.v = new THREE.Vector3(); }
+  constructor(scene, world, layer) { Object.assign(this, { scene, world, layer }); this.list = []; this.els = Array.from({ length: 7 }, () => { const e = document.createElement('div'); e.className = 'mark'; e.innerHTML = '<div><strong><em></em><small></small></strong><span></span></div>'; e.style.display = 'none'; layer.append(e); return e; }); this.v = new THREE.Vector3(); }
   /** Landmarks arrive in the flock's own coordinates, area by area; show the ones on the current map. */
   add(list) { this.all ||= new Map(); for (const l of list) this.all.set(l.id, l); this.redraw(); }
   shift(world) { this.world = world; this.redraw(); }
@@ -100,7 +100,7 @@ export class Landmarks {
   update(cam, W, H, target, taken = []) {
     if (this.flags?.size) { this.light.value.copy(AIR.uSunCol.value).multiplyScalar(0.3).add(AIR.uAmb.value).addScalar(0.1); for (const f of this.flags.values()) { const dx = cam.position.x - f.position.x, dz = cam.position.z - f.position.z; f.visible = Math.hypot(dx, dz) < 4200; f.rotation.y = Math.atan2(dx, dz); } } // blown round to face whoever is looking
     const c = [], placed = []; for (const l of this.list) { const d = Math.hypot(l.x - cam.position.x, l.z - cam.position.z); if (d > (l.secret ? 260 : l.shy ? 600 : 2600)) continue; const top = this.all?.get(l.id)?.top; this.v.set(l.x, top ?? l.y + (l.flag ? 34 : 14), l.z).project(cam); if (this.v.z > 1 || Math.abs(this.v.x) > 0.96 || this.v.y > 0.72 || this.v.y < -0.62) continue; c.push({ l, d, x: (this.v.x * 0.5 + 0.5) * W, y: (0.5 - this.v.y * 0.5) * H, w: (l === target ? 1e6 : 0) + Math.sqrt(l.pts) * (l.by && !(top && d < 900) ? 30 : 90) / (d + 160) }); }
-    c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if ([...taken, ...placed].every(p => Math.abs(p.x - k.x) > 150 || Math.abs(p.y - k.y) > 46)) placed.push(k); }
-    this.els.forEach((e, i) => { const k = placed[i]; if (!k) { e.style.display = 'none'; return; } e.style.display = ''; e.style.transform = `translate(${k.x}px, ${k.y}px)`; e.style.opacity = clamp(((k.l.shy ? 600 : 2600) - k.d) / (k.l.shy ? 120 : 600), 0, 1); if (e.k !== k.l) { e.k = k.l; const [n, s] = e.firstChild.children; n.textContent = k.l.name; s.textContent = k.l.by ? `Claimed by ${k.l.by}` : fmt(k.l.pts); e.classList.toggle('taken', !!k.l.by); } e.classList.toggle('hot', k.l === target); });
+    c.sort((a, b) => b.w - a.w); for (const k of c) { if (placed.length >= (W < 760 ? 3 : 6)) break; if ([...taken, ...placed].every(p => Math.abs(p.x - k.x) > (p.l?.feet || k.l.feet ? 200 : 150) || Math.abs(p.y - k.y) > 46)) placed.push(k); }
+    this.els.forEach((e, i) => { const k = placed[i]; if (!k) { e.style.display = 'none'; return; } e.style.display = ''; e.style.transform = `translate(${k.x}px, ${k.y}px)`; e.style.opacity = clamp(((k.l.shy ? 600 : 2600) - k.d) / (k.l.shy ? 120 : 600), 0, 1); if (e.k !== k.l) { e.k = k.l; const [n, s] = e.firstChild.children; n.firstChild.textContent = k.l.name; n.lastChild.textContent = k.l.feet ? `, ${fmt(k.l.feet)} ft` : ''; s.textContent = k.l.by ? `Claimed by ${k.l.by}` : fmt(k.l.pts); e.classList.toggle('taken', !!k.l.by); } e.classList.toggle('hot', k.l === target); });
   }
 }

@@ -26,20 +26,23 @@ function centers(place, x = 0, z = 0, half = 5000) {
 }
 // The highest peak of every country, state and province we know of, in the same squares. scripts/peaks.mjs refreshes the list.
 const PEAKS = new Map(), SUMMITS = new Set(); try { for (const p of JSON.parse(readFileSync(new URL('../data/peaks.json', import.meta.url), 'utf8'))) { const k = Math.floor(p[2]) + ',' + Math.floor(p[3]); SUMMITS.add(p[0]); PEAKS.has(k) ? PEAKS.get(k).push(p) : PEAKS.set(k, [p]); } } catch (e) { console.warn('peaks', e.message); }
+// How high they are, in feet, along with every other mountain in the landmarks that ship with the game.
+let HEIGHTS = {}; try { HEIGHTS = JSON.parse(readFileSync(new URL('../data/heights.json', import.meta.url), 'utf8')); } catch (e) { console.warn('heights', e.message); }
+const UP = /(^|\|)(mountain|summit|peak|butte|mesa|granite dome|dome|mountain ridge|rock formation|rock|inselberg|monolith|[a-z ]*volcano)(\||$)|^hill(\||$)/i;
 /** Flags within `half` units of (x, z). */
 function peaks(place, x = 0, z = 0, half = 5000) {
   const { lat, lon } = toEarth(place, x, z), a = Math.floor(lat), o = Math.floor(lon), wide = lat > 65 || lat < -65 ? 3 : 1, out = [];
-  for (let i = a - 1; i <= a + 1; i++) for (let j = o - wide; j <= o + wide; j++) for (const [id, name, la, lo, of, country] of PEAKS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo), pts = country === 1 ? PEAK.country : PEAK.state; if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: (country === 2 ? 'one of the highest peaks in ' : 'the highest peak in ') + of, unique: false, pts, big: true, flag: true, r: landmarkReach(pts, true) }); }
+  for (let i = a - 1; i <= a + 1; i++) for (let j = o - wide; j <= o + wide; j++) for (const [id, name, la, lo, of, country] of PEAKS.get(i + ',' + ((j + 540) % 360 - 180)) || []) { const p = toWorld(place, la, lo), pts = country === 1 ? PEAK.country : PEAK.state; if (Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half) out.push({ id, name, x: p.x, z: p.z, links: 0, type: (country === 2 ? 'one of the highest peaks in ' : 'the highest peak in ') + of, unique: false, pts, big: true, flag: true, feet: HEIGHTS[id], r: landmarkReach(pts, true) }); }
   return out;
 }
 const locals = place => LOCALS.map(l => l.id === 'local-santa' ? { ...l, ...santaSpot(place.start) } : l).map(({ id, name, type, pts, lat, lon, big, secret, shy, reach = 0 }) => { const { x, z } = toWorld(place, lat, lon); return { id, name, x, z, links: 0, type, unique: true, pts, big, secret, shy, r: Math.max(landmarkReach(pts, big), reach) }; });
 export function pickLandmarks(place, rows) {
   const byId = new Map();
-  for (const [id, name, lon, lat, links, types] of rows) {
+  for (const [id, name, lon, lat, links, types, high] of rows) {
     const near = toWorld(place, lat, lon), model = MODELS.find(m => { if (!m.landmark?.test(name) || /station|metro|exhibition|visitor|school|street/i.test(name) || /(metro|underground|railway) station/i.test(types)) return false; const p = toWorld(place, m.lat, m.lon); return Math.hypot(p.x - near.x, p.z - near.z) < 100; });
     if (byId.has(id) || /^Q\d+$/.test(name) || !model && (!YES.test(types) || NO.test(types.replace(/ancient city/gi, 'ruins')) || SOMBRE.test(name + ' ' + types))) continue;
     const { x, z } = model ? toWorld(place, model.lat, model.lon) : near; if (Math.max(Math.abs(x), Math.abs(z)) > 5000) continue;
-    byId.set(id, { id, name: model?.name || name, x, z, links, type: types.split('|')[0], big: BIG.test(types), model, ...(model?.half ? { az: model.az, half: model.half / metres(place.lat, place.z) } : {}) });
+    byId.set(id, { id, name: model?.name || name, x, z, links, type: types.split('|')[0], big: BIG.test(types), model, feet: UP.test(types) && (HEIGHTS[id] || (high > 30 ? Math.round(high * 3.28084) : 0)) || undefined, ...(model?.half ? { az: model.az, half: model.half / metres(place.lat, place.z) } : {}) });
   }
   const all = [...byId.values()].sort((a, b) => b.links - a.links), count = {}; for (const l of all) count[l.type] = (count[l.type] || 0) + 1;
   const kept = [...locals(place).filter(l => Math.max(Math.abs(l.x), Math.abs(l.z)) <= 5000), ...centers(place), ...peaks(place)], room = kept.length + 90;
@@ -53,10 +56,10 @@ export function pickLandmarks(place, rows) {
 }
 
 async function askWikidata(place, km, min) {
-  const q = `SELECT ?i ?iLabel ?c ?s (GROUP_CONCAT(DISTINCT ?tl;separator="|") AS ?t) WHERE { SERVICE wikibase:around { ?i wdt:P625 ?c. bd:serviceParam wikibase:center "Point(${place.lon} ${place.lat})"^^geo:wktLiteral; wikibase:radius "${km}". } ?i wikibase:sitelinks ?s. FILTER(?s >= ${min}) ?i wdt:P31 ?ty. ?ty rdfs:label ?tl. FILTER(LANG(?tl)="en") SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,es,fr,de,it,pt,no,nl,sv,pl". } } GROUP BY ?i ?iLabel ?c ?s ORDER BY DESC(?s) LIMIT 400`;
+  const q = `SELECT ?i ?iLabel ?c ?s (GROUP_CONCAT(DISTINCT ?tl;separator="|") AS ?t) (MAX(?e) AS ?h) WHERE { SERVICE wikibase:around { ?i wdt:P625 ?c. bd:serviceParam wikibase:center "Point(${place.lon} ${place.lat})"^^geo:wktLiteral; wikibase:radius "${km}". } ?i wikibase:sitelinks ?s. FILTER(?s >= ${min}) ?i wdt:P31 ?ty. ?ty rdfs:label ?tl. FILTER(LANG(?tl)="en") OPTIONAL { ?i p:P2044/psn:P2044/wikibase:quantityAmount ?e } SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,es,fr,de,it,pt,no,nl,sv,pl". } } GROUP BY ?i ?iLabel ?c ?s ORDER BY DESC(?s) LIMIT 400`;
   const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: UA, signal: AbortSignal.timeout(55000) });
   if (!r.ok) throw new Error(`Wikidata ${r.status}`);
-  return (await r.json()).results.bindings.map(b => { const [lon, lat] = b.c.value.match(/-?[\d.]+/g).map(Number); return [b.i.value.split('/').pop(), b.iLabel.value, lon, lat, Number(b.s.value), b.t.value]; });
+  return (await r.json()).results.bindings.map(b => { const [lon, lat] = b.c.value.match(/-?[\d.]+/g).map(Number); return [b.i.value.split('/').pop(), b.iLabel.value, lon, lat, Number(b.s.value), b.t.value, ...(b.h ? [Math.round(Number(b.h.value))] : [])]; });
 }
 
 export class Targets {
