@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 import { Targets } from './server/targets.js';
 import { Scores } from './server/scores.js';
 import { Diary } from './server/diary.js';
+import { Visitors } from './server/visitor.js';
 import { HAZARDS, FIRST, GAP, DOWN, VEER, veerTo } from './public/js/hazardlist.js';
 import { BEASTS, FIRST as BEAST_FIRST, GAP as BEAST_GAP, STAY, MOST, REACH, whereabouts, drawKinds } from './public/js/beastlist.js';
 import { SNACK, FIRST as SNACK_FIRST, GAP as SNACK_GAP, STAY as SNACK_STAY, BITE } from './public/js/snacklist.js';
@@ -135,7 +136,9 @@ async function serveCity(x, y, res) {
   try { const b = await city.get(x, y); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'gzip', 'Cache-Control': 'public, max-age=604800' }); res.end(b); } catch { end(res, 502, 'Buildings unavailable'); }
 }
 
+const visitors = new Visitors();
 const server = http.createServer((req, res) => {
+  visitors.note(req);
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return end(res, 400, 'Bad request'); }
   if (req.method !== 'GET') return end(res, 405, 'Method not allowed');
@@ -378,6 +381,7 @@ function passVoice(flock, me, raw) {
 }
 
 wss.on('connection', (ws, req) => {
+  visitors.note(req, true);
   ws.on('error', () => {}); // before anything else: a broken connection with nobody listening for it would stop the server
   const q = new URL(req.url, 'http://x').searchParams;
   const name = (slug(q.get('flock')) || 'main').toLowerCase();
