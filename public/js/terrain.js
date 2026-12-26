@@ -69,7 +69,9 @@ export class Terrain {
           vec2 nx = (s.xy * 2.0 - 1.0); vec3 N = normalize(vec3(nx.x, sqrt(max(1.0 - dot(nx, nx), .02)), nx.y));
           float slope = 1.0 - N.y, lum = dot(alb, vec3(.3, .55, .15)), chroma = 1.0 - min(alb.r, min(alb.g, alb.b)) / max(max(alb.r, max(alb.g, alb.b)), 1e-3);
           // The satellite photo gives the true colour; lift it, enrich it, then add close-up texture.
-          alb = max(mix(vec3(lum), alb, 1.24), 0.0) * 2.25; alb = alb / (1.0 + alb * 0.42);
+          float pale = smoothstep(.16, .42, lum) * (1.0 - smoothstep(.34, .62, chroma));
+          alb.b = mix(alb.b, max(alb.b, min(alb.r, alb.g) * .64), smoothstep(.07, .26, lum) * smoothstep(.5, .74, alb.g / max(alb.r, .001))); // pale rock and dust stay stone, not lemon
+          alb = max(mix(vec3(lum), alb, mix(1.24, .62, pale)), 0.0) * 2.25; alb = alb / (1.0 + alb * 0.42);
           float near = exp(-d / 520.0), midd = exp(-d / 2200.0); vec4 n4 = texture2D(uNoise, vP.xz / 21.0 + .37), n1 = texture2D(uNoise, vP.xz / 47.0), n2 = texture2D(uNoise, vP.xz / 310.0);
           #ifdef LITE
           vec4 n3 = vec4(.5), n5 = n3; float strata = .5;

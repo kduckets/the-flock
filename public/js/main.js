@@ -29,7 +29,8 @@ import { Links } from './links.js';
 import { NERVE } from './allylist.js';
 import { HITS, READY, FACE, TEAMS, RELOAD, TAP, FULL, CAGE_FULL, PERKS, PERK_REACH, HALF, shotSize, loom, reach, airtime } from './battlelist.js';
 import { Net } from './net.js';
-import { Governor, guessLevel } from './governor.js';
+import { Governor, guessLevel, LEVELS } from './governor.js';
+import { Shaders } from './warm.js';
 import { FlockCam, BIG_HIT } from './replay.js';
 import { Globe } from './globe.js';
 import { Lounge } from './lounge.js';
@@ -46,14 +47,14 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
-const camera = new THREE.PerspectiveCamera(50, 1, 0.6, 60000), post = new Post(renderer);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.6, 60000), post = new Post(renderer), shaders = new Shaders(renderer, post.rt);
 let W = 1, H = 1; const sharp = () => Math.min(devicePixelRatio, touch ? 1.5 : 1.75, governor.now.px);
 let radarBox = null; const resize = () => { W = innerWidth; H = innerHeight; radarBox = null; post.size(W, H, sharp()); camera.aspect = W / H; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize);
 /** Fit the picture to what this machine can draw. Level 0 changes nothing. */
 function fit(v = governor.now) { post.fit(v); if (!game) return; game.terrain.fit(v); game.clouds.share = v.clouds; if (game.city) { game.city.reach = v.reach; game.city.at = 0; } }
 let refit = null; // a new quality level waits for the start of the next frame: resizing wipes the canvas, so it must be drawn on again before anyone sees it
-const governor = new Governor(v => { refit = v; }, { fixed: { high: 0, light: 3 }[params.get('quality')], guess: guessLevel(renderer.getContext()), store: (() => { try { return localStorage; } catch { return null; } })() });
+const governor = new Governor(v => { refit = v; }, { fixed: { high: 0, light: LEVELS.length - 2 }[params.get('quality')], guess: guessLevel(renderer.getContext()), store: (() => { try { return localStorage; } catch { return null; } })() });
 
 const sunLamp = new THREE.DirectionalLight(), skyLamp = new THREE.HemisphereLight();
 function light(scene) { // keep the birds under the same light as the landscape
@@ -339,9 +340,9 @@ function travel(co) {
   if (g.space.high) g.asked = null; const x = f.pos.x + o.x, z = f.pos.z + o.z; if (!g.space.high && (!g.asked || Math.hypot(x - g.asked.x, z - g.asked.z) > 200 && now - g.asked.t > 4000)) { g.asked = { x, z, t: now }; net.send({ t: 'near', x, z }); }
   const hurry = goal === f.pos ? Math.max(0, Math.min(1, (f.speed - 120) / 250)) : 0; // a stretch of map takes some 8 seconds to load, so at turbo speed ask early, for where the bird will be by then
   const c = f.space?.centre; if (g.space.high && (f.vel.y >= 0 && !f.homing || f.pos.y > 7600 || c && Math.hypot(f.pos.x - c.x, f.pos.z - c.z) > 3400)) return; // no map needed among the planets
-  if (g.moving || now < (g.retry || 0) || Math.max(Math.abs(goal.x), Math.abs(goal.z)) < 4300 - 2950 * hurry || hurry && goal.x * Math.sin(f.yaw) + goal.z * Math.cos(f.yaw) > 0) return;
+  if (g.moving || now < (g.retry || 0) || Math.max(Math.abs(goal.x), Math.abs(goal.z)) < 3400 - 2050 * hurry || hurry && goal.x * Math.sin(f.yaw) + goal.z * Math.cos(f.yaw) > 0) return;
   const ahead = goal === f.pos ? 1200 + (Math.min(4000, f.speed * 8) - 1200) * hurry : 0, off = snap(goal.x + o.x - Math.sin(f.yaw) * ahead, goal.z + o.z - Math.cos(f.yaw) * ahead); if (off.x === o.x && off.z === o.z) return;
-  g.moving = true; loadWorld({ ...g.place, k: world.k }, null, off).then(async w => { await w.warm(renderer); if (game === g) moveMap(w); else w.dispose(); }).catch(e => { console.warn('map', e.message); g.retry = performance.now() + 6000; }).finally(() => { g.moving = false; });
+  g.moving = true; loadWorld({ ...g.place, k: world.k }, null, off, true).then(async w => { await w.warm(renderer); if (!touch && game === g) await Promise.race([w.sharpen(renderer), new Promise(r => { const left = () => 5400 - Math.max(Math.abs(f.pos.x), Math.abs(f.pos.z)), t0 = performance.now(), t = setInterval(() => { if (game === g && !w.sharp && goal === f.pos && left() > f.speed * 1.5 && performance.now() - t0 < 15000) return; clearInterval(t); r(); }, 200); })]); if (game === g) moveMap(w); else w.dispose(); }).catch(e => { console.warn('map', e.message); g.retry = performance.now() + 6000; }).finally(() => { g.moving = false; });
 }
 /** Switch to a freshly loaded map. Everything keeps its real position; only the numbers change. */
 function moveMap(w) {
@@ -349,7 +350,7 @@ function moveMap(w) {
   g.terrain = new Terrain(renderer, w, w); if (governor.level) g.terrain.fit(governor.now); g.scene.remove(before.group); g.scene.add(g.terrain.group); g.path = new FlockPath(w, g.route); g.flyer.shift(d, w, g.path); g.me.root.position.sub(d); g.clouds.shift(d.x, d.z, cloudBase(w));
   for (const b of g.birds.values()) { b.base?.sub(d); b.root.position.sub(d); b.ribbons.shift(d); } g.ribbons.shift(d); g.specks.shift(d); g.arena.shift(d); g.poop.shift(d, w); g.city?.use(w); g.built = 1; g.targets.shift(w); camera.position.sub(d);
   setTimeout(() => { before.dispose(); old.dispose(); }, 1500); // once the new land has been drawn: it shares the old one's compiled shaders
-  if (!touch) setTimeout(() => { if (world === w) w.sharpen(renderer); }, 400);
+  if (!touch) setTimeout(() => { if (world === w && !w.sharp) w.sharpen(renderer); }, 400);
 }
 
 function addBird({ id, n, bird, muted, s, down, total }, keep) {
@@ -675,7 +676,7 @@ function crashed(m) {
 /* ----------------------------------------------------------- Flock Cam */
 
 const flyers = () => new Map([[net.id, game.me], ...game.birds]), whose = id => id === net.id ? { name: 'You', look } : { name: game.birds.get(id)?.look.name, look: game.birds.get(id)?.look };
-function replay(id, caption, score, shots, more) { const w = whose(id); if (!w.look || away() || governor.level === 4 && governor.fps < 22) return; game.replay.ask({ id, look: { ...w.look }, caption: `${w.name} ${caption}`, score, shots, asked: performance.now() / 1000, ...more }); }
+function replay(id, caption, score, shots, more) { const w = whose(id); if (!w.look || away() || governor.level === LEVELS.length - 1 && governor.fps < 22) return; game.replay.ask({ id, look: { ...w.look }, caption: `${w.name} ${caption}`, score, shots, asked: performance.now() / 1000, ...more }); }
 function replayHit(m) { // the bird letting go, then the view from below
   const d = game.replay.drops.get(m.id); if (!d || m.taken || !(m.beast || m.kind === 'lucky' || m.pts >= BIG_HIT)) return; const land = d.t + d.time, beast = m.beast && game.beasts.list.find(b => b.id === m.beast);
   const mark = () => game.poop.marks.filter(s => Math.hypot(s.m.position.x + world.off.x - d.hit.x, s.m.position.z + world.off.z - d.hit.z) < 2).at(-1)?.m; replay(m.id, `hit ${say(the(m))}`, (m.beast ? 9000 : m.kind === 'lucky' ? 5000 : 0) + m.pts, [{ kind: 'bird', from: d.t - 0.9, to: d.t + Math.min(0.6, d.time * 0.5), rate: 0.75, far: 5.5 }, { kind: 'drop', from: land - Math.min(0.8, d.time * 0.5), to: land + (m.kind === 'lucky' ? 2.2 : 1.3), rate: 0.75 }], { drop: d, beast, mark, moment: m.kind === 'lucky' ? m.what : null });
@@ -742,7 +743,7 @@ function flyFrame(dt, now) {
   if (now - g.sent > 66) { g.sent = now; const r = v => Math.round(v * 1000) / 1000; net.send({ t: 's', s: [Math.round(net.now() - g.place.start), r(f.pos.x + world.off.x), r(f.pos.y), r(f.pos.z + world.off.z), r(f.yaw), r(f.pitch), r(f.roll), f.mode === 'down' ? 0 : r(f.speed), r(f.flap), f.perch?.down > 0.5 ? 2 : r(f.tuck)] }); }
   const ready = !g.over && !g.space.high && poopWait() === 0 && f.mode === 'fly', shot = ready && (!f.perch || g.lob != null) ? predict(world, g.me.root.position, g.lob != null ? lobVelocity(f, g.lob) : dropVelocity(f)) : null, aim = g.lobAt = shot?.hit, beast = aim && !f.cage && g.beasts.over(aim.x, aim.z, t + shot.time, world.off), target = aim && !beast && !f.cage && g.targets.over(aim.x, aim.z), open = !!beast || !!target && !target.by; g.poop.aim(!!shot && (!f.cage || g.lob != null), aim, open, g.lob, camera.position); g.arena.update(dt, t, world.off, camera.position, id => id === net.id ? g.me.root.position : typeof id === 'string' ? g.hazards.find(h => h.info.pack)?.parts[+id.slice(1)]?.pos : g.birds.get(id)?.root.position, g.specks); g.poop.update(dt, camera.position); g.hats.update(dt, world, f.pos, g.targets.all); const labels = g.beasts.update(dt, t, world, camera, W, H, beast, beastFx), snack = g.snacks.it; if (g.snacks.update(dt, t, world.off, camera, W, H, f.mode === 'fly' ? f.pos : null, crumbs) && t - (snack.asked || -9) > 1) { snack.asked = t; net.send({ t: 'eat', id: snack.id }); } if (snack?.label) labels.push(snack.label); g.targets.update(camera, W, H, target, labels);
   const cd = poopWait(), lab = cd ? `${Math.ceil(cd)}s` : 'Poop'; for (const id of ['poop', 'tPoop']) { const b = $(id), s = b.lastElementChild; if (s.textContent !== lab) { s.textContent = lab; b.classList.toggle('cooling', cd > 0); } b.style.setProperty('--c', 1 - Math.min(1, cd / g.reload)); }
-  hud(t); scan(g, f, now); const back = g.space.hide(new Set([g.sky, g.me.root, ...[...g.birds.values()].filter(b => b.root.position.y > 3000).map(b => b.root)])); post.render(g.scene, camera); back();
+  hud(t); scan(g, f, now); const back = g.space.hide(new Set([g.sky, g.me.root, ...[...g.birds.values()].filter(b => b.root.position.y > 3000).map(b => b.root)])); shaders.prime(g.scene, camera, now); post.render(g.scene, camera); back();
   const filming = (g.arena.film(poopCam, dt, world) || (g.space.high ? g.space.film(poopCam, dt) : g.poop.film(poopCam, dt)) && !g.flyer.cage) && !g.over?.shown, label = $('poopCam'); label.classList.toggle('show', !!filming);
   if (filming) {
     const [x, y, s] = poopLens(); label.style.left = `${x + s / 2}px`; label.style.top = `${y + s}px`; g.terrain.aim(poopCam); const was = g.clouds.mesh.visible, show = g.space.hide(new Set([g.sky, g.me.root, ...[...g.birds.values()].map(b => b.root)])); g.clouds.mesh.visible = false; peek(g, poopCam, x, y, s, !g.replay.now); g.clouds.mesh.visible = was; show();
@@ -775,4 +776,4 @@ function flyHidden() { // hold formation with friends; on your own, wait where y
   const co = f.flock = company(); if (f.crashed) { f.crashed = false; f.roll = f.pitch = 0; f.pos.y += 75; f.safe = 6; } f.mode = 'fly'; for (const h of game.hazards.splice(0)) h.dispose(); let v = 0; if (f.auto || co.size > 1 || co.stray) { f.auto = true; const s = f.station(t, mySlot()); if (co.lead || co.onRoute) { f.pos.copy(s.pos); f.yaw = s.yaw; f.pitch = s.pitch || 0; f.roll = s.slotBank; v = s.speed; } }
   travel(co); net.send({ t: 's', s: [Math.round(net.now() - game.place.start), f.pos.x + world.off.x, f.pos.y, f.pos.z + world.off.z, f.yaw, f.pitch, f.roll, v, 0.4, 0] });
 }
-window.__flock = { get game() { return game; }, get lounge() { return lounge; }, get world() { return world; }, voice, net, camera, renderer, governor, get quality() { return sharp(); }, keys };
+window.__flock = { post, get game() { return game; }, get lounge() { return lounge; }, get world() { return world; }, voice, net, camera, renderer, governor, get quality() { return sharp(); }, keys };

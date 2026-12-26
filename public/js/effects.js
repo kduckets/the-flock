@@ -1,8 +1,6 @@
 // Small things that sell speed: wingtip ribbons, spray, and the final image grade.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { AIR } from './sky.js';
 
@@ -53,35 +51,43 @@ export class Specks { // spray and loose feathers
   update(dt) { const P = this.mesh.geometry.attributes.position, D = this.mesh.geometry.attributes.d; this.p.forEach((q, i) => { if (q.life > 0) { q.life -= dt; q.v.y -= q.g * dt; q.x.addScaledVector(q.v, dt); P.setXYZ(i, q.x.x, q.x.y, q.x.z); D.setXY(i, q.s * (1 + (1 - q.life / q.max) * 1.6), Math.max(0, q.life / q.max) * 0.55); } else D.setXY(i, 0, 0); }); P.needsUpdate = D.needsUpdate = true; }
 }
 
-/** Draws the scene multisampled, then hands one resolved copy to the rest of the chain. */
-class ScenePass extends Pass {
-  constructor() { super(); this.needsSwap = false; this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: this.rt.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ vec4 c = texture2D(t, v); gl_FragColor = c.r + c.g + c.b < 1e4 && c.r + c.g + c.b > -1. ? c : vec4(0., 0., 0., 1.); }' })); } // one broken pixel would otherwise spread through the glow and flash
-  setSize(w, h) { this.rt.setSize(w, h); }
-  render(r, _, read) { r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.camera); r.setRenderTarget(read); this.quad.render(r); }
+const VERT = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+/** One broken pixel would otherwise spread through the glow and flash. */
+const SAFE = 'vec3 safe(vec3 c){ float s = c.r + c.g + c.b; return s < 1e4 && s > -1. ? c : vec3(0.); }';
+/** The glow, left in its own small picture: the last step adds it, so the full-size one is written only once. */
+class Glow extends UnrealBloomPass {
+  constructor(...a) { super(...a); const m = this.materialHighPassFilter, was = 'texture2D( tDiffuse, vUv )'; if (!m.fragmentShader.includes(was)) throw new Error('glow'); m.fragmentShader = m.fragmentShader.replace('void main() {', `${SAFE}\nvoid main() {`).replace(was, `vec4(safe(${was}.rgb), 1.)`); this.texture = this.renderTargetsHorizontal[0].texture; }
+  render(r, source) {
+    const auto = r.autoClear, q = this._fsQuad, draw = (mat, to) => { q.material = mat; r.setRenderTarget(to); q.render(r); }; r.autoClear = false; // every one of these covers its whole target
+    this.highPassUniforms.tDiffuse.value = source; this.highPassUniforms.luminosityThreshold.value = this.threshold; draw(this.materialHighPassFilter, this.renderTargetBright); let from = this.renderTargetBright;
+    for (let i = 0; i < this.nMips; i++) { const m = this.separableBlurMaterials[i], u = m.uniforms, a = this.renderTargetsHorizontal[i], b = this.renderTargetsVertical[i]; u.colorTexture.value = from.texture; u.direction.value = UnrealBloomPass.BlurDirectionX; draw(m, a); u.colorTexture.value = a.texture; u.direction.value = UnrealBloomPass.BlurDirectionY; draw(m, b); from = b; }
+    const u = this.compositeMaterial.uniforms; u.bloomStrength.value = this.strength; u.bloomRadius.value = this.radius; u.bloomTintColors.value = this.bloomTintColors; draw(this.compositeMaterial, this.renderTargetsHorizontal[0]); r.autoClear = auto;
+  }
 }
 /** Sun shafts, gathered at quarter resolution. */
-class RayPass extends Pass {
+class Rays {
   constructor(sun) {
-    super(); this.needsSwap = false; this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, uSunUv: sun }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 v; uniform sampler2D t; uniform vec3 uSunUv;
-      void main(){ float a = 0.; if (uSunUv.z > .01) { vec2 d = (uSunUv.xy - v) / 26., u = v + d * fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453); float w = 1.; for (int i = 0; i < 26; i++) { a += smoothstep(1.1, 3., dot(texture2D(t, clamp(u, .001, .999)).rgb, vec3(.333))) * w; w *= .955; u += d; } } gl_FragColor = vec4(a / 26., 0., 0., 1.); }` }));
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, uSunUv: sun }, vertexShader: VERT, fragmentShader: `varying vec2 v; uniform sampler2D t; uniform vec3 uSunUv; ${SAFE}
+      void main(){ float a = 0.; if (uSunUv.z > .01) { vec2 d = (uSunUv.xy - v) / 26., u = v + d * fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453); float w = 1.; for (int i = 0; i < 26; i++) { a += smoothstep(1.1, 3., dot(safe(texture2D(t, clamp(u, .001, .999)).rgb), vec3(.333))) * w; w *= .955; u += d; } } gl_FragColor = vec4(a / 26., 0., 0., 1.); }` }));
   }
   setSize(w, h) { this.rt.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); }
-  render(r, _, read) { this.quad.material.uniforms.t.value = read.texture; r.setRenderTarget(this.rt); this.quad.render(r); }
+  render(r, source) { this.quad.material.uniforms.t.value = source; r.setRenderTarget(this.rt); this.quad.render(r); }
 }
 
 export class Post {
   constructor(renderer) {
-    this.renderer = renderer; const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), sun = { value: new THREE.Vector3() };
-    this.comp = new EffectComposer(renderer, rt); this.rp = new ScenePass(); this.rays = new RayPass(sun); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.15, 0.6, 1.5);
-    this.final = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tRays: { value: null }, uSunUv: { value: null }, uRay: { value: new THREE.Color() }, uFade: { value: 1 }, uAsp: { value: 1 }, uRush: { value: 0 } },
+    this.renderer = renderer; const sun = { value: new THREE.Vector3() };
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, resolveDepthBuffer: false }); this.rays = new Rays(sun); this.bloom = new Glow(new THREE.Vector2(4, 4), 0.15, 0.6, 1.5);
+    this.final = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tDiffuse: { value: this.rt.texture }, tGlow: { value: this.bloom.texture }, uGlow: { value: 1 }, tRays: { value: null }, uSunUv: { value: null }, uRay: { value: new THREE.Color() }, uFade: { value: 1 }, uAsp: { value: 1 }, uRush: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: /* glsl */`
-        varying vec2 vUv; uniform sampler2D tDiffuse, tRays; uniform vec3 uSunUv, uRay; uniform float uFade, uAsp, uRush;
+        varying vec2 vUv; uniform sampler2D tDiffuse, tRays, tGlow; uniform vec3 uSunUv, uRay; uniform float uFade, uAsp, uRush, uGlow; ${SAFE}
         vec3 film(vec3 x) { x *= 0.80; return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
         void main() {
-          vec2 c = vUv - .5; vec3 col = texture2D(tDiffuse, vUv).rgb;
-          if (uRush > .01) { vec2 s = c * .010 * uRush * dot(c, c) * 4.; col = col * .4 + .2 * (texture2D(tDiffuse, vUv - s).rgb + texture2D(tDiffuse, vUv - s * 2.).rgb + texture2D(tDiffuse, vUv - s * 3.).rgb); }
+          vec2 c = vUv - .5; vec3 col = safe(texture2D(tDiffuse, vUv).rgb);
+          if (uRush > .01) { vec2 s = c * .006 * uRush * dot(c, c) * 4.; col = col * .4 + .2 * safe(texture2D(tDiffuse, vUv - s).rgb + texture2D(tDiffuse, vUv - s * 2.).rgb + texture2D(tDiffuse, vUv - s * 3.).rgb); }
+          col += texture2D(tGlow, vUv).rgb * uGlow;
           if (uSunUv.z > .01) {
             vec2 o = (uSunUv.xy - vUv) * vec2(uAsp, 1.); col += uRay * texture2D(tRays, vUv).r * uSunUv.z * exp(-length(o) * 1.6) * .55;
           }
@@ -89,11 +95,10 @@ export class Post {
           col *= 1. - dot(c, c) * .34; col = pow(col, vec3(1. / 2.2)); 
           col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; gl_FragColor = vec4(col * uFade, 1.);
         }` });
-    this.final.uniforms.uSunUv = sun; this.final.uniforms.tRays.value = this.rays.rt.texture; const size = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (w, h) => size(w / 2, h / 2);
-    this.comp.addPass(this.rp); this.comp.addPass(this.rays); this.comp.addPass(this.bloom); this.comp.addPass(this.final); this.v = new THREE.Vector3();
+    this.final.uniforms.uSunUv = sun; this.final.uniforms.tRays.value = this.rays.rt.texture; this.last = new FullScreenQuad(this.final); this.rays.on = true; this.v = new THREE.Vector3();
   }
-  fit(v) { const rt = this.rp.rt; if (rt.samples !== v.msaa) { rt.samples = v.msaa; rt.dispose(); } if (this.small && this.small.samples !== v.msaa) { this.small.samples = v.msaa; this.small.dispose(); } this.rays.enabled = !v.lite; this.bloom.enabled = !v.plain; }
-  size(w, h, pr) { this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.final.uniforms.uAsp.value = w / h; }
+  fit(v) { const rt = this.rt; if (rt.samples !== v.msaa) { rt.samples = v.msaa; rt.dispose(); } if (this.small && this.small.samples !== v.msaa) { this.small.samples = v.msaa; this.small.dispose(); } this.rays.on = !v.lite; this.final.uniforms.uGlow.value = v.plain ? 0 : 1; }
+  size(w, h, pr) { this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); const W = w * pr, H = h * pr; this.rt.setSize(W, H); this.rays.setSize(W, H); this.bloom.setSize(W / 2, H / 2); this.final.uniforms.uAsp.value = w / h; }
   /** A round picture-in-picture view, in CSS pixels from the top left. */
   inset(scene, cam, x, y, size, h, again = false) {
     const r = this.renderer, pr = r.getPixelRatio(), px = Math.round(size * Math.min(pr, 1.5)); this.small ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
@@ -102,8 +107,8 @@ export class Post {
     const auto = r.autoClear; r.autoClear = false; r.setViewport(x, h - y - size, size, size); this.lens.render(r); r.setViewport(0, 0, innerWidth, innerHeight); r.autoClear = auto;
   }
   render(scene, cam) {
-    this.rp.scene = scene; this.rp.camera = cam; const s = this.v.copy(AIR.uSun.value).multiplyScalar(1000).add(cam.position), front = this.v.clone().sub(cam.position).normalize().dot(cam.getWorldDirection(new THREE.Vector3())); s.project(cam);
-    const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) * (1 - AIR.uSpace.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(this.rays.enabled ? 0.5 : 0);
-    this.comp.render();
+    const s = this.v.copy(AIR.uSun.value).multiplyScalar(1000).add(cam.position), front = this.v.clone().sub(cam.position).normalize().dot(cam.getWorldDirection(new THREE.Vector3())); s.project(cam);
+    const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.0, 1.7), u = this.final.uniforms; u.uSunUv.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0 ? edge * (1 - AIR.uNight.value) * (1 - AIR.uSpace.value) : 0); u.uRay.value.copy(AIR.uSunCol.value).multiplyScalar(this.rays.on ? 0.5 : 0);
+    const r = this.renderer, tex = this.rt.texture; r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam); if (this.rays.on && u.uSunUv.value.z > 0.01) this.rays.render(r, tex); if (u.uGlow.value) this.bloom.render(r, tex); r.setRenderTarget(null); this.last.render(r);
   }
 }

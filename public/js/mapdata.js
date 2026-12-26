@@ -91,20 +91,22 @@ const small = (cv, n) => { const c = new OffscreenCanvas(n, n), g = c.getContext
 /** A much wider picture for the radar, fetched only once somebody opens it. */
 export const widePhoto = async ({ mx, my, z }) => small(await mosaic('photo', z - 5, mx, my, 4, 1024), 1024);
 
+/** Cut a photo into strips, each small enough to hand to the graphics card within one frame. Drawn afresh, because Firefox uploads the wrong rows from a cropped picture. */
+const strips = (cv, parts = 16) => Array.from({ length: parts }, (_, i) => { const n = cv.width, h = n / parts, c = new OffscreenCanvas(n, h); c.getContext('2d', { alpha: false }).drawImage(cv, 0, -i * h); return c.transferToImageBitmap(); });
 /** Everything needed for the land around (mx, my). `k` is units of height per metre; without it, one is chosen to suit the place. */
-export async function buildMap({ mx, my, z, mpu, k }, tick) {
+export async function buildMap({ mx, my, z, mpu, k, cut, far = N1 }, tick) {
   const [hc0, pc0, hc1, pc1] = await Promise.all([
     mosaic('height', z, mx, my, 8, N0, tick), mosaic('photo', z, mx, my, 8, N0, tick),
-    mosaic('height', z - 3, mx, my, 4, N1, tick), mosaic('photo', z - 3, mx, my, 4, N1, tick),
+    mosaic('height', z - (far > N1 ? 2 : 3), mx, my, far / 256, far, tick), mosaic('photo', z - (far > N1 ? 2 : 3), mx, my, far / 256, far, tick),
   ]);
-  const h0 = decodeHeights(hc0, N0), h1 = decodeHeights(hc1, N1);
+  const h0 = decodeHeights(hc0, N0), h1 = decodeHeights(hc1, far);
   if (!k) { // stretch gentle landscapes and leave dramatic ones alone, so every place has relief worth flying over
     const s = []; for (let y = 300; y < N0 - 300; y += 12) for (let x = 300; x < N0 - 300; x += 12) s.push(Math.max(0, h0[y * N0 + x]));
     s.sort((a, b) => a - b); k = Math.min(2.6, Math.max(1, 460 * mpu / Math.max(s[s.length * 0.985 | 0] - s[s.length * 0.03 | 0], 1))) / mpu;
   }
-  const a = bake(h0, pc0, N0, INNER, k), b = bake(h1, pc1, N1, OUTER, k); let top = 0; for (let i = 0; i < a.out.length; i += 7) if (a.out[i] > top) top = a.out[i];
-  return { a, b, k, top, m0: small(pc0, 1024), m1: small(pc1, 1536), p0: pc0.transferToImageBitmap(), p1: pc1.transferToImageBitmap() };
+  const a = bake(h0, pc0, N0, INNER, k), b = bake(h1, pc1, far, OUTER, k); let top = 0; for (let i = 0; i < a.out.length; i += 7) if (a.out[i] > top) top = a.out[i];
+  return { a, b, k, top, m0: small(pc0, 1024), m1: small(pc1, 1536), p0: cut ? strips(pc0) : pc0.transferToImageBitmap(), p1: cut ? strips(pc1) : pc1.transferToImageBitmap() };
 }
 /** A close-up of part of the planet, for zooming in on the globe. */
 export const globePhoto = async ({ mx, my, z, span }) => (await mosaic('photo', z, mx, my, span, span * 256)).transferToImageBitmap();
-export const sharpPhoto = async ({ mx, my, z }) => (await mosaic('photo', z + 1, mx, my, 16, 4096)).transferToImageBitmap();
+export const sharpPhoto = async ({ mx, my, z }) => strips(await mosaic('photo', z + 1, mx, my, 16, 4096), 32);

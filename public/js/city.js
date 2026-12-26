@@ -33,7 +33,7 @@ const mesh = (d, mat, size, top) => { const g = new THREE.BufferGeometry(); g.se
 export class City {
   constructor(scene, world, place, small, changed) {
     Object.assign(this, { scene, world, place, changed }); this.tiles = new Map(); this.reach = 1; this.base = small ? [620, 1500] : [1050, 2500]; this.k = toMerc(place, 0, 0).k; this.size = 1 / (N * this.k); this.mpu = metres(place.lat, place.z); this.V = STRETCH / this.mpu; this.at = 0;
-    const shared = { uLit: world.uniforms.uLit, uInner: { value: 12288 }, uV: { value: this.V } }; this.near = material({ value: new THREE.Vector2() }, shared); this.far = material({ value: new THREE.Vector2() }, shared); this.monuments = [];
+    const shared = { uLit: world.uniforms.uLit, uInner: { value: 12288 }, uV: { value: this.V } }; this.near = material({ value: new THREE.Vector2() }, shared); this.far = material({ value: new THREE.Vector2() }, shared); this.monuments = []; this.back = []; this.todo = [];
     this.use(world);
   }
   /** Point everything at the current map. */
@@ -51,10 +51,11 @@ export class City {
     const u = x / this.size + mercX(this.place.lon) * N, v = z / this.size + mercY(this.place.lat) * N, i = Math.floor(u), j = Math.floor(v), t = this.tiles.get(i * 65536 + j); return t?.roof ? Math.max(h, t.roof[Math.floor((v - j) * GRID) * GRID + Math.floor((u - i) * GRID)]) : h;
   }
   #ask(t) {
-    if (!this.worker) { this.worker = new Worker(new URL('./cityworker.js', import.meta.url), { type: 'module' }); this.worker.onmessage = ({ data }) => this.#got(data); this.worker.onerror = e => { console.warn('buildings', e.message); this.broken = true; }; }
+    if (!this.worker) { this.worker = new Worker(new URL('./cityworker.js', import.meta.url), { type: 'module' }); this.worker.onmessage = ({ data }) => this.back.push(data); this.worker.onerror = e => { console.warn('buildings', e.message); this.broken = true; }; }
     const ground = new Float32Array(G * G), o = this.world.off; for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) ground[j * G + i] = this.world.ground(t.x - o.x + i / (G - 1) * this.size, t.z - o.z + j / (G - 1) * this.size);
     t.busy = true; this.worker.postMessage({ key: t.key, x: ((t.i % N) + N) % N, y: t.j, url: `/tiles/city/${((t.i % N) + N) % N}/${t.j}?v=${CITY_VERSION}`, style: styleAt(t.lat, t.lon), size: this.size, V: this.V, mpu: this.mpu, tallFrom: TALL, ground, G });
   }
+  /** Tiles come back in bunches. Only one is unpacked per frame. */
   #got({ key, out, err }) {
     const t = this.tiles.get(key); this.busy--; if (!t) return; t.busy = false; if (err) { t.retry = performance.now() + 5000 * (t.fails = (t.fails || 0) + 1); return; } t.roof = out.roof; t.done = true; if (t.roof) { let n = 0; for (const h of t.roof) if (h > -1e8) n++; t.built = n / t.roof.length; }
     if (out.tall) { t.tall = mesh(out.tall, this.far, this.size, out.top); this.scene.add(t.tall); } if (out.low) { t.low = mesh(out.low, this.near, this.size, out.top); t.low.visible = false; this.scene.add(t.low); } this.#put(t); this.changed?.();
@@ -65,11 +66,11 @@ export class City {
     const x = p.x + this.world.off.x - this.size / 2, z = p.z + this.world.off.z - this.size / 2; let n = 0, sum = 0; for (const t of this.tiles.values()) if (t.done && Math.hypot(t.x - x, t.z - z) < far) { n++; sum += t.built || 0; } return n ? sum / n : 0;
   }
   update(p, now) {
-    for (const m of this.monuments) m.mesh.userData.night?.(AIR.uNight.value); const [n, f] = this.base.map(b => Math.min(b * this.reach, this.size * 7.5)); this.near.uniforms.uFar.value.set(n * 0.72, n); this.far.uniforms.uFar.value.set(f * 0.86, f); if (now - this.at < 300 || this.broken) return; this.at = now; this.busy ||= 0;
+    for (const m of this.monuments) m.mesh.userData.night?.(AIR.uNight.value); const [n, f] = this.base.map(b => Math.min(b * this.reach, this.size * 7.5)); this.near.uniforms.uFar.value.set(n * 0.72, n); this.far.uniforms.uFar.value.set(f * 0.86, f); if (this.back.length) this.#got(this.back.shift()); else if (this.todo.length) { const t = this.todo.shift(); if (this.tiles.get(t.key) === t) this.#ask(t); } if (now - this.at < 300 || this.broken) return; this.at = now; this.busy ||= 0;
     const x = p.x + this.world.off.x, z = p.z + this.world.off.z, { mx, my } = toMerc(this.place, x, z); const s = this.size, ci = Math.floor(mx * N), cj = Math.floor(my * N), r = Math.ceil(f / s), gap = t => Math.hypot(Math.max(0, Math.abs(t.x + s / 2 - x) - s / 2), Math.max(0, Math.abs(t.z + s / 2 - z) - s / 2)), want = [];
     for (const t of this.tiles.values()) { const d = gap(t); if (t.low) t.low.visible = d < n; if (d > f + 500 && !t.busy) this.#drop(t); }
     for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) { const key = i * 65536 + j; let t = this.tiles.get(key); if (t && (t.done || t.busy || t.retry > now)) continue; if (j < 0 || j >= N) continue; const lat = latOf((j + 0.5) / N), lon = ((((i + 0.5) / N) % 1) + 1) % 1 * 360 - 180; if (!t) { const [a, b] = this.#origin(i, j); t = { key, i, j, lat, lon, x: a, z: b }; } const d = gap(t); if (d < f && Math.max(Math.abs(t.x + s / 2 - this.world.off.x), Math.abs(t.z + s / 2 - this.world.off.z)) < 5700) want.push([d, t]); }
-    want.sort((a, b) => a[0] - b[0]); for (const [, t] of want.slice(0, Math.max(0, 6 - this.busy))) { this.tiles.set(t.key, t); this.busy++; this.#ask(t); } this.loading = want.length;
+    want.sort((a, b) => a[0] - b[0]); for (const [, t] of want.slice(0, Math.max(0, 6 - this.busy))) { this.tiles.set(t.key, t); this.busy++; t.busy = true; this.todo.push(t); } this.loading = want.length;
   }
   dispose() { this.worker?.terminate(); for (const t of [...this.tiles.values()]) this.#drop(t); for (const m of this.monuments) m.mesh.removeFromParent(); }
 }

@@ -65,6 +65,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend, .field span { font-wei
 }
 @media (max-height: 620px) { #help { display: none; } }
 @media (max-width: 1340px) { #help { bottom: 160px; } }
+@media (max-width: 1070px) { #help { font-size: 12px; } #help b { width: 7px; } #help kbd { min-width: 19px; padding: 1px 5px; } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } #trickName.pop { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 20%, 70% { opacity: 1; } } }
 
 /* points */
